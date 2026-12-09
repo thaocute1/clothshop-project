@@ -1,0 +1,30 @@
+{% extends "templates/web.html" %}
+{% block title %}{{ product.item_name if product else "Sản phẩm" }} | ClothShop{% endblock %}
+
+{% block page_content %}
+<main class="sf-page">
+	{% include "templates/includes/storefront_nav.html" %}
+	{% if product %}
+	<section class="sf-product-detail" id="sf-product" data-template="{{ product.item_code }}" data-variant="{{ variant.item_code }}">
+		<div class="sf-product-detail-image"><img id="sf-product-image" src="{{ variant.image }}" alt="{{ product.item_name }}"></div>
+		<div class="sf-product-detail-copy">
+			<a class="sf-breadcrumb" href="/shop">← Danh mục sản phẩm</a><p class="sf-eyebrow">{{ product.item_group }}</p>
+			<h1>{{ product.item_name }}</h1><p class="sf-product-description">{{ product.description }}</p>
+			<div class="sf-product-price"><strong id="sf-product-price">{{ variant.price_text }}</strong>{% if offer.original_price %}<del id="sf-product-original">{{ offer.original_price_text }}</del>{% else %}<del id="sf-product-original" hidden></del>{% endif %}</div>
+			<span class="sf-sale-badge" id="sf-sale-badge" {% if not offer.title %}hidden{% endif %}>{{ offer.title or "" }}</span>
+			<label class="sf-field">Màu sắc<select id="sf-color">{% for value in variant.colors %}<option value="{{ value }}" {% if value == variant.color %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+			<label class="sf-field">Kích cỡ<select id="sf-size">{% for value in variant.sizes %}<option value="{{ value }}" {% if value == variant.size %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+			<p class="sf-stock-summary" id="sf-stock-summary" aria-live="polite">
+				{% for store in variant.stores %}<span class="{% if store.actual_qty > 0 %}in-stock{% else %}out-stock{% endif %}">{% if store.actual_qty > 0 %}Còn hàng tại{% else %}Hết tại{% endif %} {{ store.store_name|replace("ClothShop ", "") }}</span>{% if not loop.last %}<span aria-hidden="true"> · </span>{% endif %}{% endfor %}
+			</p>
+			<label class="sf-field sf-quantity">Số lượng<input id="sf-qty" type="number" min="1" value="1"></label>
+			<button class="sf-button sf-button-primary sf-add-cart" id="sf-add-cart" type="button" {% if not variant.price %}disabled{% endif %}>Thêm vào giỏ hàng</button>
+			{% if not variant.price %}<p class="sf-inline-note">Sản phẩm chưa có giá bán được cấu hình. Vui lòng liên hệ cửa hàng.</p>{% endif %}
+			<div class="sf-size-guide"><h2>Bảng size có sẵn</h2><p>Chọn kích cỡ phù hợp trong danh sách biến thể của sản phẩm.</p><div>{% for size in variant.sizes %}<span>{{ size }}</span>{% endfor %}</div></div>
+		</div>
+	</section>
+	{% else %}
+	<div class="sf-empty"><h1>Chọn sản phẩm để xem chi tiết</h1><a class="sf-button sf-button-primary" href="/shop">Đến danh mục sản phẩm</a></div>
+	{% endif %}
+</main>
+{% endblock %}

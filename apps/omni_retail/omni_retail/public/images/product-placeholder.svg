@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" role="img" aria-label="Ảnh sản phẩm ClothShop">
+  <rect width="360" height="480" fill="#f1eee8"/>
+  <circle cx="180" cy="172" r="112" fill="#e6e9e5"/>
+  <path d="M142 112c8 17 21 25 38 25s30-8 38-25l54 27 35 73-43 19-17-31v130H113V200l-17 31-43-19 35-73z" fill="#82908b"/>
+  <path d="M160 112c5 17 12 25 20 25s15-8 20-25" fill="none" stroke="#f1eee8" stroke-width="8" stroke-linecap="round"/>
+  <text x="180" y="398" fill="#243746" font-family="sans-serif" font-size="17" font-weight="700" letter-spacing="3" text-anchor="middle">CLOTHSHOP</text>
+  <text x="180" y="424" fill="#78838b" font-family="sans-serif" font-size="10" letter-spacing="2" text-anchor="middle">EVERYDAY ESSENTIALS</text>
+</svg>

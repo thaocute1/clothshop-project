@@ -1,0 +1,32 @@
+{% extends "templates/web.html" %}
+{% block title %}Danh mục sản phẩm | ClothShop{% endblock %}
+
+{% block page_content %}
+<main class="sf-page">
+	{% include "templates/includes/storefront_nav.html" %}
+	<header class="sf-page-heading"><p class="sf-eyebrow">CLOTHSHOP COLLECTION</p><h1>Danh mục sản phẩm</h1><p>Chọn dòng hàng, màu sắc và kích cỡ phù hợp với bạn.</p></header>
+	<form class="sf-filter-bar" method="get" action="/shop">
+		<label>Dòng hàng<select name="group"><option value="">Tất cả dòng hàng</option>{% for value in groups %}<option value="{{ value }}" {% if filters.group == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+		<label>Kích cỡ<select name="size"><option value="">Tất cả</option>{% for value in sizes %}<option value="{{ value }}" {% if filters.size == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+		<label>Màu sắc<select name="color"><option value="">Tất cả</option>{% for value in colors %}<option value="{{ value }}" {% if filters.color == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+		<label>Giá từ<input type="number" min="0" name="min_price" value="{{ filters.min_price or '' }}" placeholder="0"></label>
+		<label>Đến giá<input type="number" min="0" name="max_price" value="{{ filters.max_price or '' }}" placeholder="Không giới hạn"></label>
+		<button class="sf-button sf-button-primary" type="submit">Lọc sản phẩm</button>
+		<a class="sf-clear-filter" href="/shop">Xóa bộ lọc</a>
+	</form>
+	<p class="sf-result-count">{{ products|length }} sản phẩm</p>
+	{% if products %}
+	<div class="sf-product-grid">
+		{% for item in products %}
+		<a class="sf-product-card" href="{{ item.url }}">
+			<div class="sf-product-image"><img src="{{ item.image }}" alt="{{ item.item_name }}" loading="lazy">{% if item.offer %}<span class="sf-sale-badge">{{ item.offer }}</span>{% endif %}</div>
+			<div class="sf-product-card-copy"><span class="sf-muted">{{ item.item_group }}</span><h2>{{ item.item_name }}</h2>
+				<strong class="sf-price">{{ item.price_text }}</strong>{% if item.original_price_text %}<del>{{ item.original_price_text }}</del>{% endif %}
+				<div class="sf-card-swatches">{% for color in item.colors %}<span>{{ color }}</span>{% endfor %}</div>
+			</div>
+		</a>
+		{% endfor %}
+	</div>
+	{% else %}<div class="sf-empty"><h2>Chưa tìm thấy sản phẩm phù hợp</h2><p>Hãy thử thay đổi bộ lọc hoặc xem toàn bộ bộ sưu tập.</p><a class="sf-button sf-button-secondary" href="/shop">Xóa bộ lọc</a></div>{% endif %}
+</main>
+{% endblock %}

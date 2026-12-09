@@ -1,0 +1,76 @@
+{
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "item_code",
+  "from_warehouse",
+  "to_warehouse",
+  "current_qty",
+  "target_qty",
+  "suggested_qty",
+  "transfer_qty"
+ ],
+ "fields": [
+  {
+   "fieldname": "item_code",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Sản phẩm",
+   "options": "Item",
+   "reqd": 1
+  },
+  {
+   "fieldname": "from_warehouse",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Kho xuất",
+   "options": "Warehouse",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "to_warehouse",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Kho nhận",
+   "options": "Warehouse",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "current_qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Tồn hiện tại",
+   "read_only": 1
+  },
+  {
+   "fieldname": "target_qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Tồn mục tiêu",
+   "read_only": 1
+  },
+  {
+   "fieldname": "suggested_qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "SL đề xuất",
+   "read_only": 1
+  },
+  {
+   "fieldname": "transfer_qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "SL chuyển thực tế",
+   "reqd": 1
+  }
+ ],
+ "istable": 1,
+ "module": "Omni Retail",
+ "name": "Transfer Plan Item",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "ASC"
+}

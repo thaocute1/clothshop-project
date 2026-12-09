@@ -1,0 +1,47 @@
+{% extends "templates/web.html" %}
+{% block title %}Giỏ hàng & thanh toán | ClothShop{% endblock %}
+
+{% block page_content %}
+<main class="sf-page sf-checkout-page" id="sf-checkout">
+	{% include "templates/includes/storefront_nav.html" %}
+	<header class="sf-page-heading"><p class="sf-eyebrow">THANH TOÁN AN TOÀN</p><h1>Giỏ hàng & thanh toán</h1><p>Kiểm tra sản phẩm, nhập thông tin nhận hàng và đặt đơn chỉ trong một bước.</p></header>
+	<div class="sf-checkout-layout">
+		<section class="sf-checkout-main">
+			<div class="sf-panel"><h2>Thông tin người nhận</h2>
+				<div class="sf-form-grid">
+					<label class="sf-field">Họ và tên<input id="sf-recipient-name" autocomplete="name" required></label>
+					<label class="sf-field">Số điện thoại<input id="sf-recipient-phone" type="tel" autocomplete="tel" required></label>
+					<label class="sf-field sf-span-two">Email (không bắt buộc)<input id="sf-recipient-email" type="email" autocomplete="email"></label>
+				</div>
+			</div>
+			<div class="sf-panel"><h2>Hình thức nhận hàng</h2>
+				<label class="sf-choice"><input type="radio" name="sf-delivery" value="Giao tại nhà" checked><span><b>Giao tận nơi</b><small>Nhận hàng tại địa chỉ của bạn</small></span></label>
+				<label class="sf-choice"><input type="radio" name="sf-delivery" value="Nhận tại điểm bán"><span><b>Nhận tại cửa hàng</b><small>Chọn cửa hàng còn đủ hàng trong giỏ</small></span></label>
+				<div id="sf-home-address" class="sf-form-grid">
+					<label class="sf-field sf-span-two">Địa chỉ<input id="sf-address" autocomplete="street-address" required></label>
+					<label class="sf-field sf-span-two">Địa chỉ bổ sung (không bắt buộc)<input id="sf-address-line2" autocomplete="address-line2"></label>
+					<label class="sf-field sf-span-two">Tỉnh / thành phố<input id="sf-city" autocomplete="address-level1" required></label>
+				</div>
+				<label class="sf-field" id="sf-store-field" hidden>Cửa hàng nhận<select id="sf-pickup-store"><option value="">Đang tải cửa hàng…</option></select></label>
+				<div id="sf-delivery-note" class="sf-inline-note"></div>
+			</div>
+			<div class="sf-panel"><h2>Phương thức thanh toán</h2>
+				<label class="sf-choice"><input type="radio" name="sf-payment" value="Thanh toán khi nhận hàng (COD)" checked><span><b>Thanh toán khi nhận hàng (COD)</b><small>Thanh toán trực tiếp khi nhận đơn</small></span></label>
+				<label class="sf-choice"><input type="radio" name="sf-payment" value="Chuyển khoản"><span><b>Chuyển khoản VietQR</b><small>Quét mã thanh toán sau khi đặt hàng</small></span></label>
+				<p id="sf-payment-note" class="sf-inline-note" hidden></p>
+			</div>
+		</section>
+		<aside class="sf-panel sf-order-summary"><h2>Đơn hàng của bạn</h2>
+			<div id="sf-cart-lines"><p class="sf-muted">Đang tải giỏ hàng…</p></div>
+			<div class="sf-coupon"><label class="sf-field">Mã giảm giá<input id="sf-coupon-code" autocomplete="off" placeholder="Nhập mã ưu đãi"></label><button class="sf-button sf-button-secondary" id="sf-apply-coupon" type="button">Áp dụng</button></div>
+			<p id="sf-coupon-message" class="sf-inline-note" aria-live="polite"></p>
+			<div class="sf-total-row"><span>Tạm tính</span><strong id="sf-subtotal">—</strong></div>
+			<div class="sf-total-row"><span>Ưu đãi</span><strong id="sf-discount">—</strong></div>
+			<div class="sf-total-row sf-grand-total"><span>Tổng thanh toán</span><strong id="sf-grand-total">—</strong></div>
+			<p id="sf-price-note" class="sf-inline-note" aria-live="polite" hidden></p>
+			<button class="sf-button sf-button-primary sf-place-order" id="sf-place-order" type="button">Đặt hàng</button>
+			<p class="sf-terms-note">Bằng việc đặt hàng, bạn đồng ý với chính sách mua hàng của ClothShop.</p>
+		</aside>
+	</div>
+</main>
+{% endblock %}

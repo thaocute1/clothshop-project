@@ -1,0 +1,21 @@
+{% extends "templates/web.html" %}
+{% block title %}Tài khoản của tôi | ClothShop{% endblock %}
+
+{% block page_content %}
+<main class="sf-page sf-account-page">
+	{% include "templates/includes/storefront_nav.html" %}
+	<header class="sf-page-heading"><p class="sf-eyebrow">CLOTHSHOP MEMBERS</p><h1>Tài khoản của tôi</h1><p>Xin chào {{ customer.customer_name if customer else frappe.session.user }}.</p></header>
+	{% if customer %}
+	<section class="sf-panel sf-loyalty-card"><div><p class="sf-eyebrow">ĐIỂM THÀNH VIÊN</p><h2>{{ loyalty_points or 0 }} điểm</h2>{% if loyalty_program %}<p>{{ loyalty_program }}</p>{% endif %}</div><span aria-hidden="true">✦</span></section>
+	<section class="sf-section"><div class="sf-section-heading"><div><p class="sf-eyebrow">LỊCH SỬ MUA SẮM</p><h2>Đơn hàng đã mua</h2></div><a href="/shop">Tiếp tục mua sắm</a></div>
+		{% if orders %}<div class="sf-order-list">{% for order in orders %}<article class="sf-order-card"><div><b>{{ order.name }}</b><span>{{ order.transaction_date }}</span></div><div><span class="sf-status">{{ order.omni_status }}</span><strong>{{ order.total_text }}</strong></div><a class="sf-button sf-button-secondary" href="/track?order={{ order.name|urlencode }}">Theo dõi</a></article>{% endfor %}</div>
+		{% else %}<div class="sf-empty"><p>Bạn chưa có đơn hàng online nào.</p><a href="/shop">Khám phá sản phẩm</a></div>{% endif %}
+	</section>
+	<section class="sf-section"><div class="sf-section-heading"><div><p class="sf-eyebrow">THÔNG TIN GIAO HÀNG</p><h2>Sổ địa chỉ</h2></div></div>
+		{% if addresses %}<div class="sf-store-grid">{% for address in addresses %}<article class="sf-store"><h3>{{ address.address_title }}</h3><p>{{ address.address_line1 }}{% if address.address_line2 %}, {{ address.address_line2 }}{% endif %}<br>{{ address.city }}</p>{% if address.phone %}<span>{{ address.phone }}</span>{% endif %}</article>{% endfor %}</div>
+		{% else %}<p class="sf-muted">Chưa có địa chỉ được lưu.</p>{% endif %}
+	</section>
+	{% elif is_guest %}<div class="sf-empty"><h2>Đăng nhập để xem tài khoản</h2><p>Đăng nhập để theo dõi đơn hàng, sổ địa chỉ và điểm thành viên.</p><a class="sf-button sf-button-primary" href="/login?redirect-to=/account">Đăng nhập</a></div>
+	{% else %}<div class="sf-empty"><h2>Chưa liên kết tài khoản khách hàng</h2><p>Vui lòng liên hệ ClothShop để hỗ trợ kết nối đơn hàng.</p></div>{% endif %}
+</main>
+{% endblock %}

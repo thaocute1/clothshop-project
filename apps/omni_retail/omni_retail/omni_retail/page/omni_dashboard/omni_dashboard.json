@@ -1,0 +1,23 @@
+{
+ "doctype": "Page",
+ "icon": "fa fa-chart-line",
+ "module": "Omni Retail",
+ "name": "omni-dashboard",
+ "page_name": "omni-dashboard",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Quản lý điểm bán lẻ"
+  },
+  {
+   "role": "Quản lý kho"
+  },
+  {
+   "role": "Nhân viên bán hàng"
+  }
+ ],
+ "standard": "Yes",
+ "title": "Bảng điều hành"
+}

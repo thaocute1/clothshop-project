@@ -1,0 +1,203 @@
+.omni-dashboard {
+	padding: 8px 0 24px;
+}
+
+.omni-dashboard-heading {
+	margin-bottom: 20px;
+}
+
+.omni-dashboard-heading h2 {
+	margin: 0 0 4px;
+	font-size: 22px;
+	font-weight: 650;
+}
+
+.omni-dashboard-heading p,
+.omni-dashboard-panel-heading p {
+	margin: 0;
+	color: var(--text-muted);
+}
+
+.omni-dashboard-kpis {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 16px;
+	margin-bottom: 18px;
+}
+
+.omni-dashboard-kpi {
+	display: flex;
+	min-height: 132px;
+	flex-direction: column;
+	gap: 10px;
+	padding: 18px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+	background: var(--card-bg);
+	box-shadow: var(--card-shadow);
+}
+
+.omni-dashboard-kpi > span {
+	color: var(--text-muted);
+	font-size: 13px;
+}
+
+.omni-dashboard-kpi-value {
+	color: var(--heading-color);
+	font-size: 24px;
+	font-weight: 650;
+	line-height: 1.25;
+}
+
+.omni-dashboard-kpi small {
+	color: var(--text-muted);
+}
+
+.omni-dashboard-kpi-pair {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+}
+
+.omni-dashboard-kpi-pair div {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.omni-dashboard-kpi-pair strong {
+	font-size: 18px;
+}
+
+.omni-dashboard-kpi-pair small {
+	color: var(--text-muted);
+}
+
+.omni-dashboard-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 16px;
+}
+
+.omni-dashboard-panel {
+	min-width: 0;
+	padding: 18px;
+}
+
+.omni-dashboard-panel-wide {
+	grid-column: 1 / -1;
+}
+
+.omni-dashboard-panel-heading {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 12px;
+}
+
+.omni-dashboard-panel-heading h3 {
+	margin: 0 0 4px;
+	font-size: 16px;
+	font-weight: 600;
+}
+
+.omni-dashboard-switch {
+	display: inline-flex;
+	flex-shrink: 0;
+	gap: 4px;
+	padding: 3px;
+	border-radius: 8px;
+	background: var(--control-bg);
+}
+
+.omni-dashboard-switch button {
+	padding: 6px 10px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--text-muted);
+	font-size: 12px;
+}
+
+.omni-dashboard-switch button.active {
+	background: var(--card-bg);
+	color: var(--text-color);
+	box-shadow: var(--shadow-sm);
+}
+
+.omni-dashboard-chart {
+	min-height: 280px;
+}
+
+.omni-dashboard-empty {
+	display: grid;
+	min-height: 180px;
+	place-items: center;
+	color: var(--text-muted);
+}
+
+.omni-dashboard-horizontal-chart {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 10px 0;
+}
+
+.omni-dashboard-bar-row {
+	display: grid;
+	grid-template-columns: minmax(90px, 1fr) minmax(80px, 2fr) minmax(72px, auto);
+	align-items: center;
+	gap: 12px;
+	font-size: 12px;
+}
+
+.omni-dashboard-bar-label {
+	overflow: hidden;
+	color: var(--text-color);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.omni-dashboard-bar-track {
+	height: 12px;
+	overflow: hidden;
+	border-radius: 99px;
+	background: var(--subtle-fg);
+}
+
+.omni-dashboard-bar-track div {
+	height: 100%;
+	border-radius: inherit;
+	background: #2563eb;
+}
+
+.omni-dashboard-bar-row strong {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+.kanban-card-doc .text-truncate:has(> span:last-child:empty) {
+	display: none;
+}
+
+@media (max-width: 1100px) {
+	.omni-dashboard-kpis {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 767px) {
+	.omni-dashboard-kpis,
+	.omni-dashboard-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.omni-dashboard-panel-wide {
+		grid-column: auto;
+	}
+
+	.omni-dashboard-panel-heading {
+		flex-direction: column;
+	}
+}

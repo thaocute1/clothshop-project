@@ -1,0 +1,111 @@
+{
+ "actions": [],
+ "autoname": "format:TRF-{YYYY}-{#####}",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "posting_date",
+  "central_warehouse",
+  "company",
+  "coverage_days",
+  "history_from",
+  "history_to",
+  "stock_entry",
+  "items"
+ ],
+ "fields": [
+  {
+   "default": "Today",
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Ngày chuyển",
+   "reqd": 1
+  },
+  {
+   "fieldname": "central_warehouse",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Kho trung tâm",
+   "options": "Warehouse",
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "coverage_days",
+   "fieldtype": "Int",
+   "label": "Số ngày phủ",
+   "read_only": 1
+  },
+  {
+   "fieldname": "history_from",
+   "fieldtype": "Date",
+   "label": "Lịch sử bán từ ngày",
+   "read_only": 1
+  },
+  {
+   "fieldname": "history_to",
+   "fieldtype": "Date",
+   "label": "Lịch sử bán đến ngày",
+   "read_only": 1
+  },
+  {
+   "fieldname": "stock_entry",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Phiếu chuyển kho",
+   "options": "Stock Entry",
+   "read_only": 1
+  },
+  {
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Đề xuất chuyển hàng",
+   "options": "Transfer Plan Item",
+   "reqd": 1
+  }
+ ],
+ "is_submittable": 1,
+ "module": "Omni Retail",
+ "name": "Transfer Plan",
+ "naming_rule": "Expression",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "submit": 1,
+   "cancel": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Quản lý kho",
+   "submit": 1,
+   "cancel": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

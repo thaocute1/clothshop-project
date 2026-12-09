@@ -1,0 +1,190 @@
+{
+ "actions": [],
+ "creation": "2026-11-14 00:00:00.000000",
+ "custom": 0,
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "item_code",
+  "item_name",
+  "item_group",
+  "supplier",
+  "cb1",
+  "sold_recent",
+  "baseline_forecast",
+  "seasonal_factor",
+  "ai_factor",
+  "ai_forecast",
+  "actual_sold_qty",
+  "cb2",
+  "current_stock",
+  "on_order",
+  "lead_time_days",
+  "suggested_qty",
+  "sb1",
+  "approved_qty",
+  "rate",
+  "amount",
+  "cb3",
+  "reason"
+ ],
+ "fields": [
+  {
+   "columns": 2,
+   "fieldname": "item_code",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Sản phẩm",
+   "options": "Item",
+   "reqd": 1
+  },
+  {
+   "fieldname": "item_name",
+   "fieldtype": "Data",
+   "label": "Tên sản phẩm",
+   "read_only": 1
+  },
+  {
+   "fieldname": "item_group",
+   "fieldtype": "Link",
+   "label": "Dòng sản phẩm",
+   "options": "Item Group",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "supplier",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Nhà cung cấp",
+   "options": "Supplier"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "sold_recent",
+   "fieldtype": "Float",
+   "label": "Đã bán 8 tuần gần nhất",
+   "read_only": 1
+  },
+  {
+   "fieldname": "baseline_forecast",
+   "fieldtype": "Float",
+   "label": "Dự báo nền (thống kê)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "seasonal_factor",
+   "fieldtype": "Float",
+   "label": "Hệ số mùa vụ (thống kê)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ai_factor",
+   "fieldtype": "Float",
+   "label": "Hệ số điều chỉnh AI",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "ai_forecast",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Dự báo sau AI",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "actual_sold_qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Bán thực tế",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "columns": 1,
+   "fieldname": "current_stock",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Tồn hiện tại",
+   "read_only": 1
+  },
+  {
+   "fieldname": "on_order",
+   "fieldtype": "Float",
+   "label": "Đang về",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lead_time_days",
+   "fieldtype": "Int",
+   "label": "Lead time (ngày)",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "suggested_qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "SL AI đề xuất",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb1",
+   "fieldtype": "Section Break",
+   "label": ""
+  },
+  {
+   "columns": 1,
+   "fieldname": "approved_qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "SL duyệt mua"
+  },
+  {
+   "columns": 1,
+   "fieldname": "rate",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Đơn giá mua"
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Thành tiền",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb3",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "columns": 1,
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "label": "Lý do / phân tích"
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-14 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Omni Retail",
+ "name": "Purchase Plan Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

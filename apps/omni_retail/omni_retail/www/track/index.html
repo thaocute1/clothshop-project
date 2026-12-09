@@ -1,0 +1,15 @@
+{% extends "templates/web.html" %}
+{% block title %}Theo dõi đơn hàng | ClothShop{% endblock %}
+
+{% block page_content %}
+<main class="sf-page sf-track-page">
+	{% include "templates/includes/storefront_nav.html" %}
+	<header class="sf-page-heading"><p class="sf-eyebrow">CLOTHSHOP CARE</p><h1>Theo dõi đơn hàng</h1><p>Nhập mã đơn hàng và email hoặc số điện thoại đã dùng khi đặt hàng.</p></header>
+	<form id="sf-track-form" class="sf-track-form">
+		<label class="sf-field">Mã đơn hàng<input id="sf-track-order" value="{{ order_name }}" placeholder="Ví dụ: SAL-ORD-2026-00001" required></label>
+		<label class="sf-field">Email hoặc số điện thoại<input id="sf-track-contact" type="text" autocomplete="email tel" required></label>
+		<button class="sf-button sf-button-primary" type="submit">Tra cứu đơn hàng</button>
+	</form>
+	<div id="sf-track-result" aria-live="polite"></div>
+</main>
+{% endblock %}

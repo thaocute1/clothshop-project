@@ -1,0 +1,98 @@
+[
+ {
+  "columns": [
+   {
+    "column_name": "Chờ xác nhận",
+    "indicator": "Gray",
+    "order": "[]",
+    "parent": "Đơn hàng online",
+    "parentfield": "columns",
+    "parenttype": "Kanban Board",
+    "status": "Active"
+   },
+   {
+    "column_name": "Đang xử lý",
+    "indicator": "Blue",
+    "order": "[]",
+    "parent": "Đơn hàng online",
+    "parentfield": "columns",
+    "parenttype": "Kanban Board",
+    "status": "Active"
+   },
+   {
+    "column_name": "Sẵn sàng giao hàng",
+    "indicator": "Blue",
+    "order": "[]",
+    "parent": "Đơn hàng online",
+    "parentfield": "columns",
+    "parenttype": "Kanban Board",
+    "status": "Active"
+   },
+   {
+    "column_name": "Sẵn sàng nhận tại điểm bán",
+    "indicator": "Blue",
+    "order": "[]",
+    "parent": "Đơn hàng online",
+    "parentfield": "columns",
+    "parenttype": "Kanban Board",
+    "status": "Active"
+   },
+   {
+    "column_name": "Đang giao hàng",
+    "indicator": "Blue",
+    "order": "[]",
+    "parent": "Đơn hàng online",
+    "parentfield": "columns",
+    "parenttype": "Kanban Board",
+    "status": "Active"
+   },
+   {
+    "column_name": "Thành công",
+    "indicator": "Green",
+    "order": "[]",
+    "parent": "Đơn hàng online",
+    "parentfield": "columns",
+    "parenttype": "Kanban Board",
+    "status": "Active"
+   },
+   {
+    "column_name": "Giao thất bại",
+    "indicator": "Orange",
+    "order": "[]",
+    "parent": "Đơn hàng online",
+    "parentfield": "columns",
+    "parenttype": "Kanban Board",
+    "status": "Active"
+   },
+   {
+    "column_name": "Đã hủy",
+    "indicator": "Red",
+    "order": "[]",
+    "parent": "Đơn hàng online",
+    "parentfield": "columns",
+    "parenttype": "Kanban Board",
+    "status": "Active"
+   },
+   {
+    "column_name": "Đã trả hàng",
+    "indicator": "Orange",
+    "order": "[]",
+    "parent": "Đơn hàng online",
+    "parentfield": "columns",
+    "parenttype": "Kanban Board",
+    "status": "Active"
+   }
+  ],
+  "docstatus": 0,
+  "doctype": "Kanban Board",
+  "field_name": "omni_status",
+  "fields": "[\n \"transaction_date\",\n \"grand_total\"\n]",
+  "filters": "[\n [\n  \"Sales Order\",\n  \"omni_is_online\",\n  \"=\",\n  1\n ]\n]",
+  "kanban_board_name": "Đơn hàng online",
+  "modified": "2026-12-04 11:31:49.837182",
+  "name": "Đơn hàng online",
+  "private": 0,
+  "reference_doctype": "Sales Order",
+  "show_labels": 1
+ }
+]

@@ -1,0 +1,77 @@
+app_name = "omni_retail"
+app_title = "Omni Retail"
+app_publisher = "ClothShop"
+app_description = "Omnichannel Retail & Supply Chain on ERPNext"
+app_email = "admin@clothshop.local"
+app_license = "MIT"
+
+required_apps = ["erpnext", "webshop"]
+
+after_install = "omni_retail.setup.install.after_install"
+after_migrate = "omni_retail.setup.install.after_migrate"
+
+# Desk
+doctype_js = {
+	"Sales Order": "public/js/sales_order.js",
+	"Transfer Plan": "public/js/transfer_plan.js",
+}
+
+doctype_list_js = {
+	"Transfer Plan": "public/js/transfer_plan_list.js",
+	"Sales Order": "public/js/sales_order.js",
+}
+
+# Website (Webshop): checkout mở rộng + theo dõi đơn
+web_include_js = [
+	"/assets/omni_retail/js/omni_web.js",
+	"/assets/omni_retail/js/storefront.js",
+]
+web_include_css = [
+	"/assets/omni_retail/css/omni_web.css",
+	"/assets/omni_retail/css/brand.css",
+	"/assets/omni_retail/css/storefront.css",
+]
+app_include_css = [
+	"/assets/omni_retail/css/omni_dashboard.css",
+	"/assets/omni_retail/css/brand.css",
+]
+
+# Trang chủ: Website Settings.home_page = "index"; riêng tài khoản shipper thuần vào /shipper
+get_website_user_home_page = "omni_retail.permissions.website_home_page"
+website_redirects = [
+	{"source": "/all-products", "target": "/shop"},
+	{"source": "/cart", "target": "/checkout"},
+]
+# Khách vãng lai vào /orders, /me... được chuyển tới đăng nhập thay vì trang 403
+page_renderer = ["omni_retail.guest_redirect.GuestLoginRedirect"]
+
+fixtures = [
+	{"dt": "Custom Field", "filters": [["fieldname", "like", "omni_%"]]},
+	{"dt": "Workspace", "filters": [["module", "=", "Omni Retail"]]},
+	{"dt": "Kanban Board", "filters": [["name", "=", "Đơn hàng online"]]},
+]
+
+doc_events = {
+	"Sales Order": {
+		"before_save": "omni_retail.orders.state_machine.validate_before_save",
+		"before_validate": "omni_retail.orders.events.sales_order_before_validate",
+		"on_submit": "omni_retail.orders.events.sales_order_on_submit",
+		"on_update": "omni_retail.orders.state_machine.process_saved_transition",
+	},
+}
+
+scheduler_events = {
+	"daily": [
+		"omni_retail.orders.tasks.expire_pickup_orders",
+		"omni_retail.forecasting.tasks.scheduled_run",
+		"omni_retail.forecasting.mape.update_expired_plans",
+	],
+}
+
+permission_query_conditions = {
+	"Customer": "omni_retail.permissions.customer_query_conditions",
+}
+has_permission = {
+	"Customer": "omni_retail.permissions.customer_has_permission",
+	"Sales Order": "omni_retail.permissions.sales_order_has_permission",
+}

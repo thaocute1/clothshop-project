@@ -1,0 +1,278 @@
+import frappe
+from frappe.utils import add_days, flt, getdate, nowdate
+
+from omni_retail.constants import (
+	DELIVERY_HOME,
+	DONE,
+	FAILED,
+	PAY_COD,
+	PENDING,
+	ROLE_SALES_STAFF,
+	ROLE_STORE_MANAGER,
+	ROLE_WAREHOUSE_MANAGER,
+)
+
+
+def _require_dashboard_access():
+	allowed_roles = {
+		"System Manager",
+		ROLE_STORE_MANAGER,
+		ROLE_WAREHOUSE_MANAGER,
+		ROLE_SALES_STAFF,
+	}
+	if not allowed_roles.intersection(frappe.get_roles()):
+		frappe.throw("Bạn không có quyền xem Bảng điều hành.", frappe.PermissionError)
+
+
+@frappe.whitelist()
+def get_dashboard_data():
+	_require_dashboard_access()
+	today = getdate(nowdate())
+	first_day = add_days(today, -6)
+	week_start = add_days(today, -today.weekday())
+	item_start = add_days(today, -29)
+	date_labels = [str(add_days(first_day, offset)) for offset in range(7)]
+	date_indexes = {label: index for index, label in enumerate(date_labels)}
+	parameters = {"from_date": first_day, "to_date": today, "done": DONE}
+
+	revenue_rows = frappe.db.sql(
+		"""
+		SELECT posting_date, channel, SUM(amount) AS revenue
+		FROM (
+			SELECT si.posting_date, 'Web' AS channel, si.base_grand_total AS amount
+			FROM `tabSales Invoice` si
+			INNER JOIN `tabSales Order` so ON so.omni_sales_invoice = si.name
+			WHERE si.docstatus = 1 AND so.docstatus = 1
+				AND so.omni_is_online = 1 AND so.omni_status = %(done)s
+				AND si.posting_date BETWEEN %(from_date)s AND %(to_date)s
+			UNION ALL
+			SELECT pi.posting_date, 'POS' AS channel, pi.base_grand_total AS amount
+			FROM `tabPOS Invoice` pi
+			WHERE pi.docstatus = 1
+				AND pi.posting_date BETWEEN %(from_date)s AND %(to_date)s
+		) sales
+		GROUP BY posting_date, channel
+		""",
+		parameters,
+		as_dict=True,
+	)
+	channel_values = {"Web": [0.0] * 7, "POS": [0.0] * 7}
+	for row in revenue_rows:
+		date_key = str(getdate(row.posting_date))
+		index = date_indexes.get(date_key)
+		if index is not None and row.channel in channel_values:
+			channel_values[row.channel][index] += flt(row.revenue)
+
+	stores = frappe.get_all(
+		"Retail Store",
+		filters={"is_active": 1},
+		fields=["name", "store_name"],
+		order_by="store_name asc",
+	)
+	store_values = {store.name: [0.0] * 7 for store in stores}
+	store_rows = frappe.db.sql(
+		"""
+		SELECT rs.name AS store, pi.posting_date,
+			SUM(pii.base_net_amount) AS revenue
+		FROM `tabPOS Invoice` pi
+		INNER JOIN `tabPOS Invoice Item` pii ON pii.parent = pi.name
+		INNER JOIN `tabRetail Store` rs
+			ON rs.warehouse = pii.warehouse AND rs.is_active = 1
+		WHERE pi.docstatus = 1
+			AND pi.posting_date BETWEEN %(from_date)s AND %(to_date)s
+		GROUP BY rs.name, pi.posting_date
+		""",
+		parameters,
+		as_dict=True,
+	)
+	for row in store_rows:
+		date_key = str(getdate(row.posting_date))
+		index = date_indexes.get(date_key)
+		if index is not None and row.store in store_values:
+			store_values[row.store][index] += flt(row.revenue)
+
+	revenue_today = sum(values[-1] for values in channel_values.values())
+	revenue_week = sum(
+		channel_values[channel][index]
+		for channel in channel_values
+		for index, date_label in enumerate(date_labels)
+		if getdate(date_label) >= week_start
+	)
+
+	status_rows = frappe.db.sql(
+		"""
+		SELECT COALESCE(NULLIF(omni_status, ''), 'Chưa phân loại') AS status,
+			COUNT(*) AS order_count
+		FROM `tabSales Order`
+		WHERE docstatus = 1 AND omni_is_online = 1
+		GROUP BY COALESCE(NULLIF(omni_status, ''), 'Chưa phân loại')
+		ORDER BY order_count DESC, status ASC
+		""",
+		as_dict=True,
+	)
+
+	delivery_counts = frappe.db.sql(
+		"""
+		SELECT COUNT(*) AS dispatched_orders,
+			COALESCE(SUM(
+				CASE WHEN so.omni_status = %(done)s AND NOT EXISTS (
+					SELECT 1
+					FROM `tabOrder Status Log` osl
+					WHERE osl.sales_order = so.name AND osl.to_status = %(failed)s
+				) THEN 1 ELSE 0 END
+			), 0) AS first_attempt_orders
+		FROM `tabSales Order` so
+		WHERE so.docstatus = 1 AND so.omni_is_online = 1
+			AND so.omni_status IN (%(done)s, %(failed)s)
+		""",
+		{"done": DONE, "failed": FAILED},
+		as_dict=True,
+	)
+	delivery_counts = delivery_counts[0] if delivery_counts else frappe._dict()
+	dispatched_orders = flt(delivery_counts.get("dispatched_orders"))
+	first_attempt_orders = flt(delivery_counts.get("first_attempt_orders"))
+	first_delivery_rate = (
+		round(first_attempt_orders / dispatched_orders * 100, 2)
+		if dispatched_orders > 0
+		else 0.0
+	)
+
+	processing_rows = frappe.db.sql(
+		"""
+		SELECT AVG(TIMESTAMPDIFF(MINUTE, started.start_time, completed.end_time))
+			AS average_minutes
+		FROM (
+			SELECT sales_order, MIN(log_time) AS start_time
+			FROM `tabOrder Status Log`
+			WHERE to_status = %(pending)s
+			GROUP BY sales_order
+		) started
+		INNER JOIN (
+			SELECT sales_order, MIN(log_time) AS end_time
+			FROM `tabOrder Status Log`
+			WHERE to_status = %(done)s
+			GROUP BY sales_order
+		) completed ON completed.sales_order = started.sales_order
+		INNER JOIN `tabSales Order` so ON so.name = started.sales_order
+		WHERE so.docstatus = 1 AND so.omni_is_online = 1
+			AND so.omni_status = %(done)s
+			AND completed.end_time >= started.start_time
+		""",
+		{"pending": PENDING, "done": DONE},
+		as_dict=True,
+	)
+	average_minutes = (
+		flt(processing_rows[0].average_minutes)
+		if processing_rows and processing_rows[0].average_minutes is not None
+		else None
+	)
+
+	cod_rows = frappe.db.sql(
+		"""
+		SELECT COALESCE(SUM(grand_total), 0) AS held_amount
+		FROM `tabSales Order`
+		WHERE docstatus = 1 AND omni_is_online = 1 AND omni_status = %(done)s
+			AND omni_payment_method = %(payment_method)s
+			AND omni_delivery_method = %(home)s
+			AND COALESCE(omni_cod_remitted, 0) = 0
+		""",
+		{"done": DONE, "payment_method": PAY_COD, "home": DELIVERY_HOME},
+		as_dict=True,
+	)
+	cod_held = flt(cod_rows[0].held_amount) if cod_rows else 0.0
+
+	item_rows = frappe.db.sql(
+		"""
+		SELECT item_code, SUM(sold_qty) AS sold_qty, SUM(revenue) AS revenue
+		FROM (
+			SELECT sii.item_code, SUM(sii.stock_qty) AS sold_qty,
+				SUM(sii.base_net_amount) AS revenue
+			FROM `tabSales Invoice Item` sii
+			INNER JOIN `tabSales Invoice` si ON si.name = sii.parent
+			INNER JOIN `tabSales Order` so ON so.omni_sales_invoice = si.name
+			WHERE si.docstatus = 1 AND so.docstatus = 1
+				AND so.omni_is_online = 1 AND so.omni_status = %(done)s
+				AND si.posting_date BETWEEN %(item_from_date)s AND %(to_date)s
+			GROUP BY sii.item_code
+			UNION ALL
+			SELECT pii.item_code, SUM(pii.stock_qty) AS sold_qty,
+				SUM(pii.base_net_amount) AS revenue
+			FROM `tabPOS Invoice Item` pii
+			INNER JOIN `tabPOS Invoice` pi ON pi.name = pii.parent
+			WHERE pi.docstatus = 1
+				AND pi.posting_date BETWEEN %(item_from_date)s AND %(to_date)s
+			GROUP BY pii.item_code
+		) item_sales
+		GROUP BY item_code
+		HAVING SUM(sold_qty) > 0
+		""",
+		{"done": DONE, "item_from_date": item_start, "to_date": today},
+		as_dict=True,
+	)
+	top_by_quantity = sorted(
+		item_rows, key=lambda row: (flt(row.sold_qty), flt(row.revenue)), reverse=True
+	)[:10]
+	top_by_revenue = sorted(
+		item_rows, key=lambda row: (flt(row.revenue), flt(row.sold_qty)), reverse=True
+	)[:10]
+
+	stock_rows = frappe.db.sql(
+		"""
+		SELECT bin.item_code, item.item_name, SUM(bin.actual_qty) AS stock_qty
+		FROM `tabBin` bin
+		LEFT JOIN `tabItem` item ON item.name = bin.item_code
+		WHERE bin.actual_qty > 0
+		GROUP BY bin.item_code, item.item_name
+		HAVING SUM(bin.actual_qty) > 0
+		ORDER BY stock_qty DESC, bin.item_code ASC
+		LIMIT 10
+		""",
+		as_dict=True,
+	)
+
+	return {
+		"kpis": {
+			"revenue_today": flt(revenue_today),
+			"revenue_week": flt(revenue_week),
+			"first_delivery_rate": first_delivery_rate,
+			"average_processing_minutes": average_minutes,
+			"cod_held": cod_held,
+		},
+		"charts": {
+			"revenue_by_channel": {
+				"labels": date_labels,
+				"datasets": [
+					{"name": "Web", "values": channel_values["Web"]},
+					{"name": "POS", "values": channel_values["POS"]},
+				],
+			},
+			"revenue_by_store": {
+				"labels": date_labels,
+				"datasets": [
+					{
+						"name": store.store_name or store.name,
+						"values": store_values[store.name],
+					}
+					for store in stores
+				],
+			},
+			"orders_by_status": {
+				"labels": [row.status for row in status_rows],
+				"values": [flt(row.order_count) for row in status_rows],
+			},
+			"top_items": {
+				"by_quantity": {
+					"labels": [row.item_code for row in top_by_quantity],
+					"values": [flt(row.sold_qty) for row in top_by_quantity],
+				},
+				"by_revenue": {
+					"labels": [row.item_code for row in top_by_revenue],
+					"values": [flt(row.revenue) for row in top_by_revenue],
+				},
+			},
+			"top_stock": {
+				"labels": [row.item_code for row in stock_rows],
+				"values": [flt(row.stock_qty) for row in stock_rows],
+			},
+		},
+	}

@@ -1,0 +1,158 @@
+@import url("https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap");
+
+:root {
+	--brand-primary: #243746;
+	--brand-accent: #d65b45;
+	--brand-bg: #fbf8f2;
+	--brand-status-waiting: #737b84;
+	--brand-status-processing: #2874b8;
+	--brand-status-success: #24844f;
+	--brand-status-failed: #c87719;
+	--brand-status-cancelled: #c33b36;
+	--primary: var(--brand-primary);
+	--primary-color: var(--brand-primary);
+}
+
+html,
+body,
+button,
+input,
+select,
+textarea {
+	font-family: "Be Vietnam Pro", sans-serif;
+}
+
+body {
+	background-color: var(--brand-bg);
+}
+
+.omni-status--waiting {
+	color: var(--brand-status-waiting);
+	background: #eef0f2;
+}
+
+.omni-status--processing {
+	color: var(--brand-status-processing);
+	background: #e8f2fb;
+}
+
+.omni-status--success {
+	color: var(--brand-status-success);
+	background: #e8f5ee;
+}
+
+.omni-status--failed {
+	color: var(--brand-status-failed);
+	background: #fff3e4;
+}
+
+.omni-status--cancelled {
+	color: var(--brand-status-cancelled);
+	background: #fdeceb;
+}
+
+.omni-sale-price {
+	color: var(--brand-accent);
+}
+
+.omni-progress-steps {
+	display: flex;
+	gap: 6px;
+}
+
+.omni-timeline-title {
+	margin: 1rem 0 .4rem;
+	font-weight: 600;
+}
+
+.omni-timeline {
+	list-style: none;
+	margin: 0;
+	padding: 0 0 0 .25rem;
+}
+
+.omni-timeline-item {
+	position: relative;
+	display: flex;
+	gap: .65rem;
+	padding: .4rem .25rem .55rem;
+	border-left: 2px solid currentColor;
+	background: transparent;
+}
+
+.omni-timeline-item:last-child {
+	border-left-color: transparent;
+}
+
+.omni-timeline-dot {
+	position: absolute;
+	top: .65rem;
+	left: -6px;
+	width: 10px;
+	height: 10px;
+	border: 2px solid #fff;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+.omni-timeline-entry {
+	width: 100%;
+	padding-left: .35rem;
+}
+
+.omni-timeline-heading {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: .3rem .75rem;
+}
+
+.omni-timeline-heading time,
+.omni-timeline-note {
+	font-size: 12px;
+}
+
+.omni-timeline-note {
+	margin-top: .2rem;
+	color: var(--text-muted, #6c7680);
+}
+
+.ai-factor-adjusted .grid-row,
+.ai-factor-adjusted {
+	border-left: 3px solid var(--brand-accent);
+	background: #fff7f3;
+}
+
+.omni-purchase-plan-visuals {
+	margin: 1rem 0;
+	padding: 1rem;
+	border: 1px solid #e6e1d8;
+	border-radius: 10px;
+	background: #fff;
+}
+
+.omni-purchase-plan-visuals h4 {
+	margin: 0 0 .75rem;
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.omni-purchase-plan-chart {
+	min-height: 120px;
+}
+
+.omni-mape-previous {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .35rem .75rem;
+	align-items: baseline;
+	margin-top: .75rem;
+	padding: .75rem;
+	border-radius: 8px;
+	background: #f2f6f7;
+	color: var(--brand-primary);
+}
+
+.omni-mape-previous small {
+	color: #64707b;
+}

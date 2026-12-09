@@ -1,0 +1,63 @@
+{% extends "templates/web.html" %}
+{% block title %}Thời trang ClothShop{% endblock %}
+
+{% block page_content %}
+<main class="sf-page sf-home">
+	{% include "templates/includes/storefront_nav.html" %}
+	<section class="sf-hero">
+		<div>
+			<p class="sf-eyebrow">CLOTHSHOP · MẶC ĐẸP MỖI NGÀY</p>
+			<h1>Phong cách của bạn,<br>chất lượng ClothShop.</h1>
+			<p>Chọn chất liệu thoải mái, phom dáng phù hợp và nhận hàng theo cách bạn muốn.</p>
+			<a class="sf-button sf-button-primary" href="/shop">Khám phá sản phẩm</a>
+		</div>
+		<div class="sf-hero-mark" aria-hidden="true">CS</div>
+	</section>
+
+	{% if events %}
+	<section class="sf-campaigns" aria-label="Chiến dịch đang diễn ra">
+		{% for event in events %}
+		<article class="sf-campaign">
+			<div><span class="sf-eyebrow">ĐANG DIỄN RA · {{ event.event_type }}</span><h2>{{ event.event_name }}</h2>
+				{% if event.impact_note %}<p>{{ event.impact_note }}</p>{% endif %}</div>
+			<a href="/shop" class="sf-text-link">Mua sắm ngay <span aria-hidden="true">→</span></a>
+		</article>
+		{% endfor %}
+	</section>
+	{% endif %}
+
+	<section class="sf-section">
+		<div class="sf-section-heading"><div><p class="sf-eyebrow">TÌM THEO PHONG CÁCH</p><h2>Dòng sản phẩm</h2></div><a href="/shop">Xem tất cả</a></div>
+		<div class="sf-category-list">
+			{% for group in groups %}<a class="sf-category" href="/shop?group={{ group|urlencode }}">{{ group }}<span>→</span></a>{% endfor %}
+		</div>
+	</section>
+
+	<section class="sf-section">
+		<div class="sf-section-heading"><div><p class="sf-eyebrow">ĐƯỢC YÊU THÍCH</p><h2>Sản phẩm bán chạy</h2></div><a href="/shop">Khám phá thêm</a></div>
+		<div class="sf-product-grid">
+			{% for item in best_sellers %}
+			<a class="sf-product-card" href="{{ item.url }}">
+				<div class="sf-product-image"><img src="{{ item.image }}" alt="{{ item.item_name }}" loading="lazy">
+					{% if item.offer %}<span class="sf-sale-badge">{{ item.offer }}</span>{% endif %}</div>
+				<div class="sf-product-card-copy"><span class="sf-muted">{{ item.item_group }}</span><h3>{{ item.item_name }}</h3>
+					<strong class="sf-price">{{ item.price_text }}</strong>{% if item.original_price_text %}<del>{{ item.original_price_text }}</del>{% endif %}
+				</div>
+			</a>
+			{% endfor %}
+		</div>
+	</section>
+
+	{% if offers %}
+	<section class="sf-section sf-offer-section">
+		<div class="sf-section-heading"><div><p class="sf-eyebrow">ƯU ĐÃI CLOTHSHOP</p><h2>Ưu đãi đang áp dụng</h2></div></div>
+		<div class="sf-offer-list">{% for offer in offers %}<article class="sf-offer"><span aria-hidden="true">✦</span><div><h3>{{ offer.title }}</h3><p>{{ offer.description }}</p></div></article>{% endfor %}</div>
+	</section>
+	{% endif %}
+
+	<section class="sf-section">
+		<div class="sf-section-heading"><div><p class="sf-eyebrow">GẶP CHÚNG TÔI</p><h2>Hệ thống cửa hàng</h2></div></div>
+		<div class="sf-store-grid">{% for store in stores %}<article class="sf-store"><h3>{{ store.store_name }}</h3><p>{{ store.address }}</p>{% if store.phone %}<a href="tel:{{ store.phone }}">Gọi {{ store.phone }}</a>{% endif %}</article>{% endfor %}</div>
+	</section>
+</main>
+{% endblock %}
