@@ -1,0 +1,420 @@
+"""Kiến thức nghiệp vụ, kịch bản hướng dẫn nhanh và system prompt theo vai trò cho Desk Assistant.
+
+Module này thuần Python (không import frappe) để unit test chạy độc lập không cần site.
+"""
+
+import re
+import unicodedata
+
+from omni_retail.constants import (
+	ROLE_SALES_STAFF,
+	ROLE_STORE_MANAGER,
+	ROLE_WAREHOUSE_MANAGER,
+	STAFF_ROLES,
+)
+
+
+def _strip_accents(text):
+	text = unicodedata.normalize("NFD", str(text or "").lower())
+	text = "".join(ch for ch in text if unicodedata.category(ch) != "Mn")
+	return text.replace("đ", "d")
+
+
+def user_capabilities(roles):
+	"""Xác định nhóm nghiệp vụ mà người dùng Desk được phép thao tác."""
+	role_set = set(roles or ())
+	is_admin = "System Manager" in role_set or "Administrator" in role_set
+	is_manager = is_admin or ROLE_STORE_MANAGER in role_set
+	is_sales = is_manager or ROLE_SALES_STAFF in role_set
+	is_warehouse = is_admin or ROLE_WAREHOUSE_MANAGER in role_set
+	return {
+		"is_staff": bool(role_set.intersection(STAFF_ROLES)) or "Administrator" in role_set,
+		"admin": is_admin,
+		"manager": is_manager,
+		"sales": is_sales,
+		"warehouse": is_warehouse,
+	}
+
+
+def role_summary_labels(roles):
+	"""Nhãn vai trò hiển thị gọn trên header widget."""
+	role_set = set(roles or ())
+	labels = []
+	for role in (ROLE_STORE_MANAGER, ROLE_WAREHOUSE_MANAGER, ROLE_SALES_STAFF):
+		if role in role_set:
+			labels.append(role)
+	if not labels and ("System Manager" in role_set or "Administrator" in role_set):
+		labels.append("Quản trị hệ thống")
+	return labels or ["Nhân viên nội bộ"]
+
+
+# Mỗi guide có: id, title, short_label, scope ("sales" | "warehouse" | "manager" | "any"),
+# keywords, reply (markdown), actions (danh sách nút điều hướng Desk), live_tool (tùy chọn).
+GUIDES = {
+	"pos_selling": {
+		"id": "pos_selling",
+		"title": "Quy trình bán hàng tại quầy (POS)",
+		"short_label": "Bán hàng tại quầy (POS)",
+		"scope": "sales",
+		"keywords": ["pos", "ban tai quay", "mo ca", "dong ca", "tinh tien", "ban hang tai quay", "ban le"],
+		"live_tool": "get_pos_shift_status",
+		"reply": (
+			"### Quy trình bán hàng tại quầy (POS)\n"
+			"1. **Mở ca POS:** Vào `POS Opening Entry` → tạo phiếu mới, chọn hồ sơ POS của chi nhánh và nhập số dư tiền mặt đầu ca → bấm **Submit**.\n"
+			"2. **Bán hàng & thanh toán:** Mở màn hình **Bán tại quầy (POS)** (`/app/point-of-sale`), chọn sản phẩm (biến thể màu/size), chọn khách hàng, áp dụng chương trình khuyến mãi hoặc mã coupon (nếu có) → chọn phương thức thanh toán và hoàn tất (`POS Invoice`).\n"
+			"3. **Đóng ca POS cuối ngày:** Tạo `POS Closing Entry`, chọn ca đang mở để hệ thống tổng hợp doanh thu tiền mặt/chuyển khoản → đối chiếu và bấm **Submit**."
+		),
+		"actions": [
+			{"label": "Mở màn hình POS", "route": ["point-of-sale"]},
+			{"label": "Mở ca POS", "route": ["List", "POS Opening Entry"]},
+			{"label": "Đóng ca POS", "route": ["List", "POS Closing Entry"]},
+		],
+	},
+	"online_order_processing": {
+		"id": "online_order_processing",
+		"title": "Xử lý vòng đời đơn hàng Online",
+		"short_label": "Xử lý đơn hàng online",
+		"scope": "sales",
+		"keywords": [
+			"don online",
+			"xu ly don",
+			"xac nhan don",
+			"cho xac nhan",
+			"kanban",
+			"click & collect",
+			"nhan tai diem ban",
+			"giao that bai",
+			"tra hang",
+		],
+		"live_tool": "get_online_order_summary",
+		"reply": (
+			"### Quy trình xử lý đơn hàng Online\n"
+			"Mọi đơn online (`Sales Order` có `omni_is_online = 1`) đi theo máy trạng thái chặt chẽ:\n"
+			"1. **Xác nhận đơn:** Mở danh sách đơn `Chờ xác nhận` → kiểm tra hàng & thanh toán → chuyển sang **Đang xử lý**.\n"
+			"2. **Chuẩn bị giao / nhận:**\n"
+			"   - Nếu khách chọn **Giao tại nhà**: chuyển sang **Sẵn sàng giao hàng** (sau đó Shipper sẽ nhận đơn tại `/shipper` để giao).\n"
+			"   - Nếu khách chọn **Nhận tại điểm bán**: chuyển sang **Sẵn sàng nhận tại điểm bán**. Khi khách tới lấy tại quầy, nhân viên xác nhận **Thành công**.\n"
+			"3. **Xử lý ngoại lệ:**\n"
+			"   - Đơn **Giao thất bại**: nhân viên có thể cho giao lại (`Sẵn sàng giao hàng`) hoặc hủy đơn.\n"
+			"   - Đơn đã **Thành công**: hỗ trợ chuyển **Đã trả hàng** nếu trong hạn đổi trả.\n"
+			"4. **Mẹo theo dõi nhanh:** Chuyển chế độ xem Kanban Board **`Đơn hàng online`** trên `Sales Order`."
+		),
+		"actions": [
+			{
+				"label": "Đơn chờ xác nhận",
+				"route": ["List", "Sales Order", "List"],
+				"filters": {"omni_is_online": 1, "omni_status": "Chờ xác nhận", "docstatus": 1},
+			},
+			{
+				"label": "Đơn đang xử lý",
+				"route": ["List", "Sales Order", "List"],
+				"filters": {"omni_is_online": 1, "omni_status": "Đang xử lý", "docstatus": 1},
+			},
+			{"label": "Kanban Đơn online", "route": ["List", "Sales Order", "Kanban", "Đơn hàng online"]},
+		],
+	},
+	"cod_remittance": {
+		"id": "cod_remittance",
+		"title": "Đối soát & nộp tiền thu hộ COD",
+		"short_label": "Đối soát tiền COD",
+		"scope": "manager",
+		"keywords": ["cod", "doi soat", "nop tien", "thu ho", "shipper nop tien", "remittance"],
+		"live_tool": "get_cod_pending_remittance",
+		"reply": (
+			"### Quy trình đối soát tiền COD (`COD Remittance`)\n"
+			"1. Vào **COD Remittance** → bấm **Tạo mới**.\n"
+			"2. Chọn **Shipper** cần đối soát và ngày đối soát.\n"
+			"3. Chọn các đơn COD online đã giao **Thành công** của shipper đó.\n"
+			"4. Kiểm tra số tiền dự kiến (`expected_amount`) vs thực thu (`actual_amount`) và bấm **Submit**.\n"
+			"5. Hệ thống sẽ **tự động sinh `Payment Entry`** (phiếu thu tiền mặt) cho từng `Sales Invoice` và đánh dấu `omni_cod_remitted = 1` để tránh đối soát trùng."
+		),
+		"actions": [
+			{"label": "Mở COD Remittance", "route": ["List", "COD Remittance"]},
+			{"label": "Tạo phiếu COD mới", "route": ["Form", "COD Remittance", "new-cod-remittance-1"]},
+		],
+	},
+	"purchase_plan": {
+		"id": "purchase_plan",
+		"title": "Lập kế hoạch mua hàng (AI) & đặt hàng NCC",
+		"short_label": "Mua hàng & tạo PO (AI)",
+		"scope": "warehouse",
+		"keywords": [
+			"mua hang",
+			"nhap hang",
+			"ke hoach mua",
+			"purchase plan",
+			"purchase order",
+			"tao po",
+			"dat hang ncc",
+			"nha cung cap",
+			"du bao",
+		],
+		"live_tool": "get_purchase_plans_status",
+		"reply": (
+			"### Quy trình mua hàng bằng Kế hoạch mua hàng AI (`Purchase Plan`)\n"
+			"1. Vào Workspace **Kho & Mua hàng** → mở **Kế hoạch mua hàng (AI)** (`Purchase Plan`).\n"
+			"2. Xem số lượng đề xuất từ thống kê 78 tuần + hệ số điều chỉnh AI, rà soát cột **Số lượng duyệt mua** (`approved_qty`) và **Nhà cung cấp** cho từng SKU.\n"
+			"3. Bấm **Duyệt & Tạo PO**: hệ thống tự động gom các SKU theo từng nhà cung cấp và tạo các `Purchase Order` nháp (trạng thái chuyển sang `Đã tạo PO`).\n"
+			"4. Bấm **Gửi nhà cung cấp**: hệ thống tự động **Submit** các PO và gửi email kèm file PDF đơn đặt hàng tới nhà cung cấp.\n"
+			"5. Khi hàng về kho: mở `Purchase Order` tương ứng → bấm **Tạo → Purchase Receipt** (Phiếu nhập kho) và **Submit** để cộng tồn kho."
+		),
+		"actions": [
+			{"label": "Kế hoạch mua hàng (AI)", "route": ["List", "Purchase Plan"]},
+			{"label": "Đơn đặt hàng (PO)", "route": ["List", "Purchase Order"]},
+			{"label": "Phiếu nhập kho", "route": ["List", "Purchase Receipt"]},
+		],
+	},
+	"transfer_plan": {
+		"id": "transfer_plan",
+		"title": "Điều chuyển hàng từ Kho trung tâm về Chi nhánh",
+		"short_label": "Điều chuyển kho chi nhánh",
+		"scope": "warehouse",
+		"keywords": [
+			"chuyen kho",
+			"dieu chuyen",
+			"transfer plan",
+			"bo sung hang",
+			"ve chi nhanh",
+			"kho trung tam",
+		],
+		"live_tool": "get_transfer_plans_status",
+		"reply": (
+			"### Quy trình điều chuyển hàng về chi nhánh (`Transfer Plan`)\n"
+			"1. Vào Workspace **Kho & Mua hàng** → mở **Yêu cầu chuyển hàng** (`Transfer Plan`).\n"
+			"2. Chạy chức năng tạo đề xuất chuyển hàng tự động: hệ thống tính tốc độ bán của từng chi nhánh theo `coverage_days` và đối chiếu tồn tại **Kho trung tâm** để gợi ý số lượng chuyển từng SKU.\n"
+			"3. Kiểm tra/điều chỉnh số lượng cần chuyển cho từng chi nhánh rồi bấm **Submit**.\n"
+			"4. Hệ thống tự động tạo và ghi sổ **`Stock Entry` (`Material Transfer`)** xuất từ Kho trung tâm và nhập vào kho từng chi nhánh."
+		),
+		"actions": [
+			{"label": "Yêu cầu chuyển hàng", "route": ["List", "Transfer Plan"]},
+			{"label": "Phiếu xuất/chuyển kho", "route": ["List", "Stock Entry"]},
+		],
+	},
+	"stock_check": {
+		"id": "stock_check",
+		"title": "Kiểm tra tồn kho & nhập/xuất kho",
+		"short_label": "Kiểm tra tồn kho",
+		"scope": "any",
+		"keywords": ["ton kho", "kiem tra kho", "so luong ton", "batch", "lo hang", "stock balance", "nhap kho", "xuat kho"],
+		"reply": (
+			"### Cách kiểm tra tồn kho & thao tác kho\n"
+			"- **Xem tồn kho theo chi nhánh:** Mở báo cáo **Stock Balance** (`/app/query-report/Stock Balance`) và lọc theo Kho (`Kho trung tâm`, `Quận 1`, `Cầu Giấy`, `Hải Châu`) hoặc Mã sản phẩm.\n"
+			"- **Tra cứu nhanh ngay tại đây:** Bạn có thể nhắn trực tiếp *\"Kiểm tra tồn kho áo thun\"* hoặc *\"Tồn kho mã <SKU>\"*, mình sẽ tra cứu trực tiếp số lượng thực tế tại từng kho giúp bạn.\n"
+			"- **Nhập hàng từ NCC:** Tạo `Purchase Receipt` từ `Purchase Order`.\n"
+			"- **Chuyển hàng nội bộ:** Dùng `Transfer Plan` hoặc `Stock Entry` (`Material Transfer`)."
+		),
+		"actions": [
+			{"label": "Báo cáo Tồn kho", "route": ["query-report", "Stock Balance"]},
+			{"label": "Danh sách Sản phẩm", "route": ["List", "Item"]},
+			{"label": "Phiếu nhập/xuất kho", "route": ["List", "Stock Entry"]},
+		],
+	},
+	"promotions": {
+		"id": "promotions",
+		"title": "Quản lý chương trình khuyến mãi & mã coupon",
+		"short_label": "Khuyến mãi & Coupon",
+		"scope": "manager",
+		"keywords": ["khuyen mai", "coupon", "giam gia", "voucher", "pricing rule"],
+		"reply": (
+			"### Thiết lập khuyến mãi & mã giảm giá\n"
+			"1. **Chương trình khuyến mãi tự động (`Pricing Rule`):** Tạo quy tắc giảm giá theo % hoặc số tiền cho nhóm sản phẩm / sản phẩm cụ thể và chọn khoảng thời gian áp dụng. Áp dụng được cho cả Webshop và POS.\n"
+			"2. **Mã giảm giá (`Coupon Code`):** Tạo mã coupon gắn với `Pricing Rule`, cấu hình giới hạn lượt sử dụng và thời hạn.\n"
+			"3. Nhân viên bán hàng có thể nhập mã coupon trực tiếp trên màn hình POS hoặc khách hàng nhập tại trang `/checkout`."
+		),
+		"actions": [
+			{"label": "Chương trình khuyến mãi", "route": ["List", "Pricing Rule"]},
+			{"label": "Mã coupon", "route": ["List", "Coupon Code"]},
+		],
+	},
+	"dashboard": {
+		"id": "dashboard",
+		"title": "Xem Bảng điều hành tổng hợp (Omni Dashboard)",
+		"short_label": "Báo cáo Omni Dashboard",
+		"scope": "any",
+		"keywords": ["dashboard", "bao cao", "doanh thu", "bang dieu hanh", "thong ke"],
+		"live_tool": "get_today_sales_summary",
+		"reply": (
+			"### Bảng điều hành tổng hợp (`Omni Dashboard`)\n"
+			"Truy cập `/app/omni-dashboard` để theo dõi:\n"
+			"- Doanh thu **hôm nay**, **tuần này** và biểu đồ **7 ngày gần nhất** tách theo kênh **Web** vs **POS**.\n"
+			"- So sánh doanh thu giữa các chi nhánh bán lẻ (**Quận 1**, **Cầu Giấy**, **Hải Châu**).\n"
+			"- Top sản phẩm bán chạy và các đơn hàng online cần xử lý ngay (`Chờ xác nhận`, `Giao thất bại`)."
+		),
+		"actions": [
+			{"label": "Mở Omni Dashboard", "route": ["omni-dashboard"]},
+		],
+	},
+}
+
+
+def can_access_scope(scope, caps):
+	if scope == "any":
+		return caps["is_staff"]
+	return bool(caps.get(scope))
+
+
+def available_guides(roles):
+	caps = user_capabilities(roles)
+	return [
+		{
+			"id": g["id"],
+			"title": g["title"],
+			"short_label": g["short_label"],
+		}
+		for g in GUIDES.values()
+		if can_access_scope(g["scope"], caps)
+	]
+
+
+def get_quick_prompts(roles, route=""):
+	"""Trả về 4 gợi ý nhanh theo trang Desk hiện tại và vai trò của người dùng."""
+	caps = user_capabilities(roles)
+	route_norm = str(route or "").lower()
+	prompts = []
+
+	def add_guide(guide_id):
+		g = GUIDES.get(guide_id)
+		if g and can_access_scope(g["scope"], caps):
+			if not any(p.get("guide_id") == guide_id for p in prompts):
+				prompts.append({"label": g["short_label"], "guide_id": guide_id})
+
+	def add_prompt(label, message, scope="any"):
+		if can_access_scope(scope, caps):
+			if not any(p.get("label") == label for p in prompts):
+				prompts.append({"label": label, "message": message})
+
+	# Ngữ cảnh theo trang hiện tại
+	if "point-of-sale" in route_norm or "pos" in route_norm:
+		add_guide("pos_selling")
+		add_prompt("Kiểm tra ca POS đang mở", "Kiểm tra ca POS đang mở của tôi", "sales")
+		add_prompt("Doanh thu hôm nay", "Cho tôi xem doanh thu hôm nay", "any")
+	elif "sales-order" in route_norm:
+		add_guide("online_order_processing")
+		add_prompt("Đơn chờ xác nhận", "Hiện có bao nhiêu đơn online đang chờ xác nhận?", "sales")
+		add_guide("cod_remittance")
+	elif "purchase-plan" in route_norm or "purchase-order" in route_norm or "purchase-receipt" in route_norm:
+		add_guide("purchase_plan")
+		add_prompt("Kế hoạch mua hàng chờ duyệt", "Có kế hoạch mua hàng nào đang chờ duyệt không?", "warehouse")
+		add_guide("transfer_plan")
+	elif "transfer-plan" in route_norm or "stock-entry" in route_norm or "stock" in route_norm:
+		add_guide("transfer_plan")
+		add_guide("stock_check")
+		add_guide("purchase_plan")
+	elif "cod-remittance" in route_norm:
+		add_guide("cod_remittance")
+		add_prompt("Đơn COD chưa đối soát", "Có bao nhiêu đơn COD đã giao nhưng chưa đối soát?", "manager")
+	elif "omni-dashboard" in route_norm:
+		add_prompt("Tóm tắt tình hình hôm nay", "Tóm tắt doanh thu hôm nay và các đơn online cần xử lý", "any")
+		add_guide("online_order_processing")
+		add_guide("purchase_plan")
+
+	# Bổ sung các gợi ý mặc định theo vai trò cho đủ 4 nút
+	if caps["sales"]:
+		add_guide("pos_selling")
+		add_guide("online_order_processing")
+	if caps["warehouse"]:
+		add_guide("purchase_plan")
+		add_guide("transfer_plan")
+	if caps["manager"]:
+		add_guide("cod_remittance")
+	add_guide("stock_check")
+	add_guide("dashboard")
+
+	return prompts[:4]
+
+
+def match_guide(message, roles):
+	"""Khớp nhanh câu hỏi ngắn với một kịch bản hướng dẫn có sẵn (dùng cho chế độ fallback/hybrid)."""
+	text = _strip_accents(message).strip()
+	if not text:
+		return None
+	caps = user_capabilities(roles)
+	best_guide = None
+	best_score = 0
+	for guide in GUIDES.values():
+		if not can_access_scope(guide["scope"], caps):
+			continue
+		score = 0
+		for kw in guide["keywords"]:
+			if kw in text:
+				score += len(kw)
+		if score > best_score:
+			best_score = score
+			best_guide = guide
+	return best_guide if best_score >= 3 else None
+
+
+def detect_fallback_tool(message, roles):
+	"""Khi không có LLM, nhận diện ý định tra cứu dữ liệu thật đơn giản để gọi tool trực tiếp."""
+	text = _strip_accents(message).strip()
+	caps = user_capabilities(roles)
+
+	# Tìm mã đơn hàng kiểu SAL-ORD-2026-00001
+	so_match = re.search(r"\b(sal-ord-\d{4}-\d+)\b", text, re.I)
+	if so_match and caps["sales"]:
+		return "lookup_sales_order", {"order_name": so_match.group(1).upper()}
+
+	# Hỏi tồn kho sản phẩm cụ thể
+	stock_match = re.search(r"(?:ton kho|con hang|so luong)\s+(?:cua\s+|ma\s+|san pham\s+)?([a-z0-9\-\s]{2,40})", text)
+	if stock_match and caps["is_staff"]:
+		query = stock_match.group(1).strip(" ?.!,")
+		if query and query not in ("kho", "chi nhanh", "the nao", "o dau"):
+			return "check_item_stock", {"query": query}
+
+	if any(k in text for k in ("chua doi soat", "cod chua nop", "tien cod", "don cod")):
+		return ("get_cod_pending_remittance", {}) if caps["manager"] else (None, {})
+	if caps["sales"] and any(k in text for k in ("bao nhieu don", "don cho xac nhan", "don online nao", "tinh trang don")):
+		return "get_online_order_summary", {}
+	if caps["sales"] and any(k in text for k in ("ca pos", "da mo ca", "pos dang mo")):
+		return "get_pos_shift_status", {}
+	if caps["warehouse"] and any(k in text for k in ("ke hoach mua", "purchase plan", "po nhap", "cho duyet")):
+		return "get_purchase_plans_status", {}
+	if caps["warehouse"] and any(k in text for k in ("yeu cau chuyen", "transfer plan", "phieu chuyen")):
+		return "get_transfer_plans_status", {}
+	if caps["is_staff"] and any(k in text for k in ("doanh thu hom nay", "tinh hinh hom nay", "ban duoc bao nhieu")):
+		return "get_today_sales_summary", {}
+	return None, {}
+
+
+def build_system_prompt(roles, route="", user_name=""):
+	"""System prompt cho OpenRouter LLM, lọc đúng phạm vi nghiệp vụ theo vai trò."""
+	caps = user_capabilities(roles)
+	role_text = ", ".join(role_summary_labels(roles))
+	sections = [
+		"Bạn là **Trợ lý nghiệp vụ ClothShop** tích hợp ngay trong ERPNext Desk.",
+		f"Người dùng hiện tại: {user_name or 'Nhân viên'} | Vai trò: {role_text} | Trang Desk đang mở: `{route or '/app'}`.",
+		"",
+		"## Nguyên tắc trả lời",
+		"- Trả lời bằng **tiếng Việt**, ngắn gọn, rõ ràng, thực tế theo đúng giao diện hệ thống ClothShop.",
+		"- Khi hướng dẫn thao tác, trình bày theo từng bước đánh số (1, 2, 3...) và nêu rõ tên DocType/màn hình.",
+		"- Khi người dùng hỏi về **dữ liệu thực tế** (đơn chờ xác nhận, trạng thái mã đơn, tồn kho sản phẩm, ca POS, kế hoạch mua hàng, chuyển kho, tiền COD, doanh thu hôm nay), **luôn gọi tool tương ứng** thay vì đoán.",
+		"- Không bịa số liệu. Không hướng dẫn các thao tác vượt quá quyền hạn vai trò của người dùng hiện tại.",
+		"",
+		"## Kiến thức nghiệp vụ ClothShop (ERPNext v15 + omni_retail)",
+	]
+
+	if caps["sales"]:
+		sections.extend(
+			[
+				"- **Bán hàng tại quầy (POS):** Mở ca `POS Opening Entry` → Bán hàng tại `/app/point-of-sale` (chọn SKU, khách, khuyến mãi/coupon, thanh toán tạo `POS Invoice`) → Đóng ca `POS Closing Entry`.",
+				"- **Vòng đời đơn online (`Sales Order` với `omni_is_online = 1`):** `Chờ xác nhận` → `Đang xử lý` → `Sẵn sàng giao hàng` (Giao tại nhà, Shipper giao qua `/shipper`) hoặc `Sẵn sàng nhận tại điểm bán` (Click & Collect, nhân viên giao tại quầy → `Thành công`). Đơn `Giao thất bại` có thể cho giao lại (`Sẵn sàng giao hàng`) hoặc hủy. Đơn `Thành công` có thể chuyển `Đã trả hàng`. Xem trực quan trên Kanban Board `Đơn hàng online`.",
+			]
+		)
+	if caps["manager"]:
+		sections.extend(
+			[
+				"- **Đối soát COD (`COD Remittance`):** Chọn Shipper → chọn các đơn COD online đã `Thành công` chưa đối soát → Submit sẽ tự động tạo `Payment Entry` và đánh dấu `omni_cod_remitted = 1`.",
+				"- **Khuyến mãi & Coupon:** Quản lý qua `Pricing Rule` và `Coupon Code`.",
+			]
+		)
+	if caps["warehouse"]:
+		sections.extend(
+			[
+				"- **Kế hoạch mua hàng AI (`Purchase Plan`):** Rà soát số lượng đề xuất & `approved_qty` → bấm **Duyệt & Tạo PO** (tạo `Purchase Order` nháp theo từng NCC) → bấm **Gửi nhà cung cấp** (Submit PO + gửi PDF qua email) → Khi hàng về tạo `Purchase Receipt` để nhập kho.",
+				"- **Điều chuyển kho chi nhánh (`Transfer Plan`):** Chạy đề xuất chuyển hàng từ `Kho trung tâm` về các chi nhánh (`Quận 1`, `Cầu Giấy`, `Hải Châu`) → kiểm tra số lượng → Submit sẽ tự tạo và ghi sổ `Stock Entry` (`Material Transfer`).",
+			]
+		)
+	sections.append(
+		"- **Tồn kho & Báo cáo:** Xem tồn kho từng chi nhánh tại báo cáo `Stock Balance`, xem tổng quan doanh thu Web/POS tại `Omni Dashboard` (`/app/omni-dashboard`)."
+	)
+	return "\n".join(sections)

@@ -47,6 +47,7 @@ def after_install():
 def after_migrate():
 	ensure_base()
 	ensure_vietqr_settings()
+	ensure_pos_access()
 	ensure_dashboard_workspace_shortcut()
 	ensure_sales_order_kanban()
 
@@ -118,6 +119,7 @@ def setup_all():
 	ensure_seasonal_events()
 	ensure_role_profiles()
 	ensure_permissions()
+	ensure_pos_access()
 	ensure_workspaces()
 	ensure_dashboard_workspace_shortcut()
 	ensure_email_account()
@@ -524,8 +526,11 @@ def ensure_permissions():
 		_grant(dt, ROLE_SALES_STAFF, entry)
 		_grant(dt, ROLE_STORE_MANAGER, full)
 	for dt in ("POS Profile", "Mode of Payment", "Loyalty Program", "Pricing Rule", "Coupon Code", "Sales Invoice",
-			"Delivery Note", "Payment Entry", "Batch", "Warehouse", "Item Price", "Price List", "Company"):
+			"Delivery Note", "Payment Entry", "Batch", "Warehouse", "Item Price", "Price List", "Company",
+			"Sales Taxes and Charges Template"):
 		_grant(dt, ROLE_SALES_STAFF, read)
+	for dt in ("POS Profile", "Mode of Payment", "Company", "Sales Taxes and Charges Template"):
+		_grant(dt, ROLE_STORE_MANAGER, read)
 	# khuyến mãi do quản lý điểm bán phụ trách
 	for dt in ("Pricing Rule", "Promotional Scheme", "Coupon Code", "Loyalty Program"):
 		_grant(dt, ROLE_STORE_MANAGER, ("read", "write", "create", "delete", "print", "report"))
@@ -534,6 +539,36 @@ def ensure_permissions():
 	# khách trên Webshop: chỉ đọc hồ sơ của chính mình (giới hạn trong omni_retail/permissions.py)
 	if frappe.db.exists("Role", "Customer"):
 		_grant("Customer", "Customer", ("read",))
+
+
+def ensure_pos_access():
+	"""Đảm bảo Nhân viên bán hàng và Quản lý điểm bán lẻ truy cập & thấy lối tắt /app/point-of-sale."""
+	# 1. Bật domain Retail trong Domain Settings (Page point-of-sale có restrict_to_domain='Retail';
+	#    nếu không bật, Workspace sẽ ẩn shortcut POS với mọi tài khoản ngoài Administrator).
+	if frappe.db.exists("Domain", "Retail"):
+		ds = frappe.get_single("Domain Settings")
+		active = {d.domain for d in ds.active_domains}
+		if "Retail" not in active:
+			ds.append("active_domains", {"domain": "Retail"})
+			ds.save(ignore_permissions=True)
+
+	# 2. Gắn trực tiếp 2 role vào Page 'point-of-sale'
+	if frappe.db.exists("Page", "point-of-sale"):
+		page = frappe.get_doc("Page", "point-of-sale")
+		existing_roles = {r.role for r in page.roles}
+		changed = False
+		for role in (ROLE_SALES_STAFF, ROLE_STORE_MANAGER):
+			if frappe.db.exists("Role", role) and role not in existing_roles:
+				page.append("roles", {"role": role})
+				changed = True
+		if changed:
+			page.save(ignore_permissions=True)
+
+	# 3. Đảm bảo quyền đọc POS Profile / thuế cho cả 2 role
+	read = ("read", "print", "report")
+	for role in (ROLE_SALES_STAFF, ROLE_STORE_MANAGER):
+		for dt in ("POS Profile", "Mode of Payment", "Company", "Sales Taxes and Charges Template"):
+			_grant(dt, role, read)
 
 
 def _workspace(name, icon, roles, shortcuts, cards):

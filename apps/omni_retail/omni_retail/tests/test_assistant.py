@@ -1,0 +1,173 @@
+"""Unit test cho Desk Assistant (Hybrid + Tool Calling) — chạy độc lập không cần site.
+
+Chạy: python -m unittest omni_retail.tests.test_assistant (trong thư mục apps/omni_retail)
+"""
+
+import json
+import unittest
+
+from omni_retail.assistant.knowledge import (
+	available_guides,
+	build_system_prompt,
+	detect_fallback_tool,
+	get_quick_prompts,
+	match_guide,
+	role_summary_labels,
+	user_capabilities,
+)
+from omni_retail.assistant.llm_client import run_chat_with_tools
+from omni_retail.constants import (
+	ROLE_SALES_STAFF,
+	ROLE_SHIPPER,
+	ROLE_STORE_MANAGER,
+	ROLE_WAREHOUSE_MANAGER,
+)
+
+
+class TestAssistantRolesAndGuides(unittest.TestCase):
+	def test_sales_staff_sees_sales_guides_not_warehouse_or_cod(self):
+		roles = [ROLE_SALES_STAFF]
+		caps = user_capabilities(roles)
+		self.assertTrue(caps["is_staff"])
+		self.assertTrue(caps["sales"])
+		self.assertFalse(caps["warehouse"])
+		self.assertFalse(caps["manager"])
+
+		guide_ids = {g["id"] for g in available_guides(roles)}
+		self.assertIn("pos_selling", guide_ids)
+		self.assertIn("online_order_processing", guide_ids)
+		self.assertNotIn("purchase_plan", guide_ids)
+		self.assertNotIn("cod_remittance", guide_ids)
+
+	def test_warehouse_manager_sees_warehouse_guides_not_pos(self):
+		roles = [ROLE_WAREHOUSE_MANAGER]
+		guide_ids = {g["id"] for g in available_guides(roles)}
+		self.assertIn("purchase_plan", guide_ids)
+		self.assertIn("transfer_plan", guide_ids)
+		self.assertIn("stock_check", guide_ids)
+		self.assertNotIn("pos_selling", guide_ids)
+		self.assertNotIn("cod_remittance", guide_ids)
+
+	def test_portal_shipper_or_customer_is_not_staff(self):
+		self.assertFalse(user_capabilities([ROLE_SHIPPER])["is_staff"])
+		self.assertFalse(user_capabilities(["Customer"])["is_staff"])
+
+	def test_role_summary_labels(self):
+		self.assertEqual(role_summary_labels(["System Manager"]), ["Quản trị hệ thống"])
+		self.assertEqual(role_summary_labels([ROLE_STORE_MANAGER]), [ROLE_STORE_MANAGER])
+
+	def test_quick_prompts_adapt_to_route(self):
+		pos_prompts = get_quick_prompts([ROLE_SALES_STAFF], route="point-of-sale")
+		self.assertEqual(pos_prompts[0].get("guide_id"), "pos_selling")
+
+		pp_prompts = get_quick_prompts([ROLE_WAREHOUSE_MANAGER], route="List/Purchase Plan")
+		self.assertEqual(pp_prompts[0].get("guide_id"), "purchase_plan")
+
+	def test_match_guide_respects_role_scope(self):
+		self.assertEqual(match_guide("Hướng dẫn bán hàng tại quầy POS", [ROLE_SALES_STAFF])["id"], "pos_selling")
+		self.assertIsNone(match_guide("Hướng dẫn tạo kế hoạch mua hàng AI", [ROLE_SALES_STAFF]))
+		self.assertEqual(
+			match_guide("Hướng dẫn tạo kế hoạch mua hàng AI", [ROLE_WAREHOUSE_MANAGER])["id"], "purchase_plan"
+		)
+
+	def test_detect_fallback_tool(self):
+		tool, args = detect_fallback_tool("Kiểm tra đơn SAL-ORD-2026-00012 giúp tôi", [ROLE_SALES_STAFF])
+		self.assertEqual(tool, "lookup_sales_order")
+		self.assertEqual(args, {"order_name": "SAL-ORD-2026-00012"})
+
+		tool, args = detect_fallback_tool("Kiểm tra tồn kho áo thun trắng", [ROLE_WAREHOUSE_MANAGER])
+		self.assertEqual(tool, "check_item_stock")
+		self.assertIn("ao thun trang", args["query"])
+
+		tool, _ = detect_fallback_tool("Có bao nhiêu đơn chờ xác nhận?", [ROLE_SALES_STAFF])
+		self.assertEqual(tool, "get_online_order_summary")
+
+		tool, _ = detect_fallback_tool("Có bao nhiêu đơn COD chưa đối soát?", [ROLE_SALES_STAFF])
+		self.assertIsNone(tool)
+		tool, _ = detect_fallback_tool("Có bao nhiêu đơn COD chưa đối soát?", [ROLE_STORE_MANAGER])
+		self.assertEqual(tool, "get_cod_pending_remittance")
+
+	def test_system_prompt_filters_by_role(self):
+		prompt_wh = build_system_prompt([ROLE_WAREHOUSE_MANAGER], route="List/Purchase Plan", user_name="Lê Thị Kho")
+		self.assertIn("Purchase Plan", prompt_wh)
+		self.assertNotIn("POS Opening Entry", prompt_wh)
+
+
+class TestLLMToolCallingLoop(unittest.TestCase):
+	def test_direct_text_reply_without_tools(self):
+		def fake_post(url, headers, payload, timeout):
+			return {"choices": [{"message": {"content": "Xin chào, bạn có thể mở ca POS trước."}}]}
+
+		res = run_chat_with_tools(
+			messages=[{"role": "user", "content": "chào"}],
+			tools=[],
+			tool_executor=lambda name, args: {},
+			api_key="test-key",
+			model="deepseek/deepseek-chat",
+			request_fn=fake_post,
+		)
+		self.assertEqual(res["reply"], "Xin chào, bạn có thể mở ca POS trước.")
+		self.assertEqual(res["tools_used"], [])
+		self.assertEqual(res["actions"], [])
+
+	def test_single_tool_call_and_action_dedup(self):
+		calls = []
+
+		def fake_post(url, headers, payload, timeout):
+			calls.append(payload)
+			if len(calls) == 1:
+				return {
+					"choices": [
+						{
+							"message": {
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_1",
+										"type": "function",
+										"function": {
+											"name": "get_online_order_summary",
+											"arguments": "{}",
+										},
+									}
+								],
+							}
+						}
+					]
+				}
+			return {
+				"choices": [
+					{"message": {"content": "Hiện có 3 đơn đang chờ xác nhận."}}
+				]
+			}
+
+		def fake_exec(name, args):
+			self.assertEqual(name, "get_online_order_summary")
+			return {
+				"data": {"counts": {"Chờ xác nhận": 3}},
+				"actions": [
+					{"label": "Mở đơn chờ xác nhận", "route": ["List", "Sales Order", "List"]},
+					{"label": "Mở đơn chờ xác nhận", "route": ["List", "Sales Order", "List"]},
+				],
+			}
+
+		res = run_chat_with_tools(
+			messages=[{"role": "user", "content": "Có bao nhiêu đơn chờ xác nhận?"}],
+			tools=[{"type": "function", "function": {"name": "get_online_order_summary"}}],
+			tool_executor=fake_exec,
+			api_key="test-key",
+			model="deepseek/deepseek-chat",
+			request_fn=fake_post,
+		)
+		self.assertEqual(len(calls), 2)
+		self.assertEqual(res["reply"], "Hiện có 3 đơn đang chờ xác nhận.")
+		self.assertEqual(res["tools_used"], ["get_online_order_summary"])
+		self.assertEqual(len(res["actions"]), 1)
+		# Verify tool message was appended to conversation
+		tool_msgs = [m for m in calls[1]["messages"] if m.get("role") == "tool"]
+		self.assertEqual(len(tool_msgs), 1)
+		self.assertEqual(json.loads(tool_msgs[0]["content"])["counts"]["Chờ xác nhận"], 3)
+
+
+if __name__ == "__main__":
+	unittest.main()
