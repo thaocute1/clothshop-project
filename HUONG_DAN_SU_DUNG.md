@@ -195,3 +195,13 @@ docker compose logs -f backend
 # Dừng hệ thống (vẫn giữ nguyên dữ liệu database & site)
 docker compose down
 ```
+# Nhập hàng theo lô và doanh thu cửa hàng
+
+- Mở **Kho & Mua hàng → Nhập hàng theo lô**, tạo phiếu, chọn nhà cung cấp, công ty, kho nhận và ngày nhập. Mã lô nhà cung cấp là thông tin tham chiếu của cả chuyến hàng.
+- Chọn mẫu sản phẩm rồi bấm **Tải mã SP theo mẫu** để thêm các mã màu/size đã tồn tại. Có thể thêm nhiều mẫu hoặc chọn mã SP trực tiếp. Chức năng này không tạo mã sản phẩm mới; cần khai báo mẫu và các biến thể trước.
+- Nhập số lượng thực nhận và đơn giá theo đơn vị tồn kho, tiền tệ công ty; xóa các dòng không nhận. Mỗi mã chỉ xuất hiện một lần. Ví dụ lô gồm áo đen M: 10, áo đen L: 15 thì nhập hai dòng và tồn tăng lần lượt 10, 15.
+- Lưu nháp chưa cộng tồn. **Submit** tạo và ghi sổ một **Purchase Receipt**, cộng kho riêng cho từng mã. Sản phẩm quản lý Batch sẽ dùng cơ chế tự tạo Batch của ERPNext, mỗi mã có Batch riêng; mã lô nhà cung cấp không thay thế Batch.
+- Mở nút **Phiếu nhập kho** để xem chứng từ và Batch. Hủy phiếu lô sẽ hủy phiếu nhập tương ứng; ERPNext kiểm tra hàng đã sử dụng và các giao dịch liên quan. Sản phẩm quản lý serial hoặc cần chọn Batch có sẵn phải nhập bằng Purchase Receipt chuẩn.
+- Mở **Bảng điều hành** (`/app/omni-dashboard`) để xem bảng doanh thu từng cửa hàng trong 7 ngày gần nhất: **Bán tại quầy / Online / Tổng doanh thu**. Biểu đồ có lựa chọn **Theo cửa hàng**.
+- Doanh thu lấy từ hóa đơn đã ghi sổ, sau giảm giá và trước thuế, theo tiền tệ công ty; hóa đơn trả hàng ghi số âm theo ngày trả. Online được nhận diện từ hóa đơn gắn với đơn online, phân theo kho của từng dòng hóa đơn. Không tính đơn mới đặt chưa có hóa đơn.
+- Kho chưa gắn cửa hàng hiện ở **Chưa gán cửa hàng**. Mỗi kho nên gắn một cửa hàng; nếu dữ liệu cũ có nhiều cửa hàng dùng chung kho, báo cáo chọn một cửa hàng theo thứ tự mã để tránh nhân đôi doanh thu. Cửa hàng ngừng hoạt động vẫn được giữ trong báo cáo lịch sử.

@@ -113,6 +113,7 @@ class OmniDashboard {
 		this.render_kpis();
 		this.update_switch_states();
 		this.render_revenue_chart();
+		this.render_store_revenue();
 		this.render_status_chart();
 		this.render_top_items();
 		this.render_stock_chart();
@@ -173,8 +174,23 @@ class OmniDashboard {
 			.text(
 				this.modes.revenue === "channel"
 					? __("Theo kênh Web và POS")
-					: __("Doanh thu POS tại từng cửa hàng")
+					: __("Doanh thu POS và online theo kho xuất của từng cửa hàng")
 			);
+	}
+
+	render_store_revenue() {
+		this.$root.find("[data-store-revenue]").remove();
+		const rows = this.data.charts.store_revenue_summary || [];
+		const escape = frappe.utils.escape_html;
+		const table = $(`<section class="frappe-card omni-dashboard-panel omni-dashboard-panel-wide" data-store-revenue>
+			<h3>Doanh thu từng cửa hàng — 7 ngày gần nhất</h3>
+			<p>Sau giảm giá, trước thuế; đã trừ trả hàng. Online phân theo kho xuất từng dòng hàng.</p>
+			<div style="overflow-x:auto"><table class="table table-bordered">
+			<thead><tr><th>Cửa hàng</th><th>Bán tại quầy</th><th>Online</th><th>Tổng doanh thu</th></tr></thead>
+			<tbody>${rows.map(row => `<tr><td>${escape(row.store_name)}</td><td>${format_vnd(row.pos)}</td><td>${format_vnd(row.web)}</td><td>${format_vnd(row.total)}</td></tr>`).join("")}</tbody>
+			<tfoot><tr><th>Tổng cộng</th>${["pos", "web", "total"].map(key => `<th>${format_vnd(rows.reduce((sum, row) => sum + row[key], 0))}</th>`).join("")}</tr></tfoot>
+			</table></div></section>`);
+		this.$root.find("#omni-revenue-chart").closest(".omni-dashboard-panel").after(table);
 	}
 
 	render_revenue_chart() {
