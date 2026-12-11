@@ -34,6 +34,18 @@ class OmniDashboard {
 					</div>
 				</div>
 				<div class="omni-dashboard-kpis" data-kpis></div>
+				<section class="frappe-card omni-dashboard-panel omni-dashboard-panel-wide" data-dispatch-panel style="display:none;margin-bottom:16px;">
+					<div class="omni-dashboard-panel-heading">
+						<div>
+							<h3>${__("Đơn hàng chờ điều phối (Order Routing & Shipper Dispatch)")}</h3>
+							<p>${__("Chia đơn online về chi nhánh POS tối ưu theo tồn kho & khu vực, hoặc phân giao trực tiếp cho Shipper")}</p>
+						</div>
+						<div>
+							<button type="button" class="btn btn-sm btn-primary" data-auto-route>${__("Tự động chia đơn thông minh")}</button>
+						</div>
+					</div>
+					<div data-dispatch-table style="overflow-x:auto;"></div>
+				</section>
 				<div class="omni-dashboard-grid">
 					<section class="frappe-card omni-dashboard-panel omni-dashboard-panel-wide">
 						<div class="omni-dashboard-panel-heading">
@@ -93,6 +105,36 @@ class OmniDashboard {
 			if (group === "revenue") this.render_revenue_chart();
 			if (group === "items") this.render_top_items();
 		});
+		this.$root.on("click", "[data-auto-route]", () => {
+			frappe.confirm("Tự động gán chi nhánh tối ưu nhất (đủ 100% tồn kho & gần khách nhất) cho tất cả đơn chưa chia?", () => {
+				frappe.call({
+					method: "omni_retail.orders.dispatch.auto_route_pending_orders",
+					freeze: true,
+					freeze_message: "Đang tự động điều phối đơn hàng...",
+				}).then((r) => {
+					const res = r.message || {};
+					const ok = (res.routed || []).length;
+					const skip = (res.skipped || []).length;
+					frappe.show_alert({
+						message: `Đã tự động điều phối ${ok} đơn${skip ? ` (${skip} đơn bỏ qua do thiếu tồn kho)` : ""}.`,
+						indicator: ok ? "green" : "orange",
+					});
+					this.load();
+				});
+			});
+		});
+		this.$root.on("click", "[data-route-order]", (e) => {
+			const name = $(e.currentTarget).attr("data-route-order");
+			if (window.omni_dispatch) {
+				window.omni_dispatch.openStoreRoutingDialog(name, () => this.load());
+			}
+		});
+		this.$root.on("click", "[data-shipper-order]", (e) => {
+			const name = $(e.currentTarget).attr("data-shipper-order");
+			if (window.omni_dispatch) {
+				window.omni_dispatch.openShipperDispatchDialog(name, () => this.load());
+			}
+		});
 	}
 
 	load() {
@@ -111,11 +153,61 @@ class OmniDashboard {
 
 	render() {
 		this.render_kpis();
+		this.render_dispatch_panel();
 		this.update_switch_states();
 		this.render_revenue_chart();
 		this.render_status_chart();
 		this.render_top_items();
 		this.render_stock_chart();
+	}
+
+	render_dispatch_panel() {
+		const $panel = this.$root.find("[data-dispatch-panel]");
+		if (!this.data.can_dispatch) {
+			$panel.hide();
+			return;
+		}
+		$panel.show();
+		const rows = this.data.pending_dispatch || [];
+		if (!rows.length) {
+			this.$root.find("[data-dispatch-table]").html(
+				`<div class="omni-dashboard-empty" style="padding:18px;">${__("Tất cả đơn hàng online đã được điều phối chi nhánh và phân giao Shipper.")}</div>`
+			);
+			return;
+		}
+		const esc = frappe.utils.escape_html;
+		const tbody = rows
+			.map(
+				(o) => `<tr>
+					<td><a href="/app/sales-order/${encodeURIComponent(o.name)}"><b>${esc(o.name)}</b></a></td>
+					<td>${esc(o.customer_name || "")}${o.city ? `<div class="text-muted small">${esc(o.city)}</div>` : ""}</td>
+					<td><span class="indicator-pill blue">${esc(o.omni_status)}</span></td>
+					<td><b>${format_vnd(o.grand_total)}</b></td>
+					<td>${o.omni_assigned_store ? `<span class="indicator-pill green">${esc(o.omni_assigned_store)}</span>` : '<span class="text-muted small">Chưa chia</span>'}</td>
+					<td>${o.omni_shipper ? esc(o.omni_shipper) : o.omni_delivery_method === "Giao tại nhà" ? '<span class="text-muted small">Chưa giao</span>' : '<span class="text-muted small">Nhận tại quầy</span>'}</td>
+					<td style="text-align:right;white-space:nowrap;">
+						<button type="button" class="btn btn-xs btn-default" data-route-order="${esc(o.name)}">Chia chi nhánh</button>
+						${o.omni_delivery_method === "Giao tại nhà" ? `<button type="button" class="btn btn-xs btn-primary" data-shipper-order="${esc(o.name)}" style="margin-left:4px;">Giao Shipper</button>` : ""}
+					</td>
+				</tr>`
+			)
+			.join("");
+		this.$root.find("[data-dispatch-table]").html(`
+			<table class="table table-bordered table-sm" style="margin-bottom:0;">
+				<thead>
+					<tr style="background:#f8f9fa;">
+						<th>Mã đơn</th>
+						<th>Khách hàng &amp; Khu vực</th>
+						<th>Trạng thái</th>
+						<th>Tổng tiền</th>
+						<th>Chi nhánh xử lý</th>
+						<th>Shipper</th>
+						<th style="text-align:right;">Điều phối nhanh</th>
+					</tr>
+				</thead>
+				<tbody>${tbody}</tbody>
+			</table>
+		`);
 	}
 
 	render_kpis() {

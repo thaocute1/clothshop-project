@@ -829,3 +829,124 @@ body:has(.sf-page) .navbar {
 	.sf-product-detail-copy h1 { font-size: 25px; }
 	.sf-filter-bar { grid-template-columns: 1fr 1fr; padding: 10px; }
 }
+
+
+/* Return / Cancel / BORIS flow on /track */
+.sf-track-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin: 14px 0;
+}
+
+.sf-rr-box {
+	margin: 14px 0;
+	padding: 14px 16px;
+	border-radius: 12px;
+	border: 1px solid #e2ddd3;
+	background: #fbf9f5;
+}
+
+.sf-rr-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 8px;
+}
+
+.sf-rr-meta {
+	margin: 4px 0;
+	font-size: 13.5px;
+	color: #3c4a57;
+}
+
+.sf-rr-guide {
+	margin: 8px 0 0;
+	font-size: 13.5px;
+	color: #1f2d3a;
+}
+
+.sf-rr-callout {
+	margin-top: 10px;
+	padding: 12px 14px;
+	border-radius: 10px;
+	border-left: 4px solid var(--brand-accent, #d65b45);
+	background: #fff7f4;
+	font-size: 13.5px;
+	line-height: 1.55;
+	color: #243746;
+}
+
+.sf-rr-form {
+	margin: 14px 0;
+	padding: 18px;
+	border-radius: 14px;
+	border: 1px solid #e2ddd3;
+	background: #ffffff;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.sf-rr-form h3 {
+	margin: 0;
+	font-size: 17px;
+	color: var(--brand-primary, #243746);
+}
+
+.sf-rr-label {
+	display: block;
+	font-size: 13px;
+	font-weight: 700;
+	color: #243746;
+	margin-bottom: 6px;
+}
+
+.sf-rr-radios {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 10px;
+	margin-bottom: 10px;
+}
+
+.sf-rr-radio-card {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 11px 12px;
+	border-radius: 10px;
+	border: 1.5px solid #e2ddd3;
+	background: #faf8f4;
+	cursor: pointer;
+}
+
+.sf-rr-radio-card:has(input:checked) {
+	border-color: var(--brand-primary, #243746);
+	background: #f0f4f8;
+}
+
+.sf-rr-radio-card span {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-size: 13px;
+}
+
+.sf-rr-radio-card small {
+	color: #6b7682;
+	font-size: 12px;
+}
+
+.sf-rr-bank-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	gap: 10px;
+}
+
+.sf-rr-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-top: 4px;
+}
