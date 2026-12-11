@@ -74,7 +74,9 @@
 			<h3>Xin chào, {{ shipper_name }}</h3>
 			<div class="sp-head-actions">
 				<button class="btn btn-sm btn-default" id="sp-refresh" type="button">Làm mới</button>
-				<button class="btn btn-sm btn-default" id="sp-logout" type="button" title="Đăng xuất">Thoát</button>
+				{% if frappe.session.user != "Guest" %}
+				<button class="btn btn-sm btn-default" id="sp-logout" type="button" title="Đăng xuất">Đăng xuất</button>
+				{% endif %}
 			</div>
 		</div>
 		<div class="sp-summary" aria-live="polite">
