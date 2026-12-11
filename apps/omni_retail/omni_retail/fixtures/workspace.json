@@ -489,7 +489,7 @@
  },
  {
   "charts": [],
-  "content": "[{\"id\": \"c93e69e6bb\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Kho & Mua hàng</b></span>\", \"col\": 12}}, {\"id\": \"5eac461484\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Kế hoạch mua hàng (AI)\", \"col\": 3}}, {\"id\": \"04745741d3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Đơn nhập hàng (PO)\", \"col\": 3}}, {\"id\": \"f278522559\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Phiếu nhập kho\", \"col\": 3}}, {\"id\": \"18c7f17508\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Phiếu xuất/chuyển kho\", \"col\": 3}}, {\"id\": \"e20ccada0f\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Yêu cầu chuyển hàng\", \"col\": 3}}, {\"id\": \"ae807fde91\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sản phẩm\", \"col\": 3}}, {\"id\": \"f04f72345e\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Lô sản phẩm\", \"col\": 3}}, {\"id\": \"d8465c42f4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Nhà cung cấp\", \"col\": 3}}, {\"id\": \"b7d3e893e6\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Bảng điều hành\", \"col\": 3}}, {\"id\": \"0a4673ea63\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"a687b751d1\", \"type\": \"card\", \"data\": {\"card_name\": \"Hàng hóa\", \"col\": 4}}, {\"id\": \"e3fa62a0de\", \"type\": \"card\", \"data\": {\"card_name\": \"Nhập - xuất kho\", \"col\": 4}}, {\"id\": \"4021a38584\", \"type\": \"card\", \"data\": {\"card_name\": \"AI dự báo & mua hàng\", \"col\": 4}}]",
+  "content": "[{\"id\": \"c93e69e6bb\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Kho & Mua hàng</b></span>\", \"col\": 12}}, {\"id\": \"lotreceipt\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Nhập hàng theo lô\", \"col\": 3}}, {\"id\": \"5eac461484\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Kế hoạch mua hàng (AI)\", \"col\": 3}}, {\"id\": \"04745741d3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Đơn nhập hàng (PO)\", \"col\": 3}}, {\"id\": \"f278522559\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Phiếu nhập kho\", \"col\": 3}}, {\"id\": \"18c7f17508\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Phiếu xuất/chuyển kho\", \"col\": 3}}, {\"id\": \"e20ccada0f\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Yêu cầu chuyển hàng\", \"col\": 3}}, {\"id\": \"ae807fde91\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sản phẩm\", \"col\": 3}}, {\"id\": \"f04f72345e\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Lô sản phẩm\", \"col\": 3}}, {\"id\": \"d8465c42f4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Nhà cung cấp\", \"col\": 3}}, {\"id\": \"b7d3e893e6\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Bảng điều hành\", \"col\": 3}}, {\"id\": \"0a4673ea63\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"a687b751d1\", \"type\": \"card\", \"data\": {\"card_name\": \"Hàng hóa\", \"col\": 4}}, {\"id\": \"e3fa62a0de\", \"type\": \"card\", \"data\": {\"card_name\": \"Nhập - xuất kho\", \"col\": 4}}, {\"id\": \"4021a38584\", \"type\": \"card\", \"data\": {\"card_name\": \"AI dự báo & mua hàng\", \"col\": 4}}]",
   "custom_blocks": [],
   "docstatus": 0,
   "doctype": "Workspace",
@@ -1001,6 +1001,12 @@
     "stats_filter": null,
     "type": "Page",
     "url": null
+   },
+   {
+    "label": "Nhập hàng theo lô",
+    "type": "DocType",
+    "link_to": "Lot Receipt",
+    "doc_view": "List"
    }
   ],
   "title": "Kho & Mua hàng"

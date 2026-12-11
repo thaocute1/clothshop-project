@@ -39,14 +39,16 @@ def get_dashboard_data():
 		"""
 		SELECT posting_date, channel, SUM(amount) AS revenue
 		FROM (
-			SELECT si.posting_date, 'Web' AS channel, si.base_grand_total AS amount
+			SELECT si.posting_date, 'Web' AS channel, si.base_net_total AS amount
 			FROM `tabSales Invoice` si
-			INNER JOIN `tabSales Order` so ON so.omni_sales_invoice = si.name
-			WHERE si.docstatus = 1 AND so.docstatus = 1
-				AND so.omni_is_online = 1 AND so.omni_status = %(done)s
+			WHERE si.docstatus = 1 AND EXISTS (
+				SELECT 1 FROM `tabSales Order` so
+				WHERE so.omni_sales_invoice = COALESCE(NULLIF(si.return_against, ''), si.name)
+				AND so.docstatus = 1 AND so.omni_is_online = 1
+			)
 				AND si.posting_date BETWEEN %(from_date)s AND %(to_date)s
 			UNION ALL
-			SELECT pi.posting_date, 'POS' AS channel, pi.base_grand_total AS amount
+			SELECT pi.posting_date, 'POS' AS channel, pi.base_net_total AS amount
 			FROM `tabPOS Invoice` pi
 			WHERE pi.docstatus = 1
 				AND pi.posting_date BETWEEN %(from_date)s AND %(to_date)s
@@ -65,31 +67,50 @@ def get_dashboard_data():
 
 	stores = frappe.get_all(
 		"Retail Store",
-		filters={"is_active": 1},
 		fields=["name", "store_name"],
 		order_by="store_name asc",
 	)
+	# Include inactive stores so historical revenue does not disappear.
+	stores.append(frappe._dict(name="__unassigned__", store_name="Chưa gán cửa hàng"))
 	store_values = {store.name: [0.0] * 7 for store in stores}
+	store_totals = {store.name: {"POS": 0.0, "Web": 0.0} for store in stores}
 	store_rows = frappe.db.sql(
 		"""
-		SELECT rs.name AS store, pi.posting_date,
-			SUM(pii.base_net_amount) AS revenue
-		FROM `tabPOS Invoice` pi
-		INNER JOIN `tabPOS Invoice Item` pii ON pii.parent = pi.name
-		INNER JOIN `tabRetail Store` rs
-			ON rs.warehouse = pii.warehouse AND rs.is_active = 1
-		WHERE pi.docstatus = 1
-			AND pi.posting_date BETWEEN %(from_date)s AND %(to_date)s
-		GROUP BY rs.name, pi.posting_date
+		SELECT COALESCE(rs.name, '__unassigned__') AS store,
+			sales.posting_date, sales.channel, SUM(sales.amount) AS revenue
+		FROM (
+			SELECT pi.posting_date, 'POS' AS channel, pii.warehouse,
+				pii.base_net_amount AS amount
+			FROM `tabPOS Invoice` pi
+			INNER JOIN `tabPOS Invoice Item` pii ON pii.parent = pi.name
+			WHERE pi.docstatus = 1
+				AND pi.posting_date BETWEEN %(from_date)s AND %(to_date)s
+			UNION ALL
+			SELECT si.posting_date, 'Web' AS channel, sii.warehouse,
+				sii.base_net_amount AS amount
+			FROM `tabSales Invoice` si
+			INNER JOIN `tabSales Invoice Item` sii ON sii.parent = si.name
+			WHERE si.docstatus = 1 AND EXISTS (
+				SELECT 1 FROM `tabSales Order` so
+				WHERE so.omni_sales_invoice = COALESCE(NULLIF(si.return_against, ''), si.name)
+				AND so.docstatus = 1 AND so.omni_is_online = 1
+			)
+				AND si.posting_date BETWEEN %(from_date)s AND %(to_date)s
+		) sales
+		LEFT JOIN (
+			SELECT warehouse, MIN(name) AS name FROM `tabRetail Store`
+			GROUP BY warehouse
+		) rs ON rs.warehouse = sales.warehouse
+		GROUP BY rs.name, sales.posting_date, sales.channel
 		""",
 		parameters,
 		as_dict=True,
 	)
 	for row in store_rows:
-		date_key = str(getdate(row.posting_date))
-		index = date_indexes.get(date_key)
+		index = date_indexes.get(str(getdate(row.posting_date)))
 		if index is not None and row.store in store_values:
 			store_values[row.store][index] += flt(row.revenue)
+			store_totals[row.store][row.channel] += flt(row.revenue)
 
 	revenue_today = sum(values[-1] for values in channel_values.values())
 	revenue_week = sum(
@@ -189,9 +210,11 @@ def get_dashboard_data():
 				SUM(sii.base_net_amount) AS revenue
 			FROM `tabSales Invoice Item` sii
 			INNER JOIN `tabSales Invoice` si ON si.name = sii.parent
-			INNER JOIN `tabSales Order` so ON so.omni_sales_invoice = si.name
-			WHERE si.docstatus = 1 AND so.docstatus = 1
-				AND so.omni_is_online = 1 AND so.omni_status = %(done)s
+			WHERE si.docstatus = 1 AND EXISTS (
+				SELECT 1 FROM `tabSales Order` so
+				WHERE so.omni_sales_invoice = COALESCE(NULLIF(si.return_against, ''), si.name)
+				AND so.docstatus = 1 AND so.omni_is_online = 1
+			)
 				AND si.posting_date BETWEEN %(item_from_date)s AND %(to_date)s
 			GROUP BY sii.item_code
 			UNION ALL
@@ -259,6 +282,11 @@ def get_dashboard_data():
 					{"name": "POS", "values": channel_values["POS"]},
 				],
 			},
+			"store_revenue_summary": [
+				{"store": store.name, "store_name": store.store_name or store.name,
+				 "pos": store_totals[store.name]["POS"], "web": store_totals[store.name]["Web"],
+				 "total": sum(store_totals[store.name].values())} for store in stores
+			],
 			"revenue_by_store": {
 				"labels": date_labels,
 				"datasets": [

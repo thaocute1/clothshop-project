@@ -1,0 +1,57 @@
+{
+ "doctype": "DocType",
+ "name": "Lot Receipt Item",
+ "module": "Omni Retail",
+ "engine": "InnoDB",
+ "field_order": [
+  "item_code",
+  "item_name",
+  "qty",
+  "rate",
+  "amount"
+ ],
+ "fields": [
+  {
+   "fieldname": "item_code",
+   "label": "Mã SP",
+   "fieldtype": "Link",
+   "options": "Item",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "item_name",
+   "label": "Tên SP / biến thể",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "fetch_from": "item_code.item_name",
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "qty",
+   "label": "Số lượng",
+   "fieldtype": "Float",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "rate",
+   "label": "Đơn giá nhập",
+   "fieldtype": "Currency",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "amount",
+   "label": "Thành tiền",
+   "fieldtype": "Currency",
+   "read_only": 1
+  }
+ ],
+ "istable": 1,
+ "permissions": []
+}

@@ -648,6 +648,7 @@ def ensure_workspaces():
 			("Kế hoạch mua hàng (AI)", "DocType", "Purchase Plan", None),
 			("Kế hoạch chuyển hàng", "DocType", "Transfer Plan", None),
 			("Đơn nhập hàng (PO)", "DocType", "Purchase Order", None),
+			("Nhập hàng theo lô", "DocType", "Lot Receipt", None),
 			("Phiếu nhập kho", "DocType", "Purchase Receipt", None),
 			("Phiếu xuất/chuyển kho", "DocType", "Stock Entry", None),
 			("Yêu cầu chuyển hàng", "DocType", "Material Request", None),
@@ -658,7 +659,7 @@ def ensure_workspaces():
 		[
 			("Hàng hóa", [("Sản phẩm", "DocType", "Item"), ("Dòng sản phẩm", "DocType", "Item Group"),
 				("Lô sản phẩm", "DocType", "Batch"), ("Bảng giá", "DocType", "Item Price")]),
-			("Nhập - xuất kho", [("Đơn nhập hàng", "DocType", "Purchase Order"), ("Phiếu nhập kho", "DocType", "Purchase Receipt"),
+			("Nhập - xuất kho", [("Nhập hàng theo lô", "DocType", "Lot Receipt"), ("Đơn nhập hàng", "DocType", "Purchase Order"), ("Phiếu nhập kho", "DocType", "Purchase Receipt"),
 				("Phiếu xuất/chuyển kho", "DocType", "Stock Entry"), ("Phiếu giao hàng", "DocType", "Delivery Note"),
 				("Kho", "DocType", "Warehouse"), ("Tồn kho", "Report", "Stock Balance"), ("Sổ kho", "Report", "Stock Ledger")]),
 			("AI dự báo & mua hàng", [("Kế hoạch mua hàng", "DocType", "Purchase Plan"), ("Kế hoạch chuyển hàng", "DocType", "Transfer Plan"),
