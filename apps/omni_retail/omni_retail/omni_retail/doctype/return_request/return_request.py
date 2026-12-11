@@ -243,6 +243,7 @@ def confirm_goods_received(name, note=None):
 
 	# Truyền kho nhận hàng hoàn (BORIS -> kho chi nhánh; Online -> Kho trung tâm)
 	frappe.flags.omni_return_warehouse = rr.return_warehouse
+	prev_msgs = list(getattr(frappe.local, "message_log", []) or [])
 	try:
 		transition(
 			rr.sales_order,
@@ -252,6 +253,9 @@ def confirm_goods_received(name, note=None):
 		)
 	finally:
 		frappe.flags.omni_return_warehouse = None
+		# Ẩn thông báo kỹ thuật Credit Note mặc định của ERPNext để giao diện gọn gàng
+		if hasattr(frappe.local, "message_log"):
+			frappe.local.message_log = prev_msgs
 
 	so = frappe.get_doc("Sales Order", rr.sales_order)
 	ret_dns = _delivery_note_names(so.name, is_return=1)
@@ -262,6 +266,27 @@ def confirm_goods_received(name, note=None):
 	rr.status = ST_WAIT_REFUND
 	rr.save(ignore_permissions=True)
 	return rr.as_dict()
+
+
+@frappe.whitelist()
+def get_refund_qr(name):
+	"""Sinh mã VietQR hoàn tiền từ thông tin ngân hàng khách đã nhập trên Return Request."""
+	_require_manager()
+	rr = frappe.get_doc("Return Request", name)
+	from omni_retail.payments.payos import build_refund_vietqr_url
+
+	memo = f"Hoan tien {rr.sales_order}"
+	qr_url = build_refund_vietqr_url(
+		rr.bank_name, rr.bank_account_no, rr.bank_account_name, rr.refund_amount, memo
+	)
+	return {
+		"qr_url": qr_url,
+		"bank_name": rr.bank_name,
+		"bank_account_no": rr.bank_account_no,
+		"bank_account_name": rr.bank_account_name,
+		"amount": flt(rr.refund_amount),
+		"memo": memo,
+	}
 
 
 @frappe.whitelist()

@@ -71,21 +71,37 @@ def get_order_tracking(sales_order):
 			"Retail Store", so.omni_pickup_store, ["store_name", "address", "phone"], as_dict=True
 		)
 	s = service.settings()
-	transfer_pending = so.omni_payment_method == PAY_TRANSFER and not cint(so.omni_payment_confirmed)
-	vietqr_configured = all(
-		s.get(fieldname) for fieldname in ("vietqr_bank_id", "vietqr_account_no", "vietqr_account_name")
+	transfer_pending = (
+		so.omni_payment_method == PAY_TRANSFER
+		and not cint(so.omni_payment_confirmed)
+		and so.omni_status not in (CANCELLED, RETURNED)
 	)
 	vietqr_url = None
-	if transfer_pending and vietqr_configured:
-		from omni_retail.payments.vietqr import get_vietqr_url
-
-		vietqr_url = get_vietqr_url(so.name, so.grand_total)
+	payos_checkout_url = None
+	payment_content = so.name if transfer_pending else None
+	payment_amount = flt(so.grand_total) if transfer_pending else None
 	bank_transfer_info = None
-	if transfer_pending and vietqr_configured:
-		bank_transfer_info = (
-			f"Ngân hàng: {s.vietqr_bank_id} · STK: {s.vietqr_account_no} · "
-			f"Chủ tài khoản: {s.vietqr_account_name}"
-		)
+	payment_setup_required = False
+
+	if transfer_pending:
+		from omni_retail.payments import payos
+
+		if payos.get_config().enabled:
+			link = payos.create_payos_payment(so)
+			if link and link.get("paid"):
+				so.reload()
+				transfer_pending = False
+			elif link:
+				vietqr_url = link.get("vietqr_url")
+				payos_checkout_url = link.get("checkout_url")
+				payment_content = link.get("payment_content") or so.name
+				payment_amount = link.get("payment_amount") or flt(so.grand_total)
+				if link.get("account_number"):
+					bank_transfer_info = f"PayOS · STK: {link.get('account_number')} · Chủ TK: {link.get('account_name') or ''}"
+			else:
+				payment_setup_required = True
+		else:
+			payment_setup_required = True
 	return_request = None
 	if frappe.db.exists("DocType", "Return Request"):
 		rr_rows = frappe.get_all(
@@ -107,10 +123,11 @@ def get_order_tracking(sales_order):
 		"refund_required": cint(so.get("omni_refund_required")),
 		"return_request": return_request,
 		"bank_transfer_info": bank_transfer_info,
-		"payment_amount": flt(so.grand_total) if transfer_pending else None,
-		"payment_content": so.name if transfer_pending else None,
+		"payment_amount": payment_amount,
+		"payment_content": payment_content,
 		"vietqr_url": vietqr_url,
-		"payment_setup_required": transfer_pending and not vietqr_configured,
+		"payos_checkout_url": payos_checkout_url,
+		"payment_setup_required": payment_setup_required,
 		"store": store,
 		"shipper": frappe.utils.get_fullname(so.omni_shipper) if so.get("omni_shipper") else None,
 		"logs": logs,

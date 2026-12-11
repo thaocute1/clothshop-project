@@ -399,6 +399,34 @@
 		});
 	}
 
+	let payosPollTimer = null;
+
+	function startPayosPolling(order) {
+		if (payosPollTimer) {
+			clearInterval(payosPollTimer);
+			payosPollTimer = null;
+		}
+		if (order.payment_provider !== "payos" || order.payment_confirmed || ["Đã hủy", "Đã trả hàng"].includes(order.status)) {
+			return;
+		}
+		payosPollTimer = setInterval(() => {
+			if (document.hidden) return;
+			frappe.call({
+				method: "omni_retail.payments.payos.sync_payment_status",
+				type: "POST",
+				silent: true,
+				args: { sales_order: order.name, contact: $("#sf-track-contact").val().trim() },
+			}).then((r) => {
+				if (r && r.message && r.message.paid) {
+					clearInterval(payosPollTimer);
+					payosPollTimer = null;
+					frappe.show_alert({ message: "Thanh toán PayOS thành công!", indicator: "green" });
+					lookupOrder();
+				}
+			}).catch(() => {});
+		}, 5000);
+	}
+
 	function renderTracking(order) {
 		const tone = {
 			"Đang xử lý": "is-processing",
@@ -413,11 +441,26 @@
 		const logs = (order.logs || [])
 			.map((log) => `<li><time>${esc(log.log_time)}</time><b>${esc(log.to_status)}</b>${log.note ? `<span>${esc(log.note)}</span>` : ""}</li>`)
 			.join("");
-		const qr = order.vietqr_url
-			? `<section class="sf-panel"><h2>Thanh toán VietQR</h2><img class="sf-track-qr" src="${esc(order.vietqr_url)}" alt="Mã VietQR cho đơn ${esc(order.name)}"><p>Số tiền: <b>${money(order.payment_amount)}</b></p><p>Nội dung chuyển khoản: <code>${esc(order.payment_content)}</code></p></section>`
-			: order.payment_setup_required
-				? '<p class="sf-inline-note">Thông tin VietQR chưa được cấu hình. Vui lòng liên hệ cửa hàng.</p>'
-				: "";
+		const qr =
+			order.vietqr_url || order.payos_checkout_url
+				? `<section class="sf-panel">
+					<h2>${order.payment_provider === "payos" ? "Thanh toán trực tuyến qua payOS" : "Thanh toán VietQR"}</h2>
+					${order.vietqr_url ? `<img class="sf-track-qr" src="${esc(order.vietqr_url)}" alt="Mã VietQR cho đơn ${esc(order.name)}">` : ""}
+					<p>Số tiền: <b>${money(order.payment_amount)}</b></p>
+					${order.payos_account_number ? `<p>STK thụ hưởng: <code>${esc(order.payos_account_number)}</code>${order.payos_account_name ? ` · <b>${esc(order.payos_account_name)}</b>` : ""}</p>` : ""}
+					<p>Nội dung chuyển khoản: <code>${esc(order.payment_content)}</code></p>
+					${
+						order.payment_provider === "payos"
+							? `<div class="sf-rr-actions">
+								${order.payos_checkout_url ? `<a class="sf-button sf-button-primary" href="${esc(order.payos_checkout_url)}" target="_blank" rel="noopener">Mở cổng thanh toán payOS →</a>` : ""}
+								<button class="sf-button sf-button-secondary" id="sf-check-payos" type="button">Tôi đã chuyển khoản — Kiểm tra ngay</button>
+							</div>`
+							: ""
+					}
+				</section>`
+				: order.payment_setup_required
+					? '<p class="sf-inline-note">Cổng thanh toán chưa sẵn sàng. Vui lòng thử tải lại trang hoặc liên hệ cửa hàng.</p>'
+					: "";
 
 		const actionBtns = [];
 		if (order.can_cancel) {
@@ -461,6 +504,23 @@
 			$("#sf-rr-form-slot").html(renderRequestForm(order, "return"));
 			bindRequestForm(order, "return");
 		});
+		$("#sf-check-payos").on("click", function () {
+			frappe.call({
+				method: "omni_retail.payments.payos.sync_payment_status",
+				type: "POST",
+				freeze: true,
+				freeze_message: "Đang kiểm tra giao dịch trên payOS...",
+				args: { sales_order: order.name, contact: $("#sf-track-contact").val().trim() },
+			}).then((r) => {
+					if (r.message && r.message.paid) {
+						frappe.show_alert({ message: "Đã xác nhận thanh toán thành công từ payOS!", indicator: "green" });
+						lookupOrder();
+					} else {
+						frappe.show_alert({ message: "Chưa nhận được tiền trên payOS. Vui lòng đợi vài giây rồi kiểm tra lại.", indicator: "orange" });
+					}
+				});
+			});
+		startPayosPolling(order);
 	}
 
 	function lookupOrder() {

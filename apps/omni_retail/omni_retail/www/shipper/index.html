@@ -2,8 +2,19 @@
 {% block title %}Giao hàng{% endblock %}
 
 {% block style %}
+<meta name="theme-color" content="#243746">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Shipper">
+<link rel="apple-touch-icon" href="/assets/omni_retail/shipper/icon-192.png">
 <link rel="manifest" href="/assets/omni_retail/shipper/manifest.json">
 <style>
+	.sp-install-bar { display: none; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: .75rem; padding: .65rem .85rem; border-radius: 10px; background: #243746; color: #fff; font-size: 13px; }
+	.sp-install-bar.is-visible { display: flex; }
+	.sp-install-bar b { display: block; font-size: 13.5px; }
+	.sp-install-bar small { color: rgba(255,255,255,.82); font-size: 12px; }
+	.sp-install-actions { display: flex; gap: 6px; flex-shrink: 0; }
+	.sp-head-actions { display: flex; gap: 6px; align-items: center; }
 	.sp-wrap { max-width: 640px; margin: 0 auto; padding: 0 12px 3rem; }
 	.sp-sticky { position: sticky; top: 0; z-index: 20; margin: 0 -12px 1rem; padding: 1rem 12px .75rem; background: var(--brand-bg, #fbf8f2); border-bottom: 1px solid #e6e1d8; }
 	.sp-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
@@ -49,9 +60,22 @@
 {% block page_content %}
 <main class="sp-wrap">
 	<header class="sp-sticky">
+		<div class="sp-install-bar" id="sp-install-bar">
+			<div>
+				<b>Cài App ClothShop Shipper</b>
+				<small id="sp-install-hint">Thêm icon ra màn hình chính để mở toàn màn hình như app.</small>
+			</div>
+			<div class="sp-install-actions">
+				<button class="btn btn-xs btn-primary" id="sp-install-btn" type="button" style="background:#d65b45;border-color:#d65b45">Cài ngay</button>
+				<button class="btn btn-xs btn-default" id="sp-install-dismiss" type="button">Để sau</button>
+			</div>
+		</div>
 		<div class="sp-head">
 			<h3>Xin chào, {{ shipper_name }}</h3>
-			<button class="btn btn-sm btn-default" id="sp-refresh" type="button">Làm mới</button>
+			<div class="sp-head-actions">
+				<button class="btn btn-sm btn-default" id="sp-refresh" type="button">Làm mới</button>
+				<button class="btn btn-sm btn-default" id="sp-logout" type="button" title="Đăng xuất">Thoát</button>
+			</div>
 		</div>
 		<div class="sp-summary" aria-live="polite">
 			<div class="sp-stat">
@@ -360,7 +384,51 @@ frappe.ready(function () {
 	});
 
 	load().catch(() => {});
-	setInterval(() => load().catch(() => {}), 60000);
+	setInterval(() => {
+		if (!document.hidden) load().catch(() => {});
+	}, 30000);
+
+	// Đăng xuất nhanh trên app Shipper
+	$("#sp-logout").on("click", () => {
+		frappe.call({ method: "logout", freeze: true }).then(() => {
+			window.location.href = "/login";
+		});
+	});
+
+	// PWA Service Worker & nút Cài app trên Android / hướng dẫn iOS
+	if ("serviceWorker" in navigator) {
+		navigator.serviceWorker.register("/shipper-sw.js", { scope: "/" }).catch(() => {});
+	}
+	const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+	const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+	let deferredInstallPrompt = null;
+
+	window.addEventListener("beforeinstallprompt", (e) => {
+		e.preventDefault();
+		deferredInstallPrompt = e;
+		if (!isStandalone && !sessionStorage.getItem("sp_install_dismissed")) {
+			$("#sp-install-bar").addClass("is-visible");
+		}
+	});
+
+	if (isIos && !isStandalone && !sessionStorage.getItem("sp_install_dismissed")) {
+		$("#sp-install-hint").text("Trên Safari: bấm biểu tượng Chia sẻ (□↑) → Thêm vào MH chính.");
+		$("#sp-install-btn").hide();
+		$("#sp-install-bar").addClass("is-visible");
+	}
+
+	$("#sp-install-btn").on("click", async () => {
+		if (!deferredInstallPrompt) return;
+		deferredInstallPrompt.prompt();
+		await deferredInstallPrompt.userChoice;
+		deferredInstallPrompt = null;
+		$("#sp-install-bar").removeClass("is-visible");
+	});
+
+	$("#sp-install-dismiss").on("click", () => {
+		sessionStorage.setItem("sp_install_dismissed", "1");
+		$("#sp-install-bar").removeClass("is-visible");
+	});
 });
 </script>
 {% endblock %}

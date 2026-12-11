@@ -16,6 +16,7 @@ from omni_retail.constants import (
 	PROCESSING,
 	READY_PICKUP,
 	READY_SHIP,
+	RETURNED,
 	SHIPPING,
 )
 
@@ -559,17 +560,30 @@ def _tracking_payload(so):
 		payload["store"] = frappe.db.get_value(
 			"Retail Store", so.omni_pickup_store, ["store_name", "address"], as_dict=True
 		)
-	if so.omni_payment_method == PAY_TRANSFER and not cint(so.omni_payment_confirmed):
-		if all(settings.get(field) for field in ("vietqr_bank_id", "vietqr_account_no", "vietqr_account_name")):
-			from omni_retail.payments.vietqr import get_vietqr_url
+	if so.omni_payment_method == PAY_TRANSFER and not cint(so.omni_payment_confirmed) and so.omni_status not in (CANCELLED, RETURNED):
+		from omni_retail.payments import payos
 
-			payload.update(
-				{
-					"vietqr_url": get_vietqr_url(so.name, so.grand_total),
-					"payment_amount": flt(so.grand_total),
-					"payment_content": so.name,
-				}
-			)
+		payos_cfg = payos.get_config()
+		if payos_cfg.enabled:
+			link = payos.create_payos_payment(so)
+			if link and link.get("paid"):
+				payload["payment_confirmed"] = 1
+			elif link:
+				payload.update(
+					{
+						"payment_provider": "payos",
+						"payos_checkout_url": link.get("checkout_url"),
+						"payos_order_code": link.get("order_code"),
+						"payos_qr_code": link.get("qr_code"),
+						"payos_account_number": link.get("account_number"),
+						"payos_account_name": link.get("account_name"),
+						"vietqr_url": link.get("vietqr_url"),
+						"payment_amount": link.get("payment_amount"),
+						"payment_content": link.get("payment_content"),
+					}
+				)
+			else:
+				payload["payment_setup_required"] = True
 		else:
 			payload["payment_setup_required"] = True
 	return payload

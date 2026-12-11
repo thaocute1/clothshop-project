@@ -102,41 +102,62 @@ frappe.ui.form.on("Return Request", {
 					const defaultMethod = frm.doc.refund_method && frm.doc.refund_method !== "Không cần hoàn tiền"
 						? frm.doc.refund_method
 						: "Chuyển khoản ngân hàng";
-					frappe.prompt(
-						[
-							{
-								fieldname: "refund_method",
-								fieldtype: "Select",
-								label: "Hình thức chi hoàn tiền",
-								options: "Chuyển khoản ngân hàng\nTiền mặt tại chi nhánh",
-								default: defaultMethod,
-								reqd: 1,
-							},
-							{
-								fieldname: "refund_reference",
-								fieldtype: "Data",
-								label: "Mã giao dịch ngân hàng / số phiếu chi",
-								description: "Bắt buộc nếu hoàn bằng chuyển khoản.",
-							},
-						],
-						(v) => {
-							frappe.call({
-								method: "omni_retail.omni_retail.doctype.return_request.return_request.confirm_refund",
-								args: {
-									name: frm.doc.name,
-									refund_method: v.refund_method,
-									refund_reference: v.refund_reference,
+
+					frappe.call({
+						method: "omni_retail.omni_retail.doctype.return_request.return_request.get_refund_qr",
+						args: { name: frm.doc.name },
+					}).then((r) => {
+						const info = (r && r.message) || {};
+						const qrHtml = info.qr_url
+							? `<div style="text-align:center;padding:10px;background:#fbf9f5;border:1px solid #e6e0d6;border-radius:10px;margin-bottom:10px;">
+								<div style="font-weight:700;color:#243746;margin-bottom:6px;">Quét mã VietQR để chuyển khoản hoàn tiền cho khách</div>
+								<img src="${frappe.utils.escape_html(info.qr_url)}" style="max-width:240px;width:100%;border-radius:8px;margin:0 auto;display:block;">
+								<div style="font-size:12.5px;margin-top:6px;color:#3c4a57;">
+									<b>${frappe.utils.escape_html(info.bank_name || "")}</b> · <code>${frappe.utils.escape_html(info.bank_account_no || "")}</code> · ${frappe.utils.escape_html(info.bank_account_name || "")}<br>
+									Số tiền: <b style="color:#d65b45">${format_currency(info.amount || 0, "VND", 0)}</b> · Nội dung: <code>${frappe.utils.escape_html(info.memo || "")}</code>
+								</div>
+							</div>`
+							: "";
+
+						const d = new frappe.ui.Dialog({
+							title: "Xác nhận hoàn tiền cho khách (payOS / Chuyển khoản)",
+							fields: [
+								...(qrHtml ? [{ fieldname: "qr_preview", fieldtype: "HTML", options: qrHtml }] : []),
+								{
+									fieldname: "refund_method",
+									fieldtype: "Select",
+									label: "Hình thức chi hoàn tiền",
+									options: "Chuyển khoản ngân hàng\nTiền mặt tại chi nhánh",
+									default: defaultMethod,
+									reqd: 1,
 								},
-								freeze: true,
-								freeze_message: "Đang tạo phiếu chi hoàn tiền (Payment Entry)...",
-							}).then(() => {
-								frappe.show_alert({ message: "Đã hoàn tiền thành công!", indicator: "green" });
-								frm.reload_doc();
-							});
-						},
-						"Xác nhận hoàn tiền cho khách",
-						"Tạo phiếu chi & Hoàn tất"
-					);
+								{
+									fieldname: "refund_reference",
+									fieldtype: "Data",
+									label: "Mã giao dịch ngân hàng / số phiếu chi",
+									description: "Bắt buộc nếu hoàn bằng chuyển khoản.",
+								},
+							],
+							primary_action_label: "Tạo phiếu chi & Hoàn tất",
+							primary_action(v) {
+								frappe.call({
+									method: "omni_retail.omni_retail.doctype.return_request.return_request.confirm_refund",
+									args: {
+										name: frm.doc.name,
+										refund_method: v.refund_method,
+										refund_reference: v.refund_reference,
+									},
+									freeze: true,
+									freeze_message: "Đang tạo phiếu chi hoàn tiền (Payment Entry)...",
+								}).then(() => {
+									d.hide();
+									frappe.show_alert({ message: "Đã hoàn tiền thành công!", indicator: "green" });
+									frm.reload_doc();
+								});
+							},
+						});
+						d.show();
+					});
 				},
 				"Xử lý yêu cầu"
 			);
