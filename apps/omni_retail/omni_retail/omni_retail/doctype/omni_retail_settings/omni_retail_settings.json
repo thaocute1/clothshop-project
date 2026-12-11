@@ -19,6 +19,13 @@
   "vietqr_account_no",
   "vietqr_account_name",
   "webhook_api_key",
+  "sb_payos",
+  "payos_enabled",
+  "payos_client_id",
+  "payos_api_key",
+  "cb_payos",
+  "payos_checksum_key",
+  "payos_public_base_url",
   "sb_ai",
   "ai_enabled",
   "openrouter_api_key",
@@ -114,6 +121,42 @@
    "fieldname": "webhook_api_key",
    "fieldtype": "Password",
    "label": "Webhook API Key"
+  },
+  {
+   "fieldname": "sb_payos",
+   "fieldtype": "Section Break",
+   "label": "payOS (Thanh toán & Hoàn tiền tự động)"
+  },
+  {
+   "default": "0",
+   "fieldname": "payos_enabled",
+   "fieldtype": "Check",
+   "label": "Sử dụng payOS cho thanh toán chuyển khoản"
+  },
+  {
+   "fieldname": "payos_client_id",
+   "fieldtype": "Data",
+   "label": "payOS Client ID"
+  },
+  {
+   "fieldname": "payos_api_key",
+   "fieldtype": "Password",
+   "label": "payOS API Key"
+  },
+  {
+   "fieldname": "cb_payos",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "payos_checksum_key",
+   "fieldtype": "Password",
+   "label": "payOS Checksum Key"
+  },
+  {
+   "description": "URL công khai (HTTPS) của hệ thống dùng cho returnUrl/cancelUrl và webhook payOS.",
+   "fieldname": "payos_public_base_url",
+   "fieldtype": "Data",
+   "label": "Public Base URL (HTTPS)"
   },
   {
    "fieldname": "sb_ai",

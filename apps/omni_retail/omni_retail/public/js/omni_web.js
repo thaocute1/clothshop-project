@@ -64,12 +64,13 @@
 			.filter(Boolean)
 			.join(" · ");
 		const paymentQr =
-			t.payment_method === TRANSFER && !t.payment_confirmed && t.vietqr_url
+			t.payment_method === TRANSFER && !t.payment_confirmed && (t.vietqr_url || t.payos_checkout_url)
 				? `<div class="omni-note" style="text-align:center">
-					<b>Quét mã VietQR để thanh toán</b><br>
-					<img src="${esc(t.vietqr_url)}" alt="Mã VietQR cho đơn ${esc(t.name)}" style="display:block;width:100%;max-width:300px;height:auto;margin:12px auto">
+					<b>Quét mã QR PayOS để thanh toán</b><br>
+					${t.vietqr_url ? `<img src="${esc(t.vietqr_url)}" alt="Mã QR PayOS cho đơn ${esc(t.name)}" style="display:block;width:100%;max-width:260px;height:auto;margin:12px auto">` : ""}
 					<div>Số tiền: <b>${Math.round(Number(t.payment_amount) || 0).toLocaleString("vi-VN", { maximumFractionDigits: 0 })} đ</b></div>
 					<div>Nội dung chuyển khoản: <code>${esc(t.payment_content || t.name)}</code></div>
+					${t.payos_checkout_url ? `<div style="margin-top:10px"><a class="btn btn-sm btn-primary" href="${esc(t.payos_checkout_url)}" target="_blank" rel="noopener">Mở cổng thanh toán PayOS →</a></div>` : ""}
 				</div>`
 				: "";
 		return `<div class="omni-track">

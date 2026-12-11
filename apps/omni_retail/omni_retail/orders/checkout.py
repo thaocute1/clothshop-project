@@ -34,6 +34,9 @@ def _unpriced_item_names(items):
 
 
 def _vietqr_configured(settings):
+	"""Kiểm tra cổng thanh toán chuyển khoản (PayOS ưu tiên, giữ tên hàm tương thích test)."""
+	if cint(settings.get("payos_enabled")) and (settings.get("payos_client_id") or frappe.conf.get("payos_client_id")):
+		return True
 	return all(
 		(settings.get(fieldname) or "").strip()
 		for fieldname in ("vietqr_bank_id", "vietqr_account_no", "vietqr_account_name")
@@ -69,11 +72,16 @@ def get_checkout_options():
 		"stores": stores,
 		"home_shortages": _shortages(quotation, s.central_warehouse),
 		"bank_transfer_info": (
-			f"Ngân hàng: {s.vietqr_bank_id} · STK: {s.vietqr_account_no} · Chủ tài khoản: {s.vietqr_account_name}"
-			if vietqr_configured
-			else None
+			"Thanh toán chuyển khoản tự động qua cổng PayOS (VietQR)"
+			if cint(s.get("payos_enabled"))
+			else (
+				f"Ngân hàng: {s.vietqr_bank_id} · STK: {s.vietqr_account_no} · Chủ tài khoản: {s.vietqr_account_name}"
+				if vietqr_configured
+				else None
+			)
 		),
 		"vietqr_configured": vietqr_configured,
+		"payos_configured": bool(cint(s.get("payos_enabled"))),
 		"pickup_expiry_days": cint(s.pickup_expiry_days) or 5,
 		"selected": {
 			"delivery_method": quotation.get("omni_delivery_method") or DELIVERY_HOME,

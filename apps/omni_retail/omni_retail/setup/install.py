@@ -48,6 +48,8 @@ def after_migrate():
 	ensure_base()
 	ensure_vietqr_settings()
 	ensure_pos_access()
+	ensure_store_geo_data()
+	ensure_return_request_shortcut()
 	ensure_dashboard_workspace_shortcut()
 	ensure_sales_order_kanban()
 
@@ -153,11 +155,18 @@ def ensure_custom_fields():
 				options="\n".join(["", DELIVERY_HOME, DELIVERY_PICKUP]), insert_after="omni_status", depends_on=online, in_standard_filter=1),
 			dict(fieldname="omni_pickup_store", label="Nhận tại điểm bán", fieldtype="Link", options="Retail Store",
 				insert_after="omni_delivery_method", depends_on=f"eval:doc.omni_delivery_method=='{DELIVERY_PICKUP}'", in_standard_filter=1),
+			dict(fieldname="omni_assigned_store", label="Chi nhánh điều phối xử lý", fieldtype="Link", options="Retail Store",
+				insert_after="omni_pickup_store", depends_on=online, in_list_view=1, in_standard_filter=1, **ro),
+			dict(fieldname="omni_routing_reason", label="Lý do điều phối chi nhánh", fieldtype="Small Text",
+				insert_after="omni_assigned_store", depends_on=online, **ro),
 			dict(fieldname="omni_cb1", fieldtype="Column Break", insert_after="omni_pickup_store"),
 			dict(fieldname="omni_payment_method", label="Hình thức thanh toán", fieldtype="Select",
 				options="\n".join(["", PAY_COD, PAY_TRANSFER]), insert_after="omni_cb1", depends_on=online),
 			dict(fieldname="omni_payment_confirmed", label="Đã nhận thanh toán", fieldtype="Check", insert_after="omni_payment_method", depends_on=online, **ro),
-			dict(fieldname="omni_refund_required", label="Cần hoàn tiền cho khách", fieldtype="Check", insert_after="omni_payment_confirmed", depends_on=online, **ro),
+			dict(fieldname="omni_payos_order_code", label="Mã giao dịch payOS (orderCode)", fieldtype="Data", insert_after="omni_payment_confirmed", depends_on=online, **ro),
+			dict(fieldname="omni_payos_checkout_url", label="Link thanh toán payOS", fieldtype="Data", insert_after="omni_payos_order_code", depends_on=online, **ro),
+			dict(fieldname="omni_payos_qr_code", label="Dữ liệu QR payOS", fieldtype="Small Text", insert_after="omni_payos_checkout_url", depends_on=online, hidden=1, **ro),
+			dict(fieldname="omni_refund_required", label="Cần hoàn tiền cho khách", fieldtype="Check", insert_after="omni_payos_qr_code", depends_on=online, **ro),
 			dict(fieldname="omni_handled_by", label="Nhân viên tiếp nhận", fieldtype="Link", options="User", insert_after="omni_refund_required", depends_on=online, **ro),
 			dict(fieldname="omni_cb2", fieldtype="Column Break", insert_after="omni_handled_by"),
 			dict(fieldname="omni_shipper", label="Shipper", fieldtype="Link", options="User", insert_after="omni_cb2", depends_on=online, **ro),
@@ -658,6 +667,61 @@ def ensure_workspaces():
 				("Nhà cung cấp", "DocType", "Supplier"), ("Cấu hình Omni Retail", "DocType", "Omni Retail Settings")]),
 		],
 	)
+
+
+def ensure_store_geo_data():
+	"""Cập nhật khu vực & tọa độ mẫu cho 3 chi nhánh hiện có nếu còn trống."""
+	defaults = {
+		"ClothShop Quận 1": {"city": "TP. Hồ Chí Minh", "district": "Quận 1", "latitude": 10.7731, "longitude": 106.7030},
+		"ClothShop Hải Châu": {"city": "Đà Nẵng", "district": "Quận Hải Châu", "latitude": 16.0604, "longitude": 108.2213},
+		"ClothShop Cầu Giấy": {"city": "Hà Nội", "district": "Quận Cầu Giấy", "latitude": 21.0368, "longitude": 105.7826},
+	}
+	for store_name, vals in defaults.items():
+		if not frappe.db.exists("Retail Store", store_name):
+			continue
+		cur = frappe.db.get_value("Retail Store", store_name, list(vals.keys()), as_dict=True) or {}
+		updates = {k: v for k, v in vals.items() if not cur.get(k)}
+		if updates:
+			frappe.db.set_value("Retail Store", store_name, updates, update_modified=False)
+
+
+def ensure_return_request_shortcut():
+	"""Thêm lối tắt Yêu cầu trả hàng / hoàn tiền (BORIS) vào Workspace Điểm bán lẻ."""
+	if not frappe.db.exists("DocType", "Return Request"):
+		return
+	label = "Yêu cầu trả hàng / hoàn tiền"
+	for name in ("Điểm bán lẻ",):
+		if not frappe.db.exists("Workspace", name):
+			continue
+		workspace = frappe.get_doc("Workspace", name)
+		if any(row.type == "DocType" and row.link_to == "Return Request" for row in workspace.shortcuts):
+			continue
+		workspace.append(
+			"shortcuts",
+			{
+				"label": label,
+				"type": "DocType",
+				"link_to": "Return Request",
+				"color": "Orange",
+				"stats_filter": json.dumps({"status": ["in", ["Chờ duyệt", "Chờ shipper lấy hàng hoàn", "Shipper đang lấy hàng hoàn", "Chờ nhận hàng hoàn", "Chờ hoàn tiền"]]}, ensure_ascii=False),
+			},
+		)
+		content = json.loads(workspace.content or "[]")
+		index = next(
+			(i for i, block in enumerate(content) if block.get("type") == "spacer"),
+			len(content),
+		)
+		content.insert(
+			index,
+			{
+				"id": frappe.generate_hash(length=10),
+				"type": "shortcut",
+				"data": {"shortcut_name": label, "col": 3},
+			},
+		)
+		workspace.content = json.dumps(content, ensure_ascii=False)
+		workspace.flags.ignore_links = True
+		workspace.save(ignore_permissions=True)
 
 
 def ensure_dashboard_workspace_shortcut():

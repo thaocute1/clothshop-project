@@ -16,6 +16,7 @@ from omni_retail.constants import (
 	PROCESSING,
 	READY_PICKUP,
 	READY_SHIP,
+	RETURNED,
 	SHIPPING,
 )
 
@@ -466,7 +467,53 @@ def format_vnd(value):
 	return f"{flt(value):,.0f}".replace(",", ".") + " đ"
 
 
+def _latest_return_request(so_name):
+	if not frappe.db.exists("DocType", "Return Request"):
+		return None
+	rows = frappe.get_all(
+		"Return Request",
+		filters={"sales_order": so_name},
+		fields=[
+			"name",
+			"request_type",
+			"status",
+			"return_method",
+			"return_store",
+			"reason",
+			"customer_note",
+			"refund_method",
+			"refund_amount",
+			"bank_name",
+			"bank_account_no",
+			"bank_account_name",
+			"review_note",
+			"refund_reference",
+			"posting_date",
+		],
+		order_by="creation desc",
+		limit=1,
+	)
+	if not rows:
+		return None
+	rr = rows[0]
+	if rr.get("return_store"):
+		st = frappe.db.get_value(
+			"Retail Store", rr.return_store, ["store_name", "address", "phone"], as_dict=True
+		)
+		if st:
+			rr["return_store_name"] = st.store_name
+			rr["return_store_address"] = st.address
+			rr["return_store_phone"] = st.phone
+	return rr
+
+
 def _tracking_payload(so):
+	from omni_retail.omni_retail.doctype.return_request.return_request import (
+		ACTIVE_REQUEST_STATUSES,
+		validate_cancel_eligibility,
+		validate_return_eligibility,
+	)
+
 	steps = (
 		[PENDING, PROCESSING, READY_PICKUP, DONE]
 		if so.omni_delivery_method == DELIVERY_PICKUP
@@ -478,6 +525,20 @@ def _tracking_payload(so):
 		fields=["from_status", "to_status", "log_time", "note"],
 		order_by="log_time asc, creation asc",
 	)
+	settings = frappe.get_cached_doc("Omni Retail Settings")
+	return_window = cint(settings.return_window_days) or 7
+	rr = _latest_return_request(so.name)
+	has_active_rr = bool(rr and rr.get("status") in ACTIVE_REQUEST_STATUSES)
+	can_ret, _ = validate_return_eligibility(so.omni_status, so.get("omni_delivered_at"), return_window)
+	can_can, _ = validate_cancel_eligibility(so.omni_status)
+
+	stores = frappe.get_all(
+		"Retail Store",
+		filters={"is_active": 1},
+		fields=["name", "store_name", "address", "phone"],
+		order_by="store_name asc",
+	)
+
 	payload = {
 		"name": so.name,
 		"status": so.omni_status,
@@ -485,25 +546,44 @@ def _tracking_payload(so):
 		"delivery_method": so.omni_delivery_method,
 		"payment_method": so.omni_payment_method,
 		"payment_confirmed": cint(so.omni_payment_confirmed),
+		"grand_total": flt(so.rounded_total or so.grand_total),
+		"refund_required": cint(so.get("omni_refund_required")),
 		"logs": logs,
-		"can_cancel": so.omni_status == PENDING,
+		"can_cancel": so.omni_status == PENDING and not cint(so.omni_payment_confirmed) and not has_active_rr,
+		"can_request_cancel": bool(can_can and not has_active_rr),
+		"can_request_return": bool(can_ret and not has_active_rr),
+		"return_window_days": return_window,
+		"return_stores": stores,
+		"return_request": rr,
 	}
 	if so.omni_delivery_method == DELIVERY_PICKUP and so.omni_pickup_store:
 		payload["store"] = frappe.db.get_value(
 			"Retail Store", so.omni_pickup_store, ["store_name", "address"], as_dict=True
 		)
-	if so.omni_payment_method == PAY_TRANSFER and not cint(so.omni_payment_confirmed):
-		settings = frappe.get_cached_doc("Omni Retail Settings")
-		if all(settings.get(field) for field in ("vietqr_bank_id", "vietqr_account_no", "vietqr_account_name")):
-			from omni_retail.payments.vietqr import get_vietqr_url
+	if so.omni_payment_method == PAY_TRANSFER and not cint(so.omni_payment_confirmed) and so.omni_status not in (CANCELLED, RETURNED):
+		from omni_retail.payments import payos
 
-			payload.update(
-				{
-					"vietqr_url": get_vietqr_url(so.name, so.grand_total),
-					"payment_amount": flt(so.grand_total),
-					"payment_content": so.name,
-				}
-			)
+		payos_cfg = payos.get_config()
+		if payos_cfg.enabled:
+			link = payos.create_payos_payment(so)
+			if link and link.get("paid"):
+				payload["payment_confirmed"] = 1
+			elif link:
+				payload.update(
+					{
+						"payment_provider": "payos",
+						"payos_checkout_url": link.get("checkout_url"),
+						"payos_order_code": link.get("order_code"),
+						"payos_qr_code": link.get("qr_code"),
+						"payos_account_number": link.get("account_number"),
+						"payos_account_name": link.get("account_name"),
+						"vietqr_url": link.get("vietqr_url"),
+						"payment_amount": link.get("payment_amount"),
+						"payment_content": link.get("payment_content"),
+					}
+				)
+			else:
+				payload["payment_setup_required"] = True
 		else:
 			payload["payment_setup_required"] = True
 	return payload
@@ -564,4 +644,44 @@ def cancel_order(order_name, contact=None):
 		reason="Khách hàng yêu cầu hủy đơn.",
 		system=use_system_transition,
 	)
+	return _tracking_payload(frappe.get_doc("Sales Order", so.name))
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def submit_return_request(
+	order_name,
+	contact=None,
+	request_type="Trả hàng hoàn tiền",
+	return_method=None,
+	return_store=None,
+	reason=None,
+	customer_note=None,
+	refund_method=None,
+	bank_name=None,
+	bank_account_no=None,
+	bank_account_name=None,
+):
+	"""Khách hàng gửi yêu cầu hủy đơn (chờ quản lý duyệt) hoặc trả hàng hoàn tiền (Online / BORIS tại chi nhánh)."""
+	if not frappe.db.exists("Sales Order", order_name):
+		frappe.throw("Không tìm thấy đơn hàng.")
+	so = frappe.get_doc("Sales Order", order_name)
+	_verify_order_access(so, contact)
+
+	rr = frappe.get_doc(
+		{
+			"doctype": "Return Request",
+			"sales_order": so.name,
+			"request_type": request_type,
+			"return_method": return_method,
+			"return_store": return_store,
+			"reason": reason or "Khác",
+			"customer_note": (customer_note or "").strip(),
+			"refund_method": refund_method,
+			"bank_name": (bank_name or "").strip(),
+			"bank_account_no": (bank_account_no or "").strip(),
+			"bank_account_name": (bank_account_name or "").strip(),
+		}
+	)
+	rr.flags.ignore_permissions = True
+	rr.insert()
 	return _tracking_payload(frappe.get_doc("Sales Order", so.name))

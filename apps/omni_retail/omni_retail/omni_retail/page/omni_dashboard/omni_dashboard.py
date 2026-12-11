@@ -253,7 +253,20 @@ def get_dashboard_data():
 		as_dict=True,
 	)
 
+	user_roles = set(frappe.get_roles())
+	can_dispatch = bool(
+		frappe.session.user == "Administrator"
+		or user_roles.intersection({"System Manager", ROLE_STORE_MANAGER})
+	)
+	pending_dispatch = []
+	if can_dispatch:
+		from omni_retail.orders.dispatch import get_pending_dispatch_orders
+
+		pending_dispatch = get_pending_dispatch_orders()
+
 	return {
+		"can_dispatch": can_dispatch,
+		"pending_dispatch": pending_dispatch,
 		"kpis": {
 			"revenue_today": flt(revenue_today),
 			"revenue_week": flt(revenue_week),
