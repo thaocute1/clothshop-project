@@ -200,19 +200,42 @@ def _require_dispatcher():
 def _extract_customer_location(so):
 	addr_name = so.get("shipping_address_name") or so.get("customer_address")
 	if not addr_name or not frappe.db.exists("Address", addr_name):
-		return {"city": "", "district": "", "full_address": so.get("address_display") or ""}
+		return _location_with_default_gps(
+			{"city": "", "district": "", "full_address": so.get("address_display") or ""}
+		)
+	address_meta = frappe.get_meta("Address")
+	fields = ["address_line1", "address_line2", "city", "county", "state"]
+	fields.extend(field for field in ("latitude", "longitude") if address_meta.has_field(field))
 	addr = frappe.db.get_value(
 		"Address",
 		addr_name,
-		["address_line1", "address_line2", "city", "county", "state"],
+		fields,
 		as_dict=True,
 	)
 	full = ", ".join(x.strip() for x in (addr.address_line1, addr.address_line2, addr.county, addr.city, addr.state) if x and x.strip())
-	return {
+	return _location_with_default_gps({
 		"city": addr.city or addr.state or "",
 		"district": addr.county or "",
 		"full_address": full,
+		"latitude": addr.get("latitude"),
+		"longitude": addr.get("longitude"),
+	})
+
+
+def _location_with_default_gps(location):
+	"""Use Address GPS when present; otherwise approximate by the city center."""
+	if location.get("latitude") not in (None, "", 0) and location.get("longitude") not in (None, "", 0):
+		return location
+	city = _norm_city(location.get("city") or location.get("full_address"))
+	defaults = {
+		"ho chi minh": (10.7731, 106.7030),
+		"da nang": (16.0604, 108.2213),
+		"ha noi": (21.0368, 105.7826),
 	}
+	coordinates = defaults.get(city)
+	if coordinates:
+		location["latitude"], location["longitude"] = coordinates
+	return location
 
 
 @frappe.whitelist()

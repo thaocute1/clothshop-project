@@ -34,6 +34,19 @@ class OmniDashboard {
 					</div>
 				</div>
 				<div class="omni-dashboard-kpis" data-kpis></div>
+				<section class="frappe-card omni-dashboard-panel omni-dashboard-panel-wide" data-cash-reconciliation style="margin-bottom:16px;">
+					<div class="omni-dashboard-panel-heading">
+						<div>
+						<h3>${__("Tổng hợp đối soát dòng tiền trong ngày")}</h3>
+						<p>${__("Tiền POS và COD đã ghi nhận hôm nay")}</p>
+					</div>
+					<div class="omni-dashboard-switch">
+						<button type="button" class="btn btn-sm btn-default" data-open-doctype="POS Closing Entry">${__("POS Closing Entry")}</button>
+						<button type="button" class="btn btn-sm btn-default" data-open-doctype="COD Remittance">${__("COD Remittance")}</button>
+					</div>
+					</div>
+					<div class="omni-dashboard-cash-summary" data-cash-summary></div>
+				</section>
 				<section class="frappe-card omni-dashboard-panel omni-dashboard-panel-wide" data-dispatch-panel style="display:none;margin-bottom:16px;">
 					<div class="omni-dashboard-panel-heading">
 						<div>
@@ -97,6 +110,9 @@ class OmniDashboard {
 	}
 
 	bind_events() {
+		this.$root.on("click", "[data-open-doctype]", (event) => {
+			frappe.set_route("List", $(event.currentTarget).attr("data-open-doctype"));
+		});
 		this.$root.on("click", "[data-dashboard-switch] button", (event) => {
 			const $switch = $(event.currentTarget).closest("[data-dashboard-switch]");
 			const group = $switch.attr("data-dashboard-switch");
@@ -153,6 +169,7 @@ class OmniDashboard {
 
 	render() {
 		this.render_kpis();
+		this.render_cash_reconciliation();
 		this.render_dispatch_panel();
 		this.update_switch_states();
 		this.render_revenue_chart();
@@ -160,6 +177,18 @@ class OmniDashboard {
 		this.render_status_chart();
 		this.render_top_items();
 		this.render_stock_chart();
+	}
+
+	render_cash_reconciliation() {
+		const kpis = this.data.kpis || {};
+		const rows = [
+			[__("Tiền mặt thu tại quầy POS"), kpis.pos_cash_today],
+			[__("Tiền COD đã đối soát"), kpis.cod_remitted_today],
+			[__("Tổng tiền mặt thực nhận toàn hệ thống"), kpis.cash_received_today],
+		];
+		this.$root.find("[data-cash-summary]").html(rows.map(([label, value]) =>
+			`<div class="omni-dashboard-cash-item"><span>${label}</span><strong>${format_vnd(value)}</strong></div>`
+		).join(""));
 	}
 
 	render_dispatch_panel() {

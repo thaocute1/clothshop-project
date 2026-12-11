@@ -9,7 +9,11 @@
   "current_qty",
   "target_qty",
   "suggested_qty",
-  "transfer_qty"
+  "transfer_qty",
+  "batch_no",
+  "distance_km",
+  "priority_score",
+  "allocation_reason"
  ],
  "fields": [
   {
@@ -65,6 +69,33 @@
    "in_list_view": 1,
    "label": "SL chuyển thực tế",
    "reqd": 1
+  },
+  {
+   "fieldname": "batch_no",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "in_list_view": 1,
+   "options": "Batch"
+  },
+  {
+   "fieldname": "distance_km",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "in_list_view": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "priority_score",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "in_list_view": 1,
+   "precision": "4"
+  },
+  {
+   "fieldname": "allocation_reason",
+   "fieldtype": "Small Text",
+   "read_only": 1,
+   "in_list_view": 1
   }
  ],
  "istable": 1,

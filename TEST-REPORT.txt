@@ -1,0 +1,30 @@
+﻿Clothshop local verification - 2026-12-10
+Repository: https://github.com/thaocute1/clothshop-project
+Path: D:\cshtt\clothshop-project
+URL: http://localhost:8080
+
+PASS: docker compose config --quiet
+PASS: site migration and app initialization
+PASS: 10 runtime services running; MariaDB and Mailpit healthy
+PASS: Administrator login and authenticated get_logged_user
+PASS: HTTP 200 for /, /shop, /login, /api/method/ping, /orders,
+      /app, /app/omni-dashboard, /shipper, /cart, /track, /me
+      HTTP checks do not verify visual layout or complete checkout.
+PASS: 27 pure unit tests
+PASS: 20 demo unit tests
+PASS: 85 app tests on separate test_clothshop site:
+      docker compose exec -T backend bench --site test_clothshop run-tests --app omni_retail --skip-test-records
+
+LIMITATION: default run-tests --app omni_retail failed while automatically
+creating ERPNext test records. Initially missing Warehouse Type Transit;
+after standard ERPNext fixture install, missing Fiscal Year _Test Fiscal Year 2013.
+See test-fixture-error.log. App tests pass with --skip-test-records.
+No end-to-end purchase or external payment/AI service was tested.
+
+Existing Docker clothshop data volumes were reused; the directory deletion
+from the earlier task did not remove Docker volumes.
+Separate test_clothshop site was created for tests; storefront site is clothshop.localhost.
+Source code was not changed.
+
+Start: docker compose up -d
+Stop (preserve data): docker compose stop

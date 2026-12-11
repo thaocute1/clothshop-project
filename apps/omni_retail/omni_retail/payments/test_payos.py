@@ -122,14 +122,14 @@ class TestPayOSWebhookFlow(unittest.TestCase):
 		def mark_confirmed(so_name, reference, system=True, source=None):
 			order.omni_payment_confirmed = 1
 
-		frappe.local.db = SimpleNamespace(
-			get_value=lambda *a, **kw: order.name,
-			exists=lambda *a, **kw: True,
-		)
 		with (
 			patch("omni_retail.payments.payos.get_config", return_value=self._fake_cfg()),
 			patch("omni_retail.payments.payos.frappe.get_doc", return_value=order),
 			patch("omni_retail.payments.payos.service.confirm_payment", side_effect=mark_confirmed) as confirm_mock,
+			patch(
+				"frappe.local.db",
+				SimpleNamespace(get_value=lambda *a, **kw: order.name, exists=lambda *a, **kw: True),
+			),
 		):
 			# Lần 1: xác nhận thanh toán
 			res1 = payment_webhook()

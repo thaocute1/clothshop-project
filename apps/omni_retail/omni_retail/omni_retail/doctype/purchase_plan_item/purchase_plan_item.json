@@ -21,6 +21,11 @@
   "current_stock",
   "on_order",
   "lead_time_days",
+  "lead_time_demand",
+  "safety_stock",
+  "net_requirement",
+  "moq_step",
+  "min_stock",
   "suggested_qty",
   "sb1",
   "approved_qty",
@@ -69,13 +74,15 @@
    "fieldname": "sold_recent",
    "fieldtype": "Float",
    "label": "Đã bán 8 tuần gần nhất",
-   "read_only": 1
+   "read_only": 1,
+   "precision": "1"
   },
   {
    "fieldname": "baseline_forecast",
    "fieldtype": "Float",
    "label": "Dự báo nền (thống kê)",
-   "read_only": 1
+   "read_only": 1,
+   "precision": "1"
   },
   {
    "fieldname": "seasonal_factor",
@@ -95,7 +102,8 @@
    "fieldtype": "Float",
    "in_list_view": 1,
    "label": "Dự báo sau AI",
-   "read_only": 1
+   "read_only": 1,
+   "precision": "1"
   },
   {
    "columns": 1,
@@ -103,7 +111,8 @@
    "fieldtype": "Float",
    "in_list_view": 1,
    "label": "Bán thực tế",
-   "read_only": 1
+   "read_only": 1,
+   "precision": "1"
   },
   {
    "fieldname": "cb2",
@@ -116,7 +125,8 @@
    "fieldtype": "Float",
    "in_list_view": 1,
    "label": "Tồn hiện tại",
-   "read_only": 1
+   "read_only": 1,
+   "precision": "1"
   },
   {
    "fieldname": "on_order",
@@ -136,7 +146,8 @@
    "fieldtype": "Float",
    "in_list_view": 1,
    "label": "SL AI đề xuất",
-   "read_only": 1
+   "read_only": 1,
+   "precision": "1"
   },
   {
    "fieldname": "sb1",
@@ -148,7 +159,8 @@
    "fieldname": "approved_qty",
    "fieldtype": "Float",
    "in_list_view": 1,
-   "label": "SL duyệt mua"
+   "label": "SL duyệt mua",
+   "precision": "1"
   },
   {
    "columns": 1,
@@ -174,6 +186,36 @@
    "fieldtype": "Small Text",
    "in_list_view": 1,
    "label": "Lý do / phân tích"
+  },
+  {
+   "fieldname": "lead_time_demand",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "precision": "1"
+  },
+  {
+   "fieldname": "safety_stock",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "precision": "1"
+  },
+  {
+   "fieldname": "net_requirement",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "precision": "1"
+  },
+  {
+   "fieldname": "moq_step",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "precision": "1"
+  },
+  {
+   "fieldname": "min_stock",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "precision": "1"
   }
  ],
  "istable": 1,

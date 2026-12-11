@@ -7,9 +7,7 @@ from omni_retail.constants import (
 	FAILED,
 	PAY_COD,
 	PENDING,
-	ROLE_SALES_STAFF,
 	ROLE_STORE_MANAGER,
-	ROLE_WAREHOUSE_MANAGER,
 )
 
 
@@ -17,8 +15,6 @@ def _require_dashboard_access():
 	allowed_roles = {
 		"System Manager",
 		ROLE_STORE_MANAGER,
-		ROLE_WAREHOUSE_MANAGER,
-		ROLE_SALES_STAFF,
 	}
 	if not allowed_roles.intersection(frappe.get_roles()):
 		frappe.throw("Bạn không có quyền xem Bảng điều hành.", frappe.PermissionError)
@@ -202,6 +198,30 @@ def get_dashboard_data():
 	)
 	cod_held = flt(cod_rows[0].held_amount) if cod_rows else 0.0
 
+	pos_cash_rows = frappe.db.sql(
+		"""
+		SELECT COALESCE(SUM(payment.amount), 0) AS amount
+		FROM `tabPOS Invoice` invoice
+		INNER JOIN `tabSales Invoice Payment` payment ON payment.parent = invoice.name
+		INNER JOIN `tabMode of Payment` mode ON mode.name = payment.mode_of_payment
+		WHERE invoice.docstatus = 1 AND invoice.posting_date = %(to_date)s
+			AND mode.type = 'Cash'
+		""",
+		{"to_date": today},
+		as_dict=True,
+	)
+	pos_cash_today = flt(pos_cash_rows[0].amount) if pos_cash_rows else 0.0
+	cod_remittance_rows = frappe.db.sql(
+		"""
+		SELECT COALESCE(SUM(actual_amount), 0) AS amount
+		FROM `tabCOD Remittance`
+		WHERE docstatus = 1 AND posting_date = %(to_date)s
+		""",
+		{"to_date": today},
+		as_dict=True,
+	)
+	cod_remitted_today = flt(cod_remittance_rows[0].amount) if cod_remittance_rows else 0.0
+
 	item_rows = frappe.db.sql(
 		"""
 		SELECT item_code, SUM(sold_qty) AS sold_qty, SUM(revenue) AS revenue
@@ -270,6 +290,9 @@ def get_dashboard_data():
 		"kpis": {
 			"revenue_today": flt(revenue_today),
 			"revenue_week": flt(revenue_week),
+			"pos_cash_today": pos_cash_today,
+			"cod_remitted_today": cod_remitted_today,
+			"cash_received_today": pos_cash_today + cod_remitted_today,
 			"first_delivery_rate": first_delivery_rate,
 			"average_processing_minutes": average_minutes,
 			"cod_held": cod_held,

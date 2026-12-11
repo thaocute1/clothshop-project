@@ -49,6 +49,7 @@ def after_migrate():
 	ensure_vietqr_settings()
 	ensure_pos_access()
 	ensure_store_geo_data()
+	ensure_central_warehouse_geo_data()
 	ensure_return_request_shortcut()
 	ensure_dashboard_workspace_shortcut()
 	ensure_sales_order_kanban()
@@ -198,6 +199,14 @@ def ensure_custom_fields():
 		],
 		"Supplier": [
 			dict(fieldname="omni_order_email", label="Email nhận đơn đặt hàng", fieldtype="Data", options="Email", insert_after="supplier_name"),
+		],
+		"Item": [
+			dict(fieldname="omni_moq_step", label="Bội số đóng gói mua hàng", fieldtype="Float", insert_after="min_order_qty", default=5),
+			dict(fieldname="omni_min_stock", label="Tồn kho an toàn tối thiểu", fieldtype="Float", insert_after="omni_moq_step", default=5),
+		],
+		"Warehouse": [
+			dict(fieldname="latitude", label="Vĩ độ", fieldtype="Float", insert_after="warehouse_name", precision="6"),
+			dict(fieldname="longitude", label="Kinh độ", fieldtype="Float", insert_after="latitude", precision="6"),
 		],
 		"Purchase Order": [
 			dict(fieldname="omni_purchase_plan", label="Kế hoạch mua hàng (AI)", fieldtype="Link", options="Purchase Plan",
@@ -683,6 +692,20 @@ def ensure_store_geo_data():
 		updates = {k: v for k, v in vals.items() if not cur.get(k)}
 		if updates:
 			frappe.db.set_value("Retail Store", store_name, updates, update_modified=False)
+
+
+def ensure_central_warehouse_geo_data():
+	central = frappe.db.get_single_value("Omni Retail Settings", "central_warehouse")
+	if not central or not frappe.db.exists("Warehouse", central):
+		return
+	warehouse = frappe.get_doc("Warehouse", central)
+	updates = {}
+	if not warehouse.get("latitude"):
+		updates["latitude"] = 10.7769
+	if not warehouse.get("longitude"):
+		updates["longitude"] = 106.7009
+	if updates:
+		frappe.db.set_value("Warehouse", central, updates, update_modified=False)
 
 
 def ensure_return_request_shortcut():

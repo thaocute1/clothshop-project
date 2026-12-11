@@ -2,10 +2,33 @@ import frappe
 import unittest
 from unittest.mock import MagicMock, patch
 
-from omni_retail.omni_retail.page.omni_dashboard.omni_dashboard import get_dashboard_data
+from omni_retail.omni_retail.page.omni_dashboard.omni_dashboard import (
+	_require_dashboard_access,
+	get_dashboard_data,
+)
+from omni_retail.constants import ROLE_SALES_STAFF, ROLE_STORE_MANAGER, ROLE_WAREHOUSE_MANAGER
 
 
 class TestOmniDashboard(unittest.TestCase):
+	def test_dashboard_access_is_limited_to_system_and_store_managers(self):
+		for role in (ROLE_SALES_STAFF, ROLE_WAREHOUSE_MANAGER):
+			with self.subTest(role=role), patch(
+				"omni_retail.omni_retail.page.omni_dashboard.omni_dashboard.frappe.get_roles",
+				return_value=[role],
+			), patch(
+				"omni_retail.omni_retail.page.omni_dashboard.omni_dashboard.frappe.throw",
+				side_effect=lambda message, exc: (_ for _ in ()).throw(exc(message)),
+			):
+				with self.assertRaises(frappe.PermissionError):
+					_require_dashboard_access()
+
+		for role in ("System Manager", ROLE_STORE_MANAGER):
+			with self.subTest(role=role), patch(
+				"omni_retail.omni_retail.page.omni_dashboard.omni_dashboard.frappe.get_roles",
+				return_value=[role],
+			):
+				_require_dashboard_access()
+
 	def test_store_summary_combines_channels_and_subtracts_returns(self):
 		frappe_mock = MagicMock()
 		frappe_mock.get_roles.return_value = ["System Manager"]
