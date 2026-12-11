@@ -194,6 +194,211 @@
 		});
 	}
 
+	function renderReturnRequestStatus(rr) {
+		if (!rr) return "";
+		const badgeTone = {
+			"Chờ duyệt": "is-processing",
+			"Chờ shipper lấy hàng hoàn": "is-processing",
+			"Shipper đang lấy hàng hoàn": "is-processing",
+			"Chờ nhận hàng hoàn": "is-processing",
+			"Chờ hoàn tiền": "is-processing",
+			"Đã hoàn tiền": "is-success",
+			"Đã hủy đơn": "is-cancelled",
+			"Từ chối": "is-failed",
+		};
+		let guide = "";
+		if (rr.status === "Chờ duyệt") {
+			guide = `<p class="sf-rr-guide">Yêu cầu <b>${esc(rr.name)}</b> đã được gửi đến <b>Quản lý cửa hàng</b> để xét duyệt.</p>`;
+		} else if (rr.status === "Chờ shipper lấy hàng hoàn") {
+			guide = `<div class="sf-rr-callout">
+				<b>Quản lý đã duyệt yêu cầu trả hàng online:</b><br>
+				Đơn lấy hàng hoàn <code>${esc(rr.name)}</code> đã được chuyển sang bộ phận <b>Shipper</b>. Shipper sẽ sớm nhận đơn và liên hệ đến địa chỉ của bạn để lấy hàng về Kho trung tâm.
+			</div>`;
+		} else if (rr.status === "Shipper đang lấy hàng hoàn") {
+			guide = `<div class="sf-rr-callout">
+				<b>Shipper đang trên đường đến lấy hàng hoàn:</b><br>
+				Vui lòng chuẩn bị sẵn sản phẩm kèm mã <code>${esc(rr.name)}</code> để bàn giao cho Shipper đưa về Kho trung tâm.
+			</div>`;
+		} else if (rr.status === "Chờ nhận hàng hoàn") {
+			if (rr.return_method === "Trả tại chi nhánh (BORIS)") {
+				guide = `<div class="sf-rr-callout">
+					<b>Hướng dẫn trả hàng tại chi nhánh (BORIS):</b><br>
+					Vui lòng mang sản phẩm cùng mã yêu cầu <code>${esc(rr.name)}</code> đến chi nhánh
+					<b>${esc(rr.return_store_name || rr.return_store)}</b>
+					${rr.return_store_address ? `(${esc(rr.return_store_address)})` : ""}
+					${rr.return_store_phone ? `· SĐT: ${esc(rr.return_store_phone)}` : ""}.
+					Nhân viên chi nhánh sẽ kiểm tra, nhận hàng vào kho và xử lý hoàn tiền cho bạn.
+				</div>`;
+			} else {
+				guide = `<div class="sf-rr-callout">
+					<b>Hướng dẫn gửi hoàn hàng về Kho trung tâm:</b><br>
+					Vui lòng đóng gói sản phẩm kèm mã yêu cầu <code>${esc(rr.name)}</code> gửi về <b>Kho trung tâm ClothShop</b>. Sau khi kho nhận hàng, quản lý sẽ chuyển khoản hoàn tiền cho bạn.
+				</div>`;
+			}
+		} else if (rr.status === "Chờ hoàn tiền") {
+			guide = `<p class="sf-rr-guide">Cửa hàng đã xác nhận và đang xử lý hoàn số tiền <b>${money(rr.refund_amount)}</b> qua <b>${esc(rr.refund_method)}</b>.</p>`;
+		} else if (rr.status === "Đã hoàn tiền") {
+			guide = `<p class="sf-rr-guide"><b>Hoàn tiền thành công:</b> ${money(rr.refund_amount)} (${esc(rr.refund_method)}${rr.refund_reference ? ` · Mã GD: <code>${esc(rr.refund_reference)}</code>` : ""}).</p>`;
+		} else if (rr.status === "Từ chối" && rr.review_note) {
+			guide = `<p class="sf-rr-guide"><b>Lý do từ chối:</b> ${esc(rr.review_note)}</p>`;
+		}
+
+		const bankInfo =
+			rr.refund_method === "Chuyển khoản ngân hàng" && rr.bank_account_no
+				? `<p class="sf-rr-meta">Tài khoản nhận hoàn: <b>${esc(rr.bank_name)}</b> · <code>${esc(rr.bank_account_no)}</code> · ${esc(rr.bank_account_name)}</p>`
+				: "";
+
+		return `<section class="sf-panel sf-rr-box">
+			<div class="sf-rr-head">
+				<div>
+					<p class="sf-eyebrow">${esc(rr.request_type)} · ${esc(rr.name)}</p>
+					<span class="sf-track-status ${badgeTone[rr.status] || ""}">${esc(rr.status)}</span>
+				</div>
+				${rr.refund_amount ? `<strong>${money(rr.refund_amount)}</strong>` : ""}
+			</div>
+			<p class="sf-rr-meta">Lý do: <b>${esc(rr.reason)}</b>${rr.return_method ? ` · ${esc(rr.return_method)}` : ""}${rr.return_store_name ? ` (${esc(rr.return_store_name)})` : ""}</p>
+			${rr.customer_note ? `<p class="sf-rr-meta">Ghi chú của bạn: ${esc(rr.customer_note)}</p>` : ""}
+			${bankInfo}
+			${guide}
+		</section>`;
+	}
+
+	function renderRequestForm(order, mode) {
+		const isReturn = mode === "return";
+		const needsRefund = isReturn || Boolean(order.payment_confirmed && order.payment_method === "Chuyển khoản");
+		const stores = order.return_stores || [];
+		const storeOptions = stores
+			.map(
+				(s) =>
+					`<option value="${esc(s.name)}" data-address="${esc(s.address || "")}" data-phone="${esc(s.phone || "")}">${esc(s.store_name)}${s.address ? " — " + esc(s.address) : ""}</option>`
+			)
+			.join("");
+
+		const returnMethodHtml = isReturn
+			? `<div class="sf-rr-field-group">
+					<label class="sf-rr-label">Chọn hình thức trả hàng</label>
+					<div class="sf-rr-radios">
+						<label class="sf-rr-radio-card">
+							<input type="radio" name="sf-rr-method" value="Trả tại chi nhánh (BORIS)" checked>
+							<span><b>Trả trực tiếp tại chi nhánh (BORIS)</b><small>Đem sản phẩm đến chi nhánh ClothShop gần nhất, kiểm tra &amp; nhận hoàn tiền nhanh</small></span>
+						</label>
+						<label class="sf-rr-radio-card">
+							<input type="radio" name="sf-rr-method" value="Gửi vận chuyển về kho">
+							<span><b>Gửi hoàn qua vận chuyển về kho</b><small>Gửi bưu kiện về Kho trung tâm và nhận hoàn tiền qua chuyển khoản</small></span>
+						</label>
+					</div>
+					<label class="sf-field" id="sf-rr-store-wrap">Chọn chi nhánh gần bạn nhất
+						<select id="sf-rr-store">${storeOptions}</select>
+					</label>
+				</div>`
+			: "";
+
+		const refundHtml = needsRefund
+			? `<div class="sf-rr-field-group">
+					<label class="sf-rr-label">Hình thức nhận hoàn tiền (${money(order.grand_total)})</label>
+					<div class="sf-rr-radios">
+						<label class="sf-rr-radio-card">
+							<input type="radio" name="sf-rr-refund" value="Chuyển khoản ngân hàng" checked>
+							<span><b>Chuyển khoản ngân hàng</b><small>Quản lý chuyển khoản về STK của bạn</small></span>
+						</label>
+						${
+							isReturn
+								? `<label class="sf-rr-radio-card" id="sf-rr-cash-opt">
+										<input type="radio" name="sf-rr-refund" value="Tiền mặt tại chi nhánh">
+										<span><b>Nhận tiền mặt tại chi nhánh</b><small>Áp dụng khi trả hàng BORIS tại chi nhánh</small></span>
+								   </label>`
+								: ""
+						}
+					</div>
+					<div id="sf-rr-bank-fields" class="sf-rr-bank-grid">
+						<label class="sf-field">Ngân hàng<input id="sf-rr-bank-name" placeholder="VD: Vietcombank, MB, Techcombank" required></label>
+						<label class="sf-field">Số tài khoản<input id="sf-rr-bank-no" placeholder="Nhập số tài khoản" required></label>
+						<label class="sf-field">Tên chủ tài khoản<input id="sf-rr-bank-holder" placeholder="VIET HOA KHONG DAU" required></label>
+					</div>
+				</div>`
+			: `<p class="sf-inline-note">Đơn chưa thanh toán trước — sau khi Quản lý duyệt hủy sẽ không phát sinh hoàn tiền.</p>`;
+
+		return `<form id="sf-rr-form" class="sf-panel sf-rr-form" data-mode="${esc(mode)}">
+			<h3>${isReturn ? "Gửi yêu cầu trả hàng / hoàn tiền" : "Gửi yêu cầu hủy đơn hàng"}</h3>
+			<p class="sf-muted">${
+				isReturn
+					? `Áp dụng trong vòng ${esc(order.return_window_days || 7)} ngày kể từ khi nhận hàng. Quản lý sẽ duyệt yêu cầu của bạn.`
+					: "Yêu cầu hủy đơn sẽ được gửi đến Quản lý để duyệt ngay."
+			}</p>
+			${returnMethodHtml}
+			<label class="sf-field">Lý do
+				<select id="sf-rr-reason">
+					<option value="Sai kích cỡ / không vừa">Sai kích cỡ / không vừa</option>
+					<option value="Sản phẩm lỗi / hư hỏng">Sản phẩm lỗi / hư hỏng</option>
+					<option value="Không đúng mô tả">Không đúng mô tả</option>
+					<option value="Đổi ý không muốn mua nữa">Đổi ý không muốn mua nữa</option>
+					<option value="Khác">Khác</option>
+				</select>
+			</label>
+			<label class="sf-field">Ghi chú thêm (tùy chọn)<textarea id="sf-rr-note" rows="2" placeholder="Mô tả tình trạng sản phẩm hoặc yêu cầu hỗ trợ..."></textarea></label>
+			${refundHtml}
+			<div class="sf-rr-actions">
+				<button class="sf-button sf-button-primary" type="submit">Gửi yêu cầu cho Quản lý duyệt</button>
+				<button class="sf-button sf-button-secondary" type="button" id="sf-rr-cancel-btn">Đóng</button>
+			</div>
+		</form>`;
+	}
+
+	function bindRequestForm(order, mode) {
+		const $form = $("#sf-rr-form");
+		if (!$form.length) return;
+
+		function syncVisibility() {
+			const retMethod = $('input[name="sf-rr-method"]:checked').val();
+			const isBoris = retMethod === "Trả tại chi nhánh (BORIS)";
+			$("#sf-rr-store-wrap").toggle(isBoris);
+			if (!isBoris) {
+				$("#sf-rr-cash-opt").hide();
+				$('input[name="sf-rr-refund"][value="Chuyển khoản ngân hàng"]').prop("checked", true);
+			} else {
+				$("#sf-rr-cash-opt").show();
+			}
+			const refMethod = $('input[name="sf-rr-refund"]:checked').val();
+			const isBank = refMethod === "Chuyển khoản ngân hàng";
+			$("#sf-rr-bank-fields").toggle(isBank);
+			$("#sf-rr-bank-name, #sf-rr-bank-no, #sf-rr-bank-holder").prop("required", isBank);
+		}
+
+		$form.on("change", 'input[name="sf-rr-method"], input[name="sf-rr-refund"]', syncVisibility);
+		syncVisibility();
+
+		$("#sf-rr-cancel-btn").on("click", () => $("#sf-rr-form-slot").empty());
+
+		$form.on("submit", function (e) {
+			e.preventDefault();
+			const isReturn = mode === "return";
+			const retMethod = isReturn ? $('input[name="sf-rr-method"]:checked').val() : "";
+			const refMethod = $('input[name="sf-rr-refund"]:checked').val() || "Không cần hoàn tiền";
+			frappe.call({
+				method: "omni_retail.storefront.submit_return_request",
+				type: "POST",
+				freeze: true,
+				freeze_message: "Đang gửi yêu cầu...",
+				args: {
+					order_name: order.name,
+					contact: $("#sf-track-contact").val().trim(),
+					request_type: isReturn ? "Trả hàng hoàn tiền" : "Hủy đơn hàng",
+					return_method: retMethod,
+					return_store: retMethod === "Trả tại chi nhánh (BORIS)" ? $("#sf-rr-store").val() : "",
+					reason: $("#sf-rr-reason").val(),
+					customer_note: $("#sf-rr-note").val().trim(),
+					refund_method: refMethod,
+					bank_name: $("#sf-rr-bank-name").val() || "",
+					bank_account_no: $("#sf-rr-bank-no").val() || "",
+					bank_account_name: $("#sf-rr-bank-holder").val() || "",
+				},
+			}).then((response) => {
+				frappe.show_alert({ message: "Đã gửi yêu cầu thành công! Quản lý sẽ sớm xét duyệt.", indicator: "green" });
+				renderTracking(response.message);
+			});
+		});
+	}
+
 	function renderTracking(order) {
 		const tone = {
 			"Đang xử lý": "is-processing",
@@ -213,8 +418,30 @@
 			: order.payment_setup_required
 				? '<p class="sf-inline-note">Thông tin VietQR chưa được cấu hình. Vui lòng liên hệ cửa hàng.</p>'
 				: "";
+
+		const actionBtns = [];
+		if (order.can_cancel) {
+			actionBtns.push('<button class="sf-button sf-button-secondary" id="sf-cancel-order" type="button">Hủy đơn ngay</button>');
+		}
+		if (order.can_request_cancel && !order.can_cancel) {
+			actionBtns.push('<button class="sf-button sf-button-secondary" id="sf-open-cancel-req" type="button">Yêu cầu hủy đơn (Quản lý duyệt)</button>');
+		}
+		if (order.can_request_return) {
+			actionBtns.push('<button class="sf-button sf-button-primary" id="sf-open-return-req" type="button">Yêu cầu trả hàng / hoàn tiền (Online / BORIS)</button>');
+		}
+
 		$("#sf-track-result").html(
-			`<article class="sf-track-card"><p class="sf-eyebrow">MÃ ĐƠN ${esc(order.name)}</p><h2><span class="sf-track-status ${tone[order.status] || ""}">${esc(order.status)}</span></h2><p>${esc(order.delivery_method)} · ${esc(order.payment_method)}${order.payment_confirmed ? " · Đã thanh toán" : ""}</p>${order.store ? `<p>${esc(order.store.store_name)} · ${esc(order.store.address || "")}</p>` : ""}<ol class="sf-track-timeline">${logs || "<li>Chưa có cập nhật trạng thái.</li>"}</ol>${qr}${order.can_cancel ? '<button class="sf-button sf-button-secondary" id="sf-cancel-order" type="button">Hủy đơn hàng</button>' : ""}</article>`
+			`<article class="sf-track-card">
+				<p class="sf-eyebrow">MÃ ĐƠN ${esc(order.name)}</p>
+				<h2><span class="sf-track-status ${tone[order.status] || ""}">${esc(order.status)}</span></h2>
+				<p>${esc(order.delivery_method)} · ${esc(order.payment_method)}${order.payment_confirmed ? " · Đã thanh toán" : ""}${order.grand_total ? ` · <b>${money(order.grand_total)}</b>` : ""}</p>
+				${order.store ? `<p>Chi nhánh nhận hàng (BOPIS): <b>${esc(order.store.store_name)}</b> · ${esc(order.store.address || "")}</p>` : ""}
+				${renderReturnRequestStatus(order.return_request)}
+				${actionBtns.length ? `<div class="sf-track-actions">${actionBtns.join("")}</div>` : ""}
+				<div id="sf-rr-form-slot"></div>
+				<ol class="sf-track-timeline">${logs || "<li>Chưa có cập nhật trạng thái.</li>"}</ol>
+				${qr}
+			</article>`
 		);
 		$("#sf-cancel-order").on("click", function () {
 			frappe.confirm("Bạn có chắc muốn hủy đơn hàng này?", () => {
@@ -226,12 +453,21 @@
 				}).then((response) => renderTracking(response.message));
 			});
 		});
+		$("#sf-open-cancel-req").on("click", function () {
+			$("#sf-rr-form-slot").html(renderRequestForm(order, "cancel"));
+			bindRequestForm(order, "cancel");
+		});
+		$("#sf-open-return-req").on("click", function () {
+			$("#sf-rr-form-slot").html(renderRequestForm(order, "return"));
+			bindRequestForm(order, "return");
+		});
 	}
 
 	function lookupOrder() {
 		const orderName = $("#sf-track-order").val().trim();
 		const contact = $("#sf-track-contact").val().trim();
-		if (!orderName || !contact) return;
+		const loggedIn = $("#sf-track-form").attr("data-logged-in") === "1";
+		if (!orderName || (!contact && !loggedIn)) return;
 		frappe.call({
 			method: "omni_retail.storefront.lookup_order",
 			type: "POST",
@@ -247,12 +483,13 @@
 		try {
 			const orderName = new URLSearchParams(window.location.search).get("order");
 			const lastContact = sessionStorage.getItem("omni_order_contact");
+			const loggedIn = form.attr("data-logged-in") === "1";
 			if (orderName) $("#sf-track-order").val(orderName);
 			if (lastContact) {
 				$("#sf-track-contact").val(lastContact);
 				sessionStorage.removeItem("omni_order_contact");
 			}
-			if (orderName && lastContact) lookupOrder();
+			if (orderName && (lastContact || loggedIn)) lookupOrder();
 		} catch (error) {
 			console.warn("Could not restore temporary order lookup.", error);
 		}

@@ -179,6 +179,12 @@ def _return_delivery(so):
 	from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_return
 
 	return_note = make_sales_return(open_notes[-1])
+	# Hỗ trợ BORIS: nếu khách trả hàng tại chi nhánh, nhập lại tồn kho vào đúng kho chi nhánh đó
+	target_warehouse = getattr(frappe.flags, "omni_return_warehouse", None)
+	if target_warehouse:
+		return_note.set_warehouse = target_warehouse
+		for row in return_note.items:
+			row.warehouse = target_warehouse
 	return_note.flags.ignore_permissions = True
 	return_note.insert()
 	return_note.submit()

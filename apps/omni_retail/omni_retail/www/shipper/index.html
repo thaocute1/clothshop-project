@@ -68,6 +68,7 @@
 	<nav class="sp-tabs" aria-label="Danh sách đơn giao">
 		<button class="sp-tab active" data-tab="available" type="button">Chờ nhận <span data-count="available"></span></button>
 		<button class="sp-tab" data-tab="mine" type="button">Đang giao <span data-count="mine"></span></button>
+		<button class="sp-tab" data-tab="returns" type="button">Lấy hoàn <span data-count="returns"></span></button>
 		<button class="sp-tab" data-tab="history" type="button">Lịch sử</button>
 	</nav>
 	<div id="sp-list" aria-live="polite"><div class="sp-empty">Đang tải...</div></div>
@@ -78,6 +79,7 @@
 <script>
 frappe.ready(function () {
 	let board = { available: [], mine: [], history: [], summary: {} };
+	let returnBoard = { available: [], mine: [] };
 	let tab = "available";
 	const esc = (s) => $("<div>").text(s == null ? "" : s).html();
 	const money = (v) => new Intl.NumberFormat("vi-VN").format(Math.round(v || 0)) + " đ";
@@ -139,20 +141,59 @@ frappe.ready(function () {
 		</article>`;
 	}
 
+	function returnCard(r) {
+		const isAvail = r.status === "Chờ shipper lấy hàng hoàn";
+		const phone = r.phone ? r.phone.replace(/[^\d+]/g, "") : "";
+		const mapUrl = r.address
+			? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.address)}`
+			: "";
+		const items = r.details_hidden
+			? ""
+			: (r.items || []).map((i) => `<li>${esc(i.item_name)} × ${esc(i.qty)}</li>`).join("");
+		const actions = isAvail
+			? `<button class="btn btn-primary sp-delivered" data-ret-act="pickup" data-name="${esc(r.name)}" type="button">Nhận đi lấy hàng hoàn</button>`
+			: `<button class="btn btn-primary sp-delivered" data-ret-act="delivered_to_warehouse" data-name="${esc(r.name)}" type="button">Chụp ảnh & bàn giao về Kho trung tâm</button>
+			   <input class="sp-photo" data-ret-photo-for="${esc(r.name)}" type="file" accept="image/*" capture="environment">
+			   ${phone ? `<a class="btn btn-default" href="tel:${esc(phone)}">Gọi khách</a>` : ""}
+			   ${mapUrl ? `<a class="btn btn-default" href="${esc(mapUrl)}" target="_blank" rel="noopener">Chỉ đường</a>` : ""}`;
+		return `<article class="sp-card">
+			<div class="sp-row">
+				<span class="sp-name">${esc(r.customer_name)}</span>
+				<span class="sp-muted">${esc(r.name)} · ${esc(r.sales_order)}</span>
+			</div>
+			<div class="sp-addr">${r.details_hidden ? '<span class="sp-muted">Nhận đơn để xem địa chỉ khách cần lấy hàng hoàn.</span>' : esc(r.address) || '<span class="sp-muted">Chưa có địa chỉ</span>'}</div>
+			<div class="sp-muted">Lý do hoàn: <b>${esc(r.reason)}</b>${r.customer_note ? " · " + esc(r.customer_note) : ""}</div>
+			${items ? `<ul class="sp-items">${items}</ul>` : ""}
+			<div class="sp-row"><span class="sp-pill omni-status--processing">${esc(r.status)}</span></div>
+			<div class="sp-actions">${actions}</div>
+		</article>`;
+	}
+
 	function render() {
 		$(".sp-tab").removeClass("active").filter(`[data-tab=${tab}]`).addClass("active");
 		$("[data-count=available]").text(board.available.length ? `(${board.available.length})` : "");
 		$("[data-count=mine]").text(board.mine.length ? `(${board.mine.length})` : "");
+		const retCount = (returnBoard.available || []).length + (returnBoard.mine || []).length;
+		$("[data-count=returns]").text(retCount ? `(${retCount})` : "");
 		$("#sp-today-count").text(board.summary.today_orders || 0);
 		$("#sp-cod-held").text(money(board.summary.held_cod || 0));
+		if (tab === "returns") {
+			const combined = [].concat(returnBoard.mine || [], returnBoard.available || []);
+			$("#sp-list").html(combined.length ? combined.map(returnCard).join("") : '<div class="sp-empty">Chưa có yêu cầu lấy hàng hoàn nào.</div>');
+			return;
+		}
 		const rows = board[tab] || [];
 		const empty = { available: "Chưa có đơn nào chờ giao.", mine: "Bạn chưa nhận đơn nào.", history: "Chưa có lịch sử giao hàng." }[tab];
 		$("#sp-list").html(rows.length ? rows.map(card).join("") : `<div class="sp-empty">${empty}</div>`);
 	}
 
 	function load() {
-		return frappe.call("omni_retail.orders.api.shipper_board").then((r) => {
-			board = r.message;
+		return Promise.all([
+			frappe.call("omni_retail.orders.api.shipper_board"),
+			frappe.call("omni_retail.omni_retail.doctype.return_request.return_request.shipper_return_board").catch(() => ({ message: { available: [], mine: [] } })),
+		]).then(([r1, r2]) => {
+			board = r1.message;
+			returnBoard = (r2 && r2.message) || { available: [], mine: [] };
 			render();
 		}).catch((error) => {
 			$("#sp-list").html(`<div class="sp-error">Không tải được danh sách đơn. ${esc(error.message || "")}</div>`);
@@ -181,10 +222,8 @@ frappe.ready(function () {
 		if (!csrfToken) throw new Error("Không tìm thấy mã bảo mật để tải ảnh lên. Hãy tải lại trang.");
 		const formData = new FormData();
 		formData.append("file", file);
-		formData.append("doctype", "Sales Order");
-		formData.append("docname", name);
-		formData.append("is_private", "1");
-		const response = await fetch("/api/method/upload_file", {
+		formData.append("sales_order", name);
+		const response = await fetch("/api/method/omni_retail.orders.api.upload_delivery_proof", {
 			method: "POST",
 			credentials: "same-origin",
 			headers: { "X-Frappe-CSRF-Token": csrfToken },
@@ -192,7 +231,17 @@ frappe.ready(function () {
 		});
 		const payload = await response.json();
 		if (!response.ok || payload.exc || !payload.message) {
-			throw new Error("Không tải được ảnh lên Sales Order. Vui lòng thử lại.");
+			let msg = "Không tải được ảnh lên Sales Order. Vui lòng thử lại.";
+			try {
+				const msgs = JSON.parse(payload._server_messages || "[]");
+				if (msgs.length) {
+					const parsed = JSON.parse(msgs[0]);
+					if (parsed && parsed.message) msg = parsed.message;
+				}
+			} catch (e) {
+				// ignore parse error
+			}
+			throw new Error(msg);
 		}
 	}
 
@@ -213,6 +262,66 @@ frappe.ready(function () {
 			})
 			.catch(showError)
 			.finally(() => button.prop("disabled", false));
+	});
+
+	async function uploadReturnProof(name, file) {
+		if (!file || !file.type.startsWith("image/") || file.type === "image/svg+xml") {
+			throw new Error("Vui lòng chọn ảnh xác nhận lấy hàng hoàn.");
+		}
+		const csrfToken = frappe.csrf_token || $('meta[name="csrf-token"]').attr("content");
+		if (!csrfToken) throw new Error("Không tìm thấy mã bảo mật. Hãy tải lại trang.");
+		const formData = new FormData();
+		formData.append("file", file);
+		formData.append("return_request", name);
+		const response = await fetch("/api/method/omni_retail.omni_retail.doctype.return_request.return_request.upload_return_proof", {
+			method: "POST",
+			credentials: "same-origin",
+			headers: { "X-Frappe-CSRF-Token": csrfToken },
+			body: formData,
+		});
+		const payload = await response.json();
+		if (!response.ok || payload.exc || !payload.message) {
+			throw new Error("Không tải được ảnh lấy hàng hoàn. Vui lòng thử lại.");
+		}
+	}
+
+	$("#sp-list").on("click", "[data-ret-act]", function () {
+		const name = $(this).data("name");
+		const action = $(this).data("ret-act");
+		if (action === "delivered_to_warehouse") {
+			$(this).closest(".sp-card").find("[data-ret-photo-for]").trigger("click");
+			return;
+		}
+		frappe.call({
+			method: "omni_retail.omni_retail.doctype.return_request.return_request.shipper_return_action",
+			args: { return_request: name, action },
+			freeze: true,
+			freeze_message: "Đang cập nhật...",
+		}).then(() => {
+			frappe.show_alert({ message: "Đã nhận đi lấy hàng hoàn.", indicator: "green" });
+			return load();
+		}).catch(showError);
+	});
+
+	$("#sp-list").on("change", "[data-ret-photo-for]", async function () {
+		const file = this.files && this.files[0];
+		if (!file) return;
+		const name = $(this).data("ret-photo-for");
+		try {
+			await uploadReturnProof(name, file);
+			await frappe.call({
+				method: "omni_retail.omni_retail.doctype.return_request.return_request.shipper_return_action",
+				args: { return_request: name, action: "delivered_to_warehouse" },
+				freeze: true,
+				freeze_message: "Đang bàn giao về Kho trung tâm...",
+			});
+			frappe.show_alert({ message: "Đã tải ảnh và bàn giao hàng hoàn về Kho trung tâm.", indicator: "green" });
+			await load();
+		} catch (error) {
+			showError(error);
+		} finally {
+			this.value = "";
+		}
 	});
 
 	$("#sp-list").on("click", "[data-act]", function () {

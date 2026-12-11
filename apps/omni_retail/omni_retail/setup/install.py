@@ -48,6 +48,7 @@ def after_migrate():
 	ensure_base()
 	ensure_vietqr_settings()
 	ensure_pos_access()
+	ensure_return_request_shortcut()
 	ensure_dashboard_workspace_shortcut()
 	ensure_sales_order_kanban()
 
@@ -657,6 +658,45 @@ def ensure_workspaces():
 				("Nhà cung cấp", "DocType", "Supplier"), ("Cấu hình Omni Retail", "DocType", "Omni Retail Settings")]),
 		],
 	)
+
+
+def ensure_return_request_shortcut():
+	"""Thêm lối tắt Yêu cầu trả hàng / hoàn tiền (BORIS) vào Workspace Điểm bán lẻ."""
+	if not frappe.db.exists("DocType", "Return Request"):
+		return
+	label = "Yêu cầu trả hàng / hoàn tiền"
+	for name in ("Điểm bán lẻ",):
+		if not frappe.db.exists("Workspace", name):
+			continue
+		workspace = frappe.get_doc("Workspace", name)
+		if any(row.type == "DocType" and row.link_to == "Return Request" for row in workspace.shortcuts):
+			continue
+		workspace.append(
+			"shortcuts",
+			{
+				"label": label,
+				"type": "DocType",
+				"link_to": "Return Request",
+				"color": "Orange",
+				"stats_filter": json.dumps({"status": ["in", ["Chờ duyệt", "Chờ shipper lấy hàng hoàn", "Shipper đang lấy hàng hoàn", "Chờ nhận hàng hoàn", "Chờ hoàn tiền"]]}, ensure_ascii=False),
+			},
+		)
+		content = json.loads(workspace.content or "[]")
+		index = next(
+			(i for i, block in enumerate(content) if block.get("type") == "spacer"),
+			len(content),
+		)
+		content.insert(
+			index,
+			{
+				"id": frappe.generate_hash(length=10),
+				"type": "shortcut",
+				"data": {"shortcut_name": label, "col": 3},
+			},
+		)
+		workspace.content = json.dumps(content, ensure_ascii=False)
+		workspace.flags.ignore_links = True
+		workspace.save(ignore_permissions=True)
 
 
 def ensure_dashboard_workspace_shortcut():

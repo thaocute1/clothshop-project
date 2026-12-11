@@ -93,7 +93,13 @@
 			· ${frappe.utils.escape_html(t.payment_method || "")} · ${t.payment_confirmed ? "Đã nhận thanh toán" : "Chưa thanh toán"}
 			${t.shipper ? " · Shipper: " + frappe.utils.escape_html(t.shipper) : ""}
 			${t.refund_required ? ' · <b class="text-danger">Cần hoàn tiền cho khách</b>' : ""}</div>`;
-		const html = `${badge}<div class="omni-progress-steps">${steps}</div>${pay}
+		const rr = t.return_request
+			? `<div class="mt-2 small"><b>Yêu cầu khách hàng (${frappe.utils.escape_html(t.return_request.request_type)}):</b>
+				<a href="/app/return-request/${encodeURIComponent(t.return_request.name)}"><b>${frappe.utils.escape_html(t.return_request.name)}</b></a>
+				· <span class="indicator-pill blue">${frappe.utils.escape_html(t.return_request.status)}</span>
+				${t.return_request.return_method ? " · " + frappe.utils.escape_html(t.return_request.return_method) : ""}</div>`
+			: "";
+		const html = `${badge}<div class="omni-progress-steps">${steps}</div>${pay}${rr}
 			<h6 class="omni-timeline-title">Lịch sử trạng thái</h6><ol class="omni-timeline">${logs}</ol>`;
 		// chèn ngay đầu form (phía trên các tab) để luôn nhìn thấy
 		$(frm.layout.wrapper).find(".omni-progress").remove();

@@ -86,6 +86,17 @@ def get_order_tracking(sales_order):
 			f"Ngân hàng: {s.vietqr_bank_id} · STK: {s.vietqr_account_no} · "
 			f"Chủ tài khoản: {s.vietqr_account_name}"
 		)
+	return_request = None
+	if frappe.db.exists("DocType", "Return Request"):
+		rr_rows = frappe.get_all(
+			"Return Request",
+			filters={"sales_order": so.name},
+			fields=["name", "request_type", "status", "return_method", "return_store"],
+			order_by="creation desc",
+			limit=1,
+		)
+		if rr_rows:
+			return_request = rr_rows[0]
 	return {
 		"name": so.name,
 		"status": so.omni_status,
@@ -94,6 +105,7 @@ def get_order_tracking(sales_order):
 		"payment_method": so.omni_payment_method,
 		"payment_confirmed": cint(so.omni_payment_confirmed),
 		"refund_required": cint(so.get("omni_refund_required")),
+		"return_request": return_request,
 		"bank_transfer_info": bank_transfer_info,
 		"payment_amount": flt(so.grand_total) if transfer_pending else None,
 		"payment_content": so.name if transfer_pending else None,
@@ -244,3 +256,48 @@ def shipper_action(sales_order, action, note=None):
 	if not target:
 		frappe.throw("Thao tác không hợp lệ.")
 	return service.transition(sales_order, target, note)
+
+
+@frappe.whitelist()
+def upload_delivery_proof(sales_order=None):
+	"""Cho phép shipper đang giao đơn tải ảnh xác nhận giao hàng đính kèm vào Sales Order."""
+	_require_shipper()
+	sales_order = sales_order or frappe.form_dict.get("sales_order") or frappe.form_dict.get("docname")
+	if not sales_order or not frappe.db.exists("Sales Order", sales_order):
+		frappe.throw("Không tìm thấy đơn hàng.")
+
+	so = frappe.get_doc("Sales Order", sales_order)
+	user = frappe.session.user
+	is_admin = "System Manager" in frappe.get_roles(user) or user == "Administrator"
+	if not cint(so.get("omni_is_online")) or so.docstatus != 1:
+		frappe.throw("Đơn hàng không hợp lệ.")
+	if not is_admin and (so.get("omni_status") != SHIPPING or so.get("omni_shipper") != user):
+		frappe.throw("Bạn chỉ có thể tải ảnh cho đơn hàng mình đang trực tiếp giao.", frappe.PermissionError)
+
+	uploaded = frappe.request.files.get("file") if getattr(frappe, "request", None) else None
+	if not uploaded:
+		frappe.throw("Vui lòng chọn ảnh xác nhận giao hàng.")
+
+	content_type = (uploaded.mimetype or "").lower()
+	if not content_type.startswith("image/") or content_type == "image/svg+xml":
+		frappe.throw("Chỉ chấp nhận tệp hình ảnh (JPG, PNG, WEBP...).")
+
+	content = uploaded.stream.read()
+	if not content:
+		frappe.throw("Tệp ảnh rỗng.")
+	if len(content) > 10 * 1024 * 1024:
+		frappe.throw("Ảnh quá lớn (tối đa 10MB).")
+
+	file_doc = frappe.get_doc(
+		{
+			"doctype": "File",
+			"file_name": uploaded.filename or f"proof-{so.name}.jpg",
+			"attached_to_doctype": "Sales Order",
+			"attached_to_name": so.name,
+			"is_private": 1,
+			"content": content,
+		}
+	)
+	file_doc.flags.ignore_permissions = True
+	file_doc.insert(ignore_permissions=True)
+	return {"name": file_doc.name, "file_url": file_doc.file_url}
