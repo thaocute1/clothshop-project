@@ -1,6 +1,26 @@
 // omni_retail – mở rộng Webshop: (1) checkout chọn hình thức nhận hàng/thanh toán, (2) theo dõi đơn online
 (function () {
 	if (!window.frappe || !frappe.ready) return;
+	document.addEventListener("click", function (event) {
+		const button = event.target.closest("[data-omni-logout]");
+		if (!button || button.disabled) return;
+		button.disabled = true;
+		button.textContent = "Đang đăng xuất…";
+		frappe.call({
+			method: "logout",
+			type: "POST",
+			callback: function () {
+				window.location.replace("/login");
+			},
+			error: function () {
+				frappe.msgprint("Không thể đăng xuất. Vui lòng thử lại.");
+			},
+			always: function () {
+				button.disabled = false;
+				button.textContent = "Đăng xuất";
+			},
+		});
+	});
 	const TRANSFER = "Chuyển khoản";
 	const esc = (s) => $("<div>").text(s == null ? "" : s).html();
 
