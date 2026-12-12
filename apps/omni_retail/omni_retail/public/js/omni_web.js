@@ -102,7 +102,7 @@
 			<div class="omni-track-meta">${meta}</div>
 			${paymentQr}
 			${t.bank_transfer_info ? `<div class="omni-checkout" style="border:0;margin:0;padding:0"><div class="omni-note"><b>Thông tin chuyển khoản:</b> ${esc(t.bank_transfer_info)}</div></div>` : ""}
-			${t.payment_setup_required ? '<div class="omni-warn">Thông tin VietQR chưa được cấu hình. Vui lòng liên hệ cửa hàng trước khi thanh toán.</div>' : ""}
+			${t.payment_setup_required ? '<div class="omni-warn">Thông tin chuyển khoản chưa được cấu hình. Vui lòng liên hệ cửa hàng trước khi thanh toán.</div>' : ""}
 			<ul>${logs}</ul>
 		</div>`;
 	}

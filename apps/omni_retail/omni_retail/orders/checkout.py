@@ -72,7 +72,7 @@ def get_checkout_options():
 		"stores": stores,
 		"home_shortages": _shortages(quotation, s.central_warehouse),
 		"bank_transfer_info": (
-			"Thanh toán chuyển khoản tự động qua cổng PayOS (VietQR)"
+			"Thanh toán chuyển khoản tự động qua cổng PayOS"
 			if cint(s.get("payos_enabled"))
 			else (
 				f"Ngân hàng: {s.vietqr_bank_id} · STK: {s.vietqr_account_no} · Chủ tài khoản: {s.vietqr_account_name}"
@@ -164,7 +164,7 @@ def place_order(
 	if payment_method == PAY_TRANSFER:
 		bank_settings = settings()
 		if not _vietqr_configured(bank_settings):
-			frappe.throw("VietQR chưa được cấu hình. Vui lòng chọn thanh toán COD.")
+			frappe.throw("Thanh toán chuyển khoản chưa được cấu hình. Vui lòng chọn thanh toán COD.")
 
 	quotation = _cart()
 	if not quotation.get("items"):

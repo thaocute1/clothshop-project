@@ -187,7 +187,7 @@ def ensure_custom_fields():
 			dict(fieldname="omni_cod_remittance", label="Đối soát COD", fieldtype="Link", options="COD Remittance",
 				insert_after="omni_return_sales_invoice", depends_on=online, **ro),
 			dict(fieldname="omni_cod_remitted", label="Đã nộp COD", fieldtype="Check",
-				insert_after="omni_cod_remittance", default=0, depends_on=online, **ro),
+				insert_after="omni_cod_remittance", default="0", depends_on=online, **ro),
 		],
 		"Quotation": [
 			dict(fieldname="omni_delivery_method", label="Hình thức nhận hàng", fieldtype="Select",
@@ -201,8 +201,8 @@ def ensure_custom_fields():
 			dict(fieldname="omni_order_email", label="Email nhận đơn đặt hàng", fieldtype="Data", options="Email", insert_after="supplier_name"),
 		],
 		"Item": [
-			dict(fieldname="omni_moq_step", label="Bội số đóng gói mua hàng", fieldtype="Float", insert_after="min_order_qty", default=5),
-			dict(fieldname="omni_min_stock", label="Tồn kho an toàn tối thiểu", fieldtype="Float", insert_after="omni_moq_step", default=5),
+			dict(fieldname="omni_moq_step", label="Bội số đóng gói mua hàng", fieldtype="Float", insert_after="min_order_qty", default="5"),
+			dict(fieldname="omni_min_stock", label="Tồn kho an toàn tối thiểu", fieldtype="Float", insert_after="omni_moq_step", default="5"),
 		],
 		"Warehouse": [
 			dict(fieldname="latitude", label="Vĩ độ", fieldtype="Float", insert_after="warehouse_name", precision="6"),

@@ -109,7 +109,7 @@
 				: ""
 		);
 		$("#sf-payment-note")
-			.text(options.bank_transfer_info ? options.bank_transfer_info + " · Mã VietQR sẽ hiển thị sau khi đặt hàng." : "Thông tin VietQR chưa được cấu hình.")
+			.text(options.bank_transfer_info ? options.bank_transfer_info + " · Mã QR thanh toán sẽ hiển thị sau khi đặt hàng." : "Thông tin chuyển khoản chưa được cấu hình.")
 			.prop("hidden", $('input[name="sf-payment"]:checked').val() !== "Chuyển khoản");
 		$("#sf-address-line2").val(checkoutData.address_line2 || "");
 		updateDeliveryFields();
@@ -444,8 +444,8 @@
 		const qr =
 			order.vietqr_url || order.payos_checkout_url
 				? `<section class="sf-panel">
-					<h2>${order.payment_provider === "payos" ? "Thanh toán trực tuyến qua payOS" : "Thanh toán VietQR"}</h2>
-					${order.vietqr_url ? `<img class="sf-track-qr" src="${esc(order.vietqr_url)}" alt="Mã VietQR cho đơn ${esc(order.name)}">` : ""}
+					<h2>${order.payment_provider === "payos" ? "Thanh toán trực tuyến qua payOS" : "Thanh toán chuyển khoản"}</h2>
+					${order.vietqr_url ? `<img class="sf-track-qr" src="${esc(order.vietqr_url)}" alt="Mã QR thanh toán cho đơn ${esc(order.name)}">` : ""}
 					<p>Số tiền: <b>${money(order.payment_amount)}</b></p>
 					${order.payos_account_number ? `<p>STK thụ hưởng: <code>${esc(order.payos_account_number)}</code>${order.payos_account_name ? ` · <b>${esc(order.payos_account_name)}</b>` : ""}</p>` : ""}
 					<p>Nội dung chuyển khoản: <code>${esc(order.payment_content)}</code></p>

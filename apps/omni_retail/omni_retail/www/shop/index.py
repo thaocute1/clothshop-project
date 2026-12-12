@@ -14,6 +14,8 @@ def get_context(context):
 				"color": frappe.form_dict.get("color"),
 				"min_price": frappe.form_dict.get("min_price"),
 				"max_price": frappe.form_dict.get("max_price"),
+				"page": frappe.form_dict.get("page"),
+				"per_page": frappe.form_dict.get("per_page"),
 			}
 		)
 	)

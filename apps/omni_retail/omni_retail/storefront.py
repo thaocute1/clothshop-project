@@ -1,7 +1,8 @@
 """Website data and public customer-facing storefront endpoints."""
 
+import math
 import re
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import frappe
 from frappe.utils import cint, flt, getdate, nowdate
@@ -51,7 +52,7 @@ def _price_map(item_codes):
 	return prices
 
 
-def _catalog_records(group=None, size=None, color=None, min_price=None, max_price=None, limit=16):
+def _catalog_records(group=None, size=None, color=None, min_price=None, max_price=None, limit=None):
 	templates = frappe.get_all(
 		"Item",
 		filters={"has_variants": 1, "is_sales_item": 1, "disabled": 0},
@@ -137,7 +138,7 @@ def _catalog_records(group=None, size=None, color=None, min_price=None, max_pric
 				"colors": colors,
 			}
 		)
-	return out[:cint(limit) or 16]
+	return out[:cint(limit)] if limit else out
 
 
 def _active_pricing_rules():
@@ -302,18 +303,102 @@ def get_home_data():
 	}
 
 
+DEFAULT_PAGE_SIZE = 8
+ALLOWED_PAGE_SIZES = (8, 12, 16, 24)
+
+
+def _shop_url(filters, page=1, per_page=DEFAULT_PAGE_SIZE):
+	params = []
+	for key in ("group", "size", "color", "min_price", "max_price"):
+		val = filters.get(key)
+		if val not in (None, ""):
+			params.append((key, str(val)))
+	if per_page and per_page != DEFAULT_PAGE_SIZE:
+		params.append(("per_page", str(per_page)))
+	if page and page > 1:
+		params.append(("page", str(page)))
+	return f"/shop?{urlencode(params)}" if params else "/shop"
+
+
+def _page_numbers(current, total_pages):
+	if total_pages <= 7:
+		return list(range(1, total_pages + 1))
+	pages = [1]
+	start = max(2, current - 1)
+	end = min(total_pages - 1, current + 1)
+	if start > 2:
+		pages.append(None)
+	pages.extend(range(start, end + 1))
+	if end < total_pages - 1:
+		pages.append(None)
+	pages.append(total_pages)
+	return pages
+
+
+def paginate_catalog(items, page=1, per_page=DEFAULT_PAGE_SIZE, filters=None):
+	filters = filters or {}
+	size = cint(per_page) or DEFAULT_PAGE_SIZE
+	if size not in ALLOWED_PAGE_SIZES:
+		size = DEFAULT_PAGE_SIZE
+	total = len(items)
+	total_pages = max(1, math.ceil(total / size)) if total else 1
+	current = max(1, min(cint(page) or 1, total_pages))
+	start = (current - 1) * size
+	end = start + size
+	page_items = items[start:end]
+
+	pages = []
+	for num in _page_numbers(current, total_pages):
+		if num is None:
+			pages.append({"is_ellipsis": True})
+		else:
+			pages.append(
+				{
+					"number": num,
+					"url": _shop_url(filters, page=num, per_page=size),
+					"is_current": num == current,
+					"is_ellipsis": False,
+				}
+			)
+
+	return page_items, {
+		"page": current,
+		"per_page": size,
+		"per_page_options": list(ALLOWED_PAGE_SIZES),
+		"total": total,
+		"total_pages": total_pages,
+		"start_idx": start + 1 if total else 0,
+		"end_idx": min(end, total),
+		"has_prev": current > 1,
+		"has_next": current < total_pages,
+		"prev_url": _shop_url(filters, page=current - 1, per_page=size) if current > 1 else None,
+		"next_url": _shop_url(filters, page=current + 1, per_page=size) if current < total_pages else None,
+		"pages": pages,
+	}
+
+
 def get_catalog_data(filters=None):
 	filters = filters or {}
+	all_matching = _catalog_records(
+		group=filters.get("group"),
+		size=filters.get("size"),
+		color=filters.get("color"),
+		min_price=filters.get("min_price"),
+		max_price=filters.get("max_price"),
+		limit=None,
+	)
+	has_active_filter = any(filters.get(k) not in (None, "") for k in ("group", "size", "color", "min_price", "max_price"))
+	all_for_groups = _catalog_records(limit=None) if has_active_filter else all_matching
+	products, pagination = paginate_catalog(
+		all_matching,
+		page=filters.get("page"),
+		per_page=filters.get("per_page"),
+		filters=filters,
+	)
 	return {
-		"products": _catalog_records(
-			group=filters.get("group"),
-			size=filters.get("size"),
-			color=filters.get("color"),
-			min_price=filters.get("min_price"),
-			max_price=filters.get("max_price"),
-			limit=16,
-		),
-		"groups": sorted({row["item_group"] for row in _catalog_records(limit=1000) if row["item_group"]}),
+		"products": products,
+		"pagination": pagination,
+		"groups": sorted({row["item_group"] for row in all_for_groups if row["item_group"]}),
 		"sizes": ["S", "M", "L", "XL"],
 		"colors": sorted(
 			{
