@@ -91,31 +91,118 @@ def haversine_km(origin_lat, origin_lon, destination_lat, destination_lon):
 	return 6371.0 * 2 * asin(sqrt(a))
 
 
+def _resolve_linked_purchase_plan(source_purchase_receipt=None, source_purchase_plan=None, today=None):
+	"""Tìm Purchase Plan liên kết (trực tiếp, qua Purchase Receipt -> PO, hoặc kế hoạch hiệu lực gần nhất).
+	Trả về (plan_name, horizon_days, {item_code: {seasonal_factor, ai_factor, ai_forecast, approved_qty}})."""
+	plan_name = source_purchase_plan
+	if not plan_name and source_purchase_receipt:
+		rows = frappe.db.sql(
+			"""
+			SELECT DISTINCT po.omni_purchase_plan
+			FROM `tabPurchase Receipt Item` pri
+			INNER JOIN `tabPurchase Order` po ON po.name = pri.purchase_order
+			WHERE pri.parent = %(pr)s AND IFNULL(po.omni_purchase_plan, '') != ''
+			LIMIT 1
+			""",
+			{"pr": source_purchase_receipt},
+			as_dict=True,
+		)
+		if rows:
+			plan_name = rows[0].omni_purchase_plan
+
+	if not plan_name:
+		rows = frappe.db.sql(
+			"""
+			SELECT name
+			FROM `tabPurchase Plan`
+			WHERE status IN ('Chờ duyệt', 'Đã tạo PO', 'Đã gửi NCC')
+			ORDER BY (CASE WHEN forecast_to >= %(today)s THEN 0 ELSE 1 END), modified DESC
+			LIMIT 1
+			""",
+			{"today": today or nowdate()},
+			as_dict=True,
+		)
+		if rows:
+			plan_name = rows[0].name
+
+	if not plan_name:
+		return None, None, {}
+
+	meta_rows = frappe.db.sql(
+		"SELECT name, horizon_days FROM `tabPurchase Plan` WHERE name = %(name)s LIMIT 1",
+		{"name": plan_name},
+		as_dict=True,
+	)
+	if not meta_rows:
+		return None, None, {}
+	horizon_days = cint(meta_rows[0].horizon_days) or None
+
+	item_rows = frappe.db.sql(
+		"""
+		SELECT item_code, seasonal_factor, ai_factor, ai_forecast, approved_qty
+		FROM `tabPurchase Plan Item`
+		WHERE parent = %(name)s
+		""",
+		{"name": plan_name},
+		as_dict=True,
+	)
+	plan_items = {}
+	for r in item_rows:
+		plan_items[r.item_code] = {
+			"seasonal_factor": flt(r.seasonal_factor) or 1.0,
+			"ai_factor": flt(r.ai_factor) or 1.0,
+			"ai_forecast": flt(r.ai_forecast),
+			"approved_qty": flt(r.approved_qty),
+		}
+	return plan_name, horizon_days, plan_items
+
+
 def build_transfer_rows(
 	stores, sales, store_stock, central_stock, central_warehouse, coverage_days, history_days,
 	batches=None, central_location=None, min_stock_by_item=None,
+	plan_items=None, plan_name=None, central_reserve_ratio=0.0, distribute_to_match_plan=False,
 ):
-	"""Allocate available source batches to stores by shortage, sales velocity, then proximity."""
+	"""Allocate available source batches to stores by shortage, sales velocity, then proximity.
+	When plan_items is provided, applies Purchase Plan seasonal/AI factors and proportionate allocation."""
 	batches = batches or {}
 	min_stock_by_item = min_stock_by_item or {}
+	plan_items = plan_items or {}
 	central_location = central_location or (0, 0)
+	reserve_ratio = max(0.0, min(float(central_reserve_ratio or 0.0), 0.5))
 	item_codes = sorted({item for item, _warehouse in sales} | set(central_stock))
 	rows = []
 	for item_code in item_codes:
+		pinfo = plan_items.get(item_code)
+		seasonal = flt(pinfo.get("seasonal_factor")) or 1.0 if pinfo else 1.0
+		ai_factor = flt(pinfo.get("ai_factor")) or 1.0 if pinfo else 1.0
+		combined_factor = seasonal * ai_factor
+		plan_ai_forecast = flt(pinfo.get("ai_forecast")) if pinfo else 0.0
+		plan_approved_qty = flt(pinfo.get("approved_qty")) if pinfo else 0.0
+
+		raw_velocities = {}
+		for store in stores:
+			sold_qty = max(flt(sales.get((item_code, store.warehouse))), 0.0)
+			raw_velocities[store.warehouse] = sold_qty / max(float(history_days or 1), 1.0)
+		total_branch_vel = sum(raw_velocities.values())
+
 		candidates = []
 		for store in stores:
 			current_qty = flt(store_stock.get((item_code, store.warehouse)))
-			sold_qty = max(flt(sales.get((item_code, store.warehouse))), 0.0)
-			velocity = sold_qty / max(float(history_days or 1), 1.0)
+			base_vel = raw_velocities[store.warehouse]
+			if pinfo and total_branch_vel <= 0 and plan_ai_forecast > 0 and stores:
+				# Mặt hàng có dự báo AI từ kế hoạch mua nhưng chi nhánh chưa có lịch sử POS riêng
+				velocity = (plan_ai_forecast * (1.0 - reserve_ratio)) / max(flt(coverage_days), 1.0) / len(stores)
+			else:
+				velocity = base_vel * combined_factor if pinfo else base_vel
 			min_stock = max(flt(min_stock_by_item.get(item_code, 5)), 0.0)
 			target_qty = velocity * max(flt(coverage_days), 0.0) + min_stock
 			shortage = max(target_qty - current_qty, 0.0)
-			if shortage <= 0:
+			if shortage <= 0 and not (distribute_to_match_plan and pinfo and plan_approved_qty > 0):
 				continue
 			lat, lon = store.get("latitude"), store.get("longitude")
 			distance = haversine_km(*central_location, flt(lat), flt(lon)) if lat is not None and lon is not None else 0.0
 			candidates.append({
-				"store": store, "current_qty": current_qty, "sold_qty": sold_qty,
+				"store": store, "current_qty": current_qty,
 				"velocity": velocity, "target_qty": target_qty, "shortage": shortage,
 				"distance_km": distance,
 			})
@@ -137,8 +224,34 @@ def build_transfer_rows(
 		if not batch_rows:
 			batch_rows = [{"batch_no": None, "qty": flt(central_stock.get(item_code))}]
 		remaining = min(flt(central_stock.get(item_code)), sum(flt(batch["qty"]) for batch in batch_rows))
+		if remaining <= 0:
+			continue
+
+		# Tính lượng đề xuất chuyển cho từng chi nhánh (đồng bộ tương xứng với Purchase Plan nếu có)
+		planned_allocs = {c["store"].warehouse: math.ceil(c["shortage"]) for c in candidates}
+		if distribute_to_match_plan and pinfo and plan_approved_qty > 0:
+			distributable_cap = max(remaining - math.floor(remaining * reserve_ratio), 0)
+			target_total_transfer = min(distributable_cap, math.ceil(plan_approved_qty * (1.0 - reserve_ratio)))
+			current_sum = sum(planned_allocs.values())
+			extra_to_distribute = max(int(target_total_transfer - current_sum), 0)
+			if extra_to_distribute > 0:
+				total_score = sum(max(c["priority_score"], 0.01) for c in candidates)
+				for idx, c in enumerate(candidates):
+					if extra_to_distribute <= 0:
+						break
+					if idx == len(candidates) - 1:
+						add_qty = extra_to_distribute
+					else:
+						add_qty = min(
+							extra_to_distribute,
+							int(round(extra_to_distribute * (max(c["priority_score"], 0.01) / total_score))),
+						)
+					planned_allocs[c["store"].warehouse] += add_qty
+					extra_to_distribute -= add_qty
+
 		for candidate in candidates:
-			to_allocate = min(math.ceil(candidate["shortage"]), remaining)
+			desired = planned_allocs.get(candidate["store"].warehouse, 0)
+			to_allocate = min(desired, remaining)
 			if to_allocate <= 0:
 				continue
 			for batch in batch_rows:
@@ -148,19 +261,24 @@ def build_transfer_rows(
 				if batch_qty <= 0:
 					continue
 				qty = min(batch_qty, to_allocate, remaining)
+				sync_prefix = (
+					f"Đồng bộ {plan_name} (mùa vụ {seasonal:.2f}×, AI {ai_factor:.2f}×); "
+					if (plan_name and pinfo)
+					else ""
+				)
 				rows.append({
 					"item_code": item_code,
 					"from_warehouse": central_warehouse,
 					"to_warehouse": candidate["store"].warehouse,
 					"current_qty": candidate["current_qty"],
-					"target_qty": candidate["target_qty"],
-					"suggested_qty": math.ceil(candidate["shortage"]),
+					"target_qty": round(candidate["target_qty"], 1) if pinfo else candidate["target_qty"],
+					"suggested_qty": desired,
 					"transfer_qty": qty,
 					"batch_no": batch.get("batch_no"),
 					"distance_km": round(candidate["distance_km"], 2),
 					"priority_score": round(candidate["priority_score"], 4),
 					"allocation_reason": (
-						f"Thiếu {candidate['shortage']:.1f} so với định mức {candidate['target_qty']:.1f}; "
+						f"{sync_prefix}Thiếu {candidate['shortage']:.1f} so với định mức {candidate['target_qty']:.1f}; "
 						f"bán {candidate['velocity']:.3f}/ngày; cách kho tổng {candidate['distance_km']:.1f} km."
 					),
 				})
@@ -171,7 +289,7 @@ def build_transfer_rows(
 
 
 @frappe.whitelist()
-def create_transfer_plan(source_purchase_receipt=None):
+def create_transfer_plan(source_purchase_receipt=None, source_purchase_plan=None):
 	_require_warehouse_manager()
 	settings = frappe.get_single("Omni Retail Settings")
 	central_warehouse = settings.central_warehouse
@@ -179,8 +297,15 @@ def create_transfer_plan(source_purchase_receipt=None):
 		frappe.throw("Configure the central warehouse in Omni Retail Settings first.")
 
 	today = getdate(nowdate())
-	history_days = max(cint(settings.history_weeks) or 78, 1) * 7
+	linked_plan_name, linked_horizon_days, plan_items = _resolve_linked_purchase_plan(
+		source_purchase_receipt=source_purchase_receipt,
+		source_purchase_plan=source_purchase_plan,
+		today=today,
+	)
+
+	base_history_days = max(cint(settings.history_weeks) or 78, 1) * 7
 	coverage_days = cint(settings.cover_days) or 30
+	history_days = base_history_days
 	if coverage_days <= 0:
 		frappe.throw("Coverage days must be greater than zero.")
 	history_from = add_days(today, -history_days + 1)
@@ -215,10 +340,25 @@ def create_transfer_plan(source_purchase_receipt=None):
 		if not source_items:
 			frappe.throw("The source Purchase Receipt has no batched items received at the central warehouse.")
 		item_codes = sorted({row.item_code for row in source_items})
+	elif source_purchase_plan and plan_items:
+		item_codes = sorted(set(plan_items.keys()))
 	else:
-		if not sales:
+		if not sales and not plan_items:
 			frappe.throw("No submitted POS or online invoices were found in the history period.")
-		item_codes = sorted({item_code for item_code, _warehouse in sales})
+		item_codes = sorted({item_code for item_code, _warehouse in sales}) if sales else sorted(set(plan_items.keys()))
+
+	# Chỉ đồng bộ tham số với Purchase Plan khi có ít nhất 1 mặt hàng khớp (hoặc được chỉ định trực tiếp)
+	has_plan_overlap = bool(linked_plan_name and plan_items and (set(item_codes) & set(plan_items.keys())))
+	if not has_plan_overlap:
+		linked_plan_name = None
+		plan_items = {}
+	else:
+		# Đồng bộ số ngày phủ với Purchase Plan và giới hạn cửa sổ bán gần nhất tối đa 8 tuần (56 ngày)
+		coverage_days = linked_horizon_days or coverage_days
+		if base_history_days > 56:
+			history_days = 56
+			history_from = add_days(today, -history_days + 1)
+			sales = data.store_sales_by_warehouse(history_from, today)
 
 	store_warehouses = list({store.warehouse for store in stores})
 	bins = frappe.get_all(
@@ -254,11 +394,17 @@ def create_transfer_plan(source_purchase_receipt=None):
 		if not batches:
 			frappe.throw(f"No remaining stock was found for the batches from {receipt.name}.")
 
+	# Giữ lại 15% tại Kho trung tâm cho đơn online giao tại nhà khi chia đồng bộ theo Purchase Plan
+	central_reserve_ratio = 0.15 if (linked_plan_name and plan_items) else 0.0
 	rows = build_transfer_rows(
 		stores, sales, store_stock, central_stock, central_warehouse, coverage_days, history_days,
 		batches=batches,
 		central_location=(central_location.latitude, central_location.longitude),
 		min_stock_by_item=min_stock_by_item,
+		plan_items=plan_items,
+		plan_name=linked_plan_name,
+		central_reserve_ratio=central_reserve_ratio,
+		distribute_to_match_plan=bool(linked_plan_name and plan_items),
 	)
 	if not rows:
 		frappe.throw("All eligible stores are at or above target stock for the current period.")
@@ -273,6 +419,7 @@ def create_transfer_plan(source_purchase_receipt=None):
 			"history_from": history_from,
 			"history_to": today,
 			"source_purchase_receipt": source_purchase_receipt,
+			"source_purchase_plan": linked_plan_name,
 			"items": rows,
 		}
 	)

@@ -194,3 +194,37 @@ class TestTransferPlan(FrappeTestCase):
 		self.assertEqual({row["to_warehouse"] for row in rows}, {"NEAR", "FAR"})
 		self.assertEqual(sum(row["transfer_qty"] for row in rows), 6)
 		self.assertEqual([row["batch_no"] for row in rows], ["LOT-1", "LOT-2", "LOT-2"])
+
+	def test_sync_with_purchase_plan_applies_ai_factors_and_distributes_proportionately(self):
+		stores = [
+			frappe._dict(warehouse="CN1", latitude=0, longitude=1),
+			frappe._dict(warehouse="CN2", latitude=0, longitude=2),
+		]
+		# Bán 1 cái/ngày ở mỗi CN, nhưng Purchase Plan có mùa vụ 1.5x, AI 2.0x và đã duyệt mua 100 cái
+		rows = build_transfer_rows(
+			stores=stores,
+			sales={("SKU-AI", "CN1"): 30, ("SKU-AI", "CN2"): 30},
+			store_stock={("SKU-AI", "CN1"): 10, ("SKU-AI", "CN2"): 10},
+			central_stock={"SKU-AI": 100},
+			central_warehouse="CENTRAL",
+			coverage_days=30,
+			history_days=30,
+			central_location=(0, 0),
+			min_stock_by_item={"SKU-AI": 5},
+			plan_items={
+				"SKU-AI": {
+					"seasonal_factor": 1.5,
+					"ai_factor": 2.0,
+					"ai_forecast": 180,
+					"approved_qty": 100,
+				}
+			},
+			plan_name="KHMH-2026-00001",
+			central_reserve_ratio=0.15,
+			distribute_to_match_plan=True,
+		)
+		self.assertEqual(len(rows), 2)
+		self.assertEqual(sum(r["transfer_qty"] for r in rows), 100)
+		self.assertIn("Đồng bộ KHMH-2026-00001", rows[0]["allocation_reason"])
+		# Định mức mỗi CN = 1.0 * 1.5 * 2.0 * 30 + 5 = 95
+		self.assertAlmostEqual(rows[0]["target_qty"], 95.0)

@@ -134,6 +134,22 @@ frappe.ui.form.on("Purchase Plan", {
 				frappe.set_route("List", "Purchase Order", { omni_purchase_plan: frm.doc.name });
 			});
 		}
+
+		if (["Chờ duyệt", "Đã tạo PO", "Đã gửi NCC"].includes(frm.doc.status)) {
+			frm.add_custom_button("Tạo kế hoạch chuyển hàng đồng bộ", () => {
+				frappe.call({
+					method: "omni_retail.omni_retail.doctype.transfer_plan.transfer_plan.create_transfer_plan",
+					args: { source_purchase_plan: frm.doc.name },
+					freeze: true,
+					freeze_message: "Đang đồng bộ kế hoạch chuyển hàng theo dự báo AI...",
+				}).then((r) => {
+					if (r.message) {
+						frappe.show_alert({ message: `Đã tạo Transfer Plan ${r.message}`, indicator: "green" });
+						frappe.set_route("Form", "Transfer Plan", r.message);
+					}
+				});
+			});
+		}
 	},
 	items_add(frm) {
 		renderPurchasePlanVisuals(frm);
