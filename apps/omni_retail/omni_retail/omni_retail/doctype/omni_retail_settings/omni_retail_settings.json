@@ -14,6 +14,12 @@
   "cod_mode_of_payment",
   "transfer_mode_of_payment",
   "bank_transfer_info",
+  "sb_cod_control",
+  "cod_hold_limit",
+  "cod_overdue_days",
+  "cb_cod_control",
+  "cod_reminder_enabled",
+  "cod_reminder_time",
   "sb_vietqr",
   "vietqr_bank_id",
   "vietqr_account_no",
@@ -94,6 +100,42 @@
    "fieldname": "bank_transfer_info",
    "fieldtype": "Small Text",
    "label": "Thông tin chuyển khoản hiển thị cho khách"
+  },
+  {
+   "fieldname": "sb_cod_control",
+   "fieldtype": "Section Break",
+   "label": "Kiểm soát & Nhắc nộp COD Shipper"
+  },
+  {
+   "default": "5000000",
+   "description": "Vượt hạn mức này shipper sẽ bị chặn nhận đơn mới cho tới khi nộp đối soát COD. Đặt 0 để không giới hạn.",
+   "fieldname": "cod_hold_limit",
+   "fieldtype": "Currency",
+   "label": "Hạn mức tiền COD tối đa mỗi shipper được giữ"
+  },
+  {
+   "default": "1",
+   "description": "Đơn COD giao thành công quá số ngày này chưa nộp đối soát sẽ chặn shipper nhận đơn mới (mặc định 1 = qua ngày hôm sau chưa nộp sẽ bị chặn).",
+   "fieldname": "cod_overdue_days",
+   "fieldtype": "Int",
+   "label": "Số ngày tối đa cho phép giữ tiền COD"
+  },
+  {
+   "fieldname": "cb_cod_control",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "fieldname": "cod_reminder_enabled",
+   "fieldtype": "Check",
+   "label": "Tự động nhắc nộp đối soát COD trước 21:00"
+  },
+  {
+   "default": "20:30",
+   "description": "Lịch tự động chạy lúc 20:30 hằng ngày (trước 21:00) để gửi nhắc nhở cho Shipper còn giữ COD và Quản lý.",
+   "fieldname": "cod_reminder_time",
+   "fieldtype": "Data",
+   "label": "Giờ gửi nhắc nộp COD (trước 21:00)"
   },
   {
    "fieldname": "sb_vietqr",

@@ -77,6 +77,12 @@ scheduler_events = {
 		"omni_retail.forecasting.tasks.scheduled_run",
 		"omni_retail.forecasting.mape.update_expired_plans",
 	],
+	"cron": {
+		# 20:30 hằng ngày (trước 21:00): nhắc shipper nộp tiền COD & gửi báo cáo cho quản lý
+		"30 20 * * *": [
+			"omni_retail.orders.tasks.send_cod_remittance_reminders",
+		],
+	},
 }
 
 permission_query_conditions = {

@@ -1,7 +1,7 @@
 """API whitelisted cho desk, webshop và cổng shipper."""
 
 import frappe
-from frappe.utils import cint, flt, getdate, nowdate
+from frappe.utils import add_days, cint, flt, getdate, now_datetime, nowdate
 
 from omni_retail.constants import (
 	ACTOR_CUSTOMER,
@@ -212,6 +212,96 @@ def _order_card(name, include_details=True):
 	}
 
 
+def _fmt_vnd(amount):
+	return f"{int(round(flt(amount))):,}".replace(",", ".") + " đ"
+
+
+def get_shipper_cod_status(user=None):
+	"""Đánh giá trạng thái giữ tiền COD, hạn mức & quá hạn nộp đối soát của 1 shipper."""
+	user = user or frappe.session.user
+	settings = frappe.get_cached_doc("Omni Retail Settings")
+	cod_limit = flt(settings.get("cod_hold_limit"))
+	if settings.get("cod_hold_limit") is None:
+		cod_limit = 5000000.0
+	overdue_days = cint(settings.get("cod_overdue_days"))
+	if settings.get("cod_overdue_days") is None:
+		overdue_days = 1
+	reminder_time = (settings.get("cod_reminder_time") or "20:30").strip()
+
+	rows = frappe.db.sql(
+		"""
+		SELECT name, COALESCE(NULLIF(rounded_total, 0), grand_total) AS cod_amount,
+			omni_delivered_at, modified
+		FROM `tabSales Order`
+		WHERE docstatus = 1
+			AND omni_is_online = 1
+			AND omni_status = %s
+			AND omni_payment_method = %s
+			AND COALESCE(omni_cod_remitted, 0) = 0
+			AND omni_shipper = %s
+		ORDER BY COALESCE(omni_delivered_at, modified) ASC
+		""",
+		(DONE, PAY_COD, user),
+		as_dict=True,
+	)
+
+	today = getdate(nowdate())
+	overdue_cutoff = add_days(today, -overdue_days) if overdue_days > 0 else None
+
+	held_cod = 0.0
+	overdue_orders = []
+	overdue_amount = 0.0
+	for r in rows:
+		amt = flt(r.cod_amount)
+		held_cod += amt
+		delivered_date = getdate(r.omni_delivered_at or r.modified)
+		if overdue_cutoff and delivered_date <= overdue_cutoff:
+			overdue_orders.append(
+				{
+					"name": r.name,
+					"amount": amt,
+					"delivered_date": str(delivered_date),
+				}
+			)
+			overdue_amount += amt
+
+	is_over_limit = bool(cod_limit > 0 and held_cod >= cod_limit)
+	is_overdue = bool(len(overdue_orders) > 0)
+	pickup_blocked = is_over_limit or is_overdue
+	near_limit = bool(not pickup_blocked and cod_limit > 0 and held_cod >= cod_limit * 0.8)
+
+	block_reasons = []
+	if is_over_limit:
+		block_reasons.append(
+			f"Vượt hạn mức giữ COD ({_fmt_vnd(held_cod)} / {_fmt_vnd(cod_limit)})"
+		)
+	if is_overdue:
+		block_reasons.append(
+			f"Có {len(overdue_orders)} đơn COD quá hạn nộp ({_fmt_vnd(overdue_amount)} từ ngày {overdue_orders[0]['delivered_date']})"
+		)
+
+	now_dt = now_datetime()
+	reminder_window = bool(held_cod > 0 and 18 <= now_dt.hour < 21)
+
+	return {
+		"shipper": user,
+		"held_cod": held_cod,
+		"held_count": len(rows),
+		"cod_hold_limit": cod_limit,
+		"cod_overdue_days": overdue_days,
+		"overdue_count": len(overdue_orders),
+		"overdue_amount": overdue_amount,
+		"overdue_orders": overdue_orders,
+		"is_over_limit": is_over_limit,
+		"is_overdue": is_overdue,
+		"pickup_blocked": pickup_blocked,
+		"near_limit": near_limit,
+		"reminder_window": reminder_window,
+		"reminder_time": reminder_time,
+		"block_reasons": block_reasons,
+	}
+
+
 @frappe.whitelist()
 def shipper_board():
 	_require_shipper()
@@ -229,19 +319,8 @@ def shipper_board():
 		""",
 		(user, nowdate()),
 	)[0][0]
-	held_cod = frappe.db.sql(
-		"""
-		SELECT COALESCE(SUM(grand_total), 0)
-		FROM `tabSales Order`
-		WHERE docstatus = 1
-			AND omni_is_online = 1
-			AND omni_status = %s
-			AND omni_payment_method = %s
-			AND COALESCE(omni_cod_remitted, 0) = 0
-			AND omni_shipper = %s
-		""",
-		(DONE, PAY_COD, user),
-	)[0][0]
+	cod_control = get_shipper_cod_status(user)
+	held_cod = cod_control["held_cod"]
 	# Đơn được nhân viên xác nhận sẽ ở PROCESSING trong lúc chuẩn bị hàng.
 	# Cho shipper thấy đơn giao tận nhà từ bước này để họ có thể nhận ngay.
 	available = frappe.get_all(
@@ -266,7 +345,11 @@ def shipper_board():
 	)
 	return {
 		"user": frappe.utils.get_fullname(user),
-		"summary": {"today_orders": cint(today_orders), "held_cod": flt(held_cod)},
+		"summary": {
+			"today_orders": cint(today_orders),
+			"held_cod": flt(held_cod),
+			"cod_control": cod_control,
+		},
 		"available": [_order_card(n, include_details=False) for n in available],
 		"mine": [_order_card(n) for n in mine],
 		"history": [_order_card(n) for n in history],
@@ -280,6 +363,13 @@ def shipper_action(sales_order, action, note=None):
 	if not target:
 		frappe.throw("Thao tác không hợp lệ.")
 	if action == "pickup":
+		cod_status = get_shipper_cod_status(frappe.session.user)
+		if cod_status["pickup_blocked"]:
+			reasons = "; ".join(cod_status["block_reasons"])
+			frappe.throw(
+				f"Tạm khóa nhận đơn mới: {reasons}. Vui lòng nộp tiền đối soát COD tại cửa hàng trước khi tiếp tục nhận đơn.",
+				frappe.ValidationError,
+			)
 		so = frappe.get_doc("Sales Order", sales_order)
 		if so.omni_status == PROCESSING:
 			# Chạy kiểm tra tồn kho và ghi nhận trạng thái sẵn sàng trước khi shipper nhận.

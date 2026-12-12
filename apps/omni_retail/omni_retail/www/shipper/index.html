@@ -23,6 +23,11 @@
 	.sp-stat { min-width: 0; padding: .65rem .75rem; border-radius: 10px; background: #fff; border: 1px solid #e9e4dc; }
 	.sp-stat-label { display: block; color: #64707b; font-size: 12px; }
 	.sp-stat-value { display: block; margin-top: 2px; color: var(--brand-primary, #243746); font-size: 16px; font-weight: 700; }
+	.sp-stat-sub { display: block; margin-top: 2px; font-size: 11px; color: #75808a; }
+	.sp-cod-alert { display: none; margin-top: 8px; padding: .6rem .75rem; border-radius: 10px; font-size: 12.5px; line-height: 1.45; }
+	.sp-cod-alert.is-blocked { display: block; background: #fdeceb; border: 1px solid #f2b8b5; color: #9c241d; }
+	.sp-cod-alert.is-warn { display: block; background: #fff6e5; border: 1px solid #f2d29b; color: #8a4b08; }
+	.sp-cod-alert b { display: block; margin-bottom: 2px; }
 	.sp-remit { width: 100%; margin-top: 8px; background: var(--brand-primary, #243746); border-color: var(--brand-primary, #243746); }
 	.sp-tabs { display: flex; gap: 6px; margin: 0 0 1rem; }
 	.sp-tab { flex: 1; padding: .6rem .25rem; border: 1px solid #d9dde1; background: #fff; border-radius: 8px; font-size: 14px; }
@@ -87,8 +92,10 @@
 			<div class="sp-stat">
 				<span class="sp-stat-label">COD đang giữ</span>
 				<strong class="sp-stat-value" id="sp-cod-held">—</strong>
+				<span class="sp-stat-sub" id="sp-cod-limit"></span>
 			</div>
 		</div>
+		<div class="sp-cod-alert" id="sp-cod-alert" role="alert"></div>
 		<button class="btn btn-primary sp-remit" id="sp-remit" type="button">Nộp tiền cuối ngày</button>
 	</header>
 	<nav class="sp-tabs" aria-label="Danh sách đơn giao">
@@ -145,8 +152,11 @@ frappe.ready(function () {
 			? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.address)}`
 			: "";
 		let actions = "";
+		const codBlocked = Boolean(board.summary && board.summary.cod_control && board.summary.cod_control.pickup_blocked);
 		if (tab === "available") {
-			actions = `<button class="btn btn-primary" data-act="pickup" data-name="${esc(o.name)}" type="button">Nhận đơn đi giao</button>`;
+			actions = codBlocked
+				? `<button class="btn btn-default sp-delivered" disabled type="button" title="Vui lòng nộp tiền COD trước khi nhận đơn mới">⛔ Tạm khóa nhận đơn (Chưa nộp COD)</button>`
+				: `<button class="btn btn-primary" data-act="pickup" data-name="${esc(o.name)}" type="button">Nhận đơn đi giao</button>`;
 		} else if (tab === "mine") {
 			actions = `<button class="btn btn-default" data-act="failed" data-name="${esc(o.name)}" type="button">Giao thất bại</button>
 				<button class="btn btn-primary sp-delivered" data-act="delivered" data-name="${esc(o.name)}" type="button">Chụp ảnh & báo đã giao${o.collect_amount > 0 ? " · Thu COD" : ""}</button>
@@ -203,6 +213,33 @@ frappe.ready(function () {
 		$("[data-count=returns]").text(retCount ? `(${retCount})` : "");
 		$("#sp-today-count").text(board.summary.today_orders || 0);
 		$("#sp-cod-held").text(money(board.summary.held_cod || 0));
+		const cod = (board.summary && board.summary.cod_control) || {};
+		$("#sp-cod-limit").text(
+			cod.cod_hold_limit > 0 ? `Hạn mức: ${money(cod.cod_hold_limit)}` : ""
+		);
+		const $alert = $("#sp-cod-alert");
+		if (cod.pickup_blocked) {
+			$alert
+				.removeClass("is-warn")
+				.addClass("is-blocked")
+				.html(
+					`<b>⛔ Tạm khóa nhận đơn mới</b>` +
+					`<div>${esc((cod.block_reasons || []).join(" · "))}. Vui lòng bấm <b>Nộp tiền cuối ngày</b> và đối soát tại cửa hàng để mở lại.</div>`
+				);
+		} else if (cod.near_limit || cod.reminder_window) {
+			const headline = cod.near_limit
+				? "⚠️ Sắp chạm hạn mức giữ tiền COD"
+				: "⏰ Nhắc nộp đối soát COD trước 21:00";
+			$alert
+				.removeClass("is-blocked")
+				.addClass("is-warn")
+				.html(
+					`<b>${headline}</b>` +
+					`<div>Bạn đang giữ ${money(cod.held_cod || 0)} (${cod.held_count || 0} đơn). Hãy nộp đối soát COD trước 21:00 để không bị khóa nhận đơn ngày mai.</div>`
+				);
+		} else {
+			$alert.removeClass("is-blocked is-warn").empty();
+		}
 		if (tab === "returns") {
 			const combined = [].concat(returnBoard.mine || [], returnBoard.available || []);
 			$("#sp-list").html(combined.length ? combined.map(returnCard).join("") : '<div class="sp-empty">Chưa có yêu cầu lấy hàng hoàn nào.</div>');
