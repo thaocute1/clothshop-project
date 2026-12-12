@@ -14,6 +14,7 @@ after_migrate = "omni_retail.setup.install.after_migrate"
 doctype_js = {
 	"Sales Order": "public/js/sales_order.js",
 	"Transfer Plan": "public/js/transfer_plan.js",
+	"Purchase Receipt": "public/js/purchase_receipt.js",
 }
 
 doctype_list_js = {
@@ -64,6 +65,9 @@ doc_events = {
 		"before_validate": "omni_retail.orders.events.sales_order_before_validate",
 		"on_submit": "omni_retail.orders.events.sales_order_on_submit",
 		"on_update": "omni_retail.orders.state_machine.process_saved_transition",
+	},
+	"Purchase Receipt": {
+		"before_submit": "omni_retail.stock.batch_utils.assign_batches_before_purchase_receipt_submit",
 	},
 }
 

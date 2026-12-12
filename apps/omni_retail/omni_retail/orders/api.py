@@ -10,6 +10,7 @@ from omni_retail.constants import (
 	CANCELLED,
 	DELIVERY_PICKUP,
 	DONE,
+	DELIVERY_HOME,
 	FAILED,
 	PAY_COD,
 	PAY_TRANSFER,
@@ -241,8 +242,14 @@ def shipper_board():
 		""",
 		(DONE, PAY_COD, user),
 	)[0][0]
+	# Đơn được nhân viên xác nhận sẽ ở PROCESSING trong lúc chuẩn bị hàng.
+	# Cho shipper thấy đơn giao tận nhà từ bước này để họ có thể nhận ngay.
 	available = frappe.get_all(
-		"Sales Order", filters={**base, "omni_status": READY_SHIP}, pluck="name", order_by="omni_ready_at asc"
+		"Sales Order",
+		filters={**base, "omni_status": ["in", [PROCESSING, READY_SHIP]], "omni_delivery_method": DELIVERY_HOME},
+		or_filters=[{"omni_payment_method": ["!=", PAY_TRANSFER]}, {"omni_payment_confirmed": 1}],
+		pluck="name",
+		order_by="omni_ready_at asc, modified asc",
 	)
 	mine = frappe.get_all(
 		"Sales Order",
@@ -272,6 +279,11 @@ def shipper_action(sales_order, action, note=None):
 	target = {"pickup": SHIPPING, "delivered": DONE, "failed": FAILED}.get(action)
 	if not target:
 		frappe.throw("Thao tác không hợp lệ.")
+	if action == "pickup":
+		so = frappe.get_doc("Sales Order", sales_order)
+		if so.omni_status == PROCESSING:
+			# Chạy kiểm tra tồn kho và ghi nhận trạng thái sẵn sàng trước khi shipper nhận.
+			service.transition(sales_order, READY_SHIP, "Đơn được chuyển sẵn sàng giao khi shipper nhận.", system=True)
 	return service.transition(sales_order, target, note)
 
 

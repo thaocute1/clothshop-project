@@ -1,3 +1,5 @@
+import math
+
 import frappe
 from frappe.model.document import Document
 from frappe.utils import add_days, cint, flt, now_datetime, nowdate
@@ -9,6 +11,12 @@ class PurchasePlan(Document):
 	def validate(self):
 		total = 0
 		for row in self.items:
+			if row.get("net_requirement") is not None and flt(row.net_requirement) <= 0:
+				row.suggested_qty = 0
+				row.approved_qty = 0
+			elif flt(row.approved_qty) > 0:
+				step = max(flt(row.get("moq_step")) or 5, 1)
+				row.approved_qty = math.ceil(flt(row.approved_qty) / step) * step
 			row.amount = flt(row.approved_qty) * flt(row.rate)
 			total += row.amount
 		self.total_amount = total

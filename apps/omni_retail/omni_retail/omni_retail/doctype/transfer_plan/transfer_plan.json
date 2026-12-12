@@ -10,6 +10,7 @@
   "coverage_days",
   "history_from",
   "history_to",
+  "source_purchase_receipt",
   "stock_entry",
   "items"
  ],
@@ -70,6 +71,12 @@
    "label": "Đề xuất chuyển hàng",
    "options": "Transfer Plan Item",
    "reqd": 1
+  },
+  {
+   "fieldname": "source_purchase_receipt",
+   "fieldtype": "Link",
+   "options": "Purchase Receipt",
+   "read_only": 1
   }
  ],
  "is_submittable": 1,

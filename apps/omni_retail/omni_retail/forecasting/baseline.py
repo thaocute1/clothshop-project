@@ -63,17 +63,24 @@ def baseline_forecast(weekly, horizon_days, factor=None, recent_weeks=8):
 def suggest_order_qty(
 	daily_forecast, lead_time_days, cover_days, safety_days, stock, on_order, min_order_qty=0, multiple=1
 ):
-	"""SL đề xuất = nhu cầu trong (lead time + kỳ phủ) + tồn an toàn - tồn hiện tại - hàng đang về.
-	Làm tròn lên theo bội số đóng gói và số lượng đặt tối thiểu."""
+	"""Tính nhu cầu thuần theo SKU rồi làm tròn quy cách chỉ khi đang thiếu hàng."""
 	daily_forecast = max(float(daily_forecast or 0), 0.0)
-	need = daily_forecast * (lead_time_days + cover_days + safety_days)
-	qty = need - max(float(stock or 0), 0.0) - max(float(on_order or 0), 0.0)
+	forecast_qty = daily_forecast * max(float(cover_days or 0), 0.0)
+	lead_time_demand = daily_forecast * max(float(lead_time_days or 0), 0.0)
+	safety_stock = daily_forecast * max(float(safety_days or 0), 0.0)
+	qty = (
+		forecast_qty
+		+ lead_time_demand
+		+ safety_stock
+		- max(float(stock or 0), 0.0)
+		- max(float(on_order or 0), 0.0)
+	)
 	if qty <= 0:
 		return 0
-	multiple = max(int(multiple or 1), 1)
+	multiple = max(float(multiple or 1), 1.0)
 	qty = int(math.ceil(qty / multiple) * multiple)
 	if min_order_qty and qty < min_order_qty:
-		qty = int(math.ceil(float(min_order_qty) / multiple) * multiple)
+		qty = math.ceil(float(min_order_qty) / multiple) * multiple
 	return qty
 
 

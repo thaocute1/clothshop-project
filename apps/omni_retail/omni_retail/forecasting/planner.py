@@ -168,12 +168,17 @@ def _fill_plan(plan, cfg, today, use_ai):
 	for code, it in items.items():
 		adj = adjustments.get(it.template) or {}
 		factor = flt(adj.get("factor")) or 1.0
-		ai_forecast = it.baseline * factor
+		daily_adjusted = it.daily_rate * it.seasonal * factor
+		forecast_qty = daily_adjusted * cfg.cover_days
 		lead = it.lead_time_days or cfg.default_lead_time
 		qty = baseline.suggest_order_qty(
-			ai_forecast / horizon if horizon else 0,
-			lead, cfg.cover_days, cfg.safety_days, it.stock, it.on_order, it.min_order_qty,
+			daily_adjusted,
+			lead, cfg.cover_days, cfg.safety_days, it.stock, it.on_order,
+			it.min_order_qty, it.moq_step,
 		)
+		lead_time_demand = daily_adjusted * lead
+		safety_stock = daily_adjusted * cfg.safety_days
+		net_requirement = forecast_qty + lead_time_demand + safety_stock - it.stock - it.on_order
 		if qty <= 0:
 			continue
 		reason = adj.get("reason") or ""
@@ -185,12 +190,17 @@ def _fill_plan(plan, cfg, today, use_ai):
 				"item_group": it.item_group,
 				"supplier": it.supplier or cfg.default_supplier,
 				"sold_recent": sum(it.weekly[-RECENT_WEEKS:]),
-				"baseline_forecast": round(it.baseline, 2),
+				"baseline_forecast": round(it.daily_rate * it.seasonal * cfg.cover_days, 1),
 				"seasonal_factor": round(it.seasonal, 3),
 				"ai_factor": factor,
-				"ai_forecast": round(ai_forecast, 2),
+				"ai_forecast": round(forecast_qty, 1),
 				"current_stock": it.stock,
 				"on_order": it.on_order,
+				"lead_time_demand": round(lead_time_demand, 1),
+				"safety_stock": round(safety_stock, 1),
+				"net_requirement": net_requirement,
+				"moq_step": it.moq_step,
+				"min_stock": it.min_stock,
 				"lead_time_days": lead,
 				"suggested_qty": qty,
 				"approved_qty": qty,

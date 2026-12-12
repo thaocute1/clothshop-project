@@ -6,7 +6,12 @@ from unittest.mock import patch
 import frappe
 
 from omni_retail.constants import ROLE_SALES_STAFF
-from omni_retail.orders.dispatch import assign_shipper_to_order, haversine_km, rank_stores
+from omni_retail.orders.dispatch import (
+	_extract_customer_location,
+	assign_shipper_to_order,
+	haversine_km,
+	rank_stores,
+)
 
 
 class TestOrderRouting(unittest.TestCase):
@@ -81,6 +86,46 @@ class TestOrderRouting(unittest.TestCase):
 		dist = haversine_km(10.7731, 106.7030, 21.0368, 105.7826)
 		self.assertGreater(dist, 1000)
 		self.assertLess(dist, 1300)
+
+	def test_customer_location_uses_address_gps_when_available(self):
+		address = frappe._dict(
+			address_line1="One Raffles Place",
+			address_line2="",
+			city="Singapore",
+			county="Downtown Core",
+			state="Singapore",
+			latitude=1.2847,
+			longitude=103.8511,
+		)
+		with (
+			patch("omni_retail.orders.dispatch.frappe.db.exists", return_value=True),
+			patch("omni_retail.orders.dispatch.frappe.get_meta") as get_meta,
+			patch("omni_retail.orders.dispatch.frappe.db.get_value", return_value=address),
+		):
+			get_meta.return_value.has_field.return_value = True
+			location = _extract_customer_location(frappe._dict(customer_address="ADDR-1"))
+
+		self.assertEqual((location["latitude"], location["longitude"]), (1.2847, 103.8511))
+
+	def test_customer_location_falls_back_to_city_coordinates(self):
+		address = frappe._dict(
+			address_line1="10 Dong Khoi",
+			address_line2="",
+			city="Ho Chi Minh City",
+			county="District 1",
+			state="",
+			latitude=None,
+			longitude=None,
+		)
+		with (
+			patch("omni_retail.orders.dispatch.frappe.db.exists", return_value=True),
+			patch("omni_retail.orders.dispatch.frappe.get_meta") as get_meta,
+			patch("omni_retail.orders.dispatch.frappe.db.get_value", return_value=address),
+		):
+			get_meta.return_value.has_field.return_value = True
+			location = _extract_customer_location(frappe._dict(customer_address="ADDR-2"))
+
+		self.assertEqual((location["latitude"], location["longitude"]), (10.7731, 106.7030))
 
 
 class TestShipperDispatchPermissions(unittest.TestCase):

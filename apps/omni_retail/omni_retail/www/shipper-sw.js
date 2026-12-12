@@ -1,4 +1,4 @@
-const CACHE_NAME = "clothshop-shipper-v1";
+const CACHE_NAME = "clothshop-shipper-v2";
 const PRECACHE_URLS = [
 	"/assets/omni_retail/shipper/manifest.json",
 	"/assets/omni_retail/shipper/icon-192.png",
