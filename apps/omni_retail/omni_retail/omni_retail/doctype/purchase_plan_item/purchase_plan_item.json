@@ -190,30 +190,35 @@
   {
    "fieldname": "lead_time_demand",
    "fieldtype": "Float",
+   "label": "Nhu cầu trong thời gian chờ hàng",
    "read_only": 1,
    "precision": "1"
   },
   {
    "fieldname": "safety_stock",
    "fieldtype": "Float",
+   "label": "Tồn kho an toàn",
    "read_only": 1,
    "precision": "1"
   },
   {
    "fieldname": "net_requirement",
    "fieldtype": "Float",
+   "label": "Nhu cầu thuần cần mua",
    "read_only": 1,
    "precision": "1"
   },
   {
    "fieldname": "moq_step",
    "fieldtype": "Float",
+   "label": "Bội số đóng gói",
    "read_only": 1,
    "precision": "1"
   },
   {
    "fieldname": "min_stock",
    "fieldtype": "Float",
+   "label": "Tồn kho tối thiểu",
    "read_only": 1,
    "precision": "1"
   }

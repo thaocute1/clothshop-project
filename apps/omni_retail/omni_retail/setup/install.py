@@ -47,7 +47,9 @@ def after_install():
 def after_migrate():
 	ensure_base()
 	ensure_vietqr_settings()
+	ensure_permissions()
 	ensure_pos_access()
+	ensure_stock_report_access()
 	ensure_store_geo_data()
 	ensure_central_warehouse_geo_data()
 	ensure_return_request_shortcut()
@@ -123,6 +125,7 @@ def setup_all():
 	ensure_role_profiles()
 	ensure_permissions()
 	ensure_pos_access()
+	ensure_stock_report_access()
 	ensure_workspaces()
 	ensure_dashboard_workspace_shortcut()
 	ensure_email_account()
@@ -547,13 +550,19 @@ def ensure_permissions():
 			"Delivery Note", "Payment Entry", "Batch", "Warehouse", "Item Price", "Price List", "Company",
 			"Sales Taxes and Charges Template"):
 		_grant(dt, ROLE_SALES_STAFF, read)
-	for dt in ("POS Profile", "Mode of Payment", "Company", "Sales Taxes and Charges Template"):
+	for dt in ("POS Profile", "Mode of Payment", "Company", "Sales Taxes and Charges Template", "Price List"):
 		_grant(dt, ROLE_STORE_MANAGER, read)
+	_grant("Item Price", ROLE_STORE_MANAGER, ("read", "write", "create", "print", "report"))
 	# khuyến mãi do quản lý điểm bán phụ trách
 	for dt in ("Pricing Rule", "Promotional Scheme", "Coupon Code", "Loyalty Program"):
 		_grant(dt, ROLE_STORE_MANAGER, ("read", "write", "create", "delete", "print", "report"))
 	_grant("Material Request", ROLE_STORE_MANAGER, entry)
 	_grant("Material Request", ROLE_SALES_STAFF, read)
+	# quản lý kho: quản lý bảng giá mua, thêm mới NCC và đọc chứng từ tham chiếu đối soát COD / hoàn hàng
+	for dt in ("Item Price", "Supplier"):
+		_grant(dt, ROLE_WAREHOUSE_MANAGER, ("read", "write", "create", "print", "report"))
+	for dt in ("Sales Invoice", "Payment Entry", "Mode of Payment", "Price List", "Company", "Account"):
+		_grant(dt, ROLE_WAREHOUSE_MANAGER, read)
 	# khách trên Webshop: chỉ đọc hồ sơ của chính mình (giới hạn trong omni_retail/permissions.py)
 	if frappe.db.exists("Role", "Customer"):
 		_grant("Customer", "Customer", ("read",))
@@ -589,6 +598,49 @@ def ensure_pos_access():
 			_grant(dt, role, read)
 
 
+def ensure_stock_report_access():
+	"""Tắt chế độ Prepared Report trên Stock Balance để hiển thị tồn kho realtime ngay khi mở,
+	đồng thời mở quyền xem báo cáo Tồn kho cho cả 3 vai trò vận hành trên Desk."""
+	if frappe.db.exists("Report", "Stock Balance"):
+		frappe.db.set_value(
+			"Report",
+			"Stock Balance",
+			{"prepared_report": 0, "disable_prepared_report_automation": 1},
+			update_modified=False,
+		)
+		existing_roles = set(
+			frappe.get_all(
+				"Has Role",
+				filters={"parenttype": "Report", "parent": "Stock Balance"},
+				pluck="role",
+			)
+		)
+		idx = len(existing_roles)
+		for role in (ROLE_WAREHOUSE_MANAGER, ROLE_STORE_MANAGER, ROLE_SALES_STAFF):
+			if frappe.db.exists("Role", role) and role not in existing_roles:
+				idx += 1
+				frappe.get_doc(
+					{
+						"doctype": "Has Role",
+						"parent": "Stock Balance",
+						"parenttype": "Report",
+						"parentfield": "roles",
+						"idx": idx,
+						"role": role,
+					}
+				).db_insert()
+	for dt in ("Stock Ledger Entry", "Bin", "Item"):
+		_grant(dt, ROLE_SALES_STAFF, ("read", "report"))
+	# Đảm bảo tất cả liên kết Report trên Workspace trỏ vào /app/query-report/<Report> thay vì Report Builder rỗng
+	frappe.db.sql(
+		"""
+		UPDATE `tabWorkspace Link`
+		SET is_query_report = 1
+		WHERE parent IN ('Điểm bán lẻ', 'Kho & Mua hàng') AND link_type = 'Report'
+		"""
+	)
+
+
 def _workspace(name, icon, roles, shortcuts, cards):
 	"""shortcuts: [(label, type, link_to, extra)]; cards: [(card label, [(label, link_type, link_to)])]"""
 	content = [{"id": frappe.generate_hash(length=10), "type": "header", "data": {"text": f'<span class="h4"><b>{name}</b></span>', "col": 12}}]
@@ -607,7 +659,15 @@ def _workspace(name, icon, roles, shortcuts, cards):
 			continue
 		link_rows.append({"type": "Card Break", "label": card, "link_count": len(links)})
 		for label, link_type, link_to in links:
-			link_rows.append({"type": "Link", "label": label, "link_type": link_type, "link_to": link_to})
+			link_rows.append(
+				{
+					"type": "Link",
+					"label": label,
+					"link_type": link_type,
+					"link_to": link_to,
+					"is_query_report": 1 if link_type == "Report" else 0,
+				}
+			)
 		content.append({"id": frappe.generate_hash(length=10), "type": "card", "data": {"card_name": card, "col": 4}})
 
 	exists = frappe.db.exists("Workspace", name)
@@ -749,7 +809,26 @@ def ensure_return_request_shortcut():
 
 def ensure_dashboard_workspace_shortcut():
 	label = "Bảng điều hành"
-	for name in ("Điểm bán lẻ", "Kho & Mua hàng"):
+	# Bảng điều hành (omni-dashboard) chỉ cấp quyền cho Quản lý điểm bán lẻ & System Manager;
+	# gỡ lối tắt khỏi Workspace Kho & Mua hàng nếu còn sót để Quản lý kho không bấm vào trang bị chặn.
+	if frappe.db.exists("Workspace", "Kho & Mua hàng"):
+		wh_ws = frappe.get_doc("Workspace", "Kho & Mua hàng")
+		kept_shortcuts = [
+			row for row in wh_ws.shortcuts if not (row.type == "Page" and row.link_to == "omni-dashboard")
+		]
+		wh_content = json.loads(wh_ws.content or "[]")
+		kept_content = [
+			block
+			for block in wh_content
+			if not (block.get("type") == "shortcut" and (block.get("data") or {}).get("shortcut_name") == label)
+		]
+		if len(kept_shortcuts) != len(wh_ws.shortcuts) or len(kept_content) != len(wh_content):
+			wh_ws.set("shortcuts", kept_shortcuts)
+			wh_ws.content = json.dumps(kept_content, ensure_ascii=False)
+			wh_ws.flags.ignore_links = True
+			wh_ws.save(ignore_permissions=True)
+
+	for name in ("Điểm bán lẻ",):
 		if not frappe.db.exists("Workspace", name):
 			continue
 
