@@ -436,6 +436,23 @@ def payment_webhook():
 				so_name = candidate
 
 	if not so_name:
+		if order_code:
+			ref = _extract_reference(data, order_code)
+			pos_meta = frappe.cache().get_value(f"omni_pos_payos_code:{order_code}") or {}
+			frappe.cache().set_value(
+				f"omni_pos_payos_paid:{order_code}",
+				{"amount": data.get("amount"), "reference": ref},
+				expires_in_sec=3600,
+			)
+			frappe.publish_realtime(
+				"omni_pos_payos_paid",
+				{
+					"order_code": order_code,
+					"amount": data.get("amount"),
+					"reference": ref,
+					"invoice_name": pos_meta.get("invoice_name"),
+				},
+			)
 		return {"error": 0, "message": "Ok"}
 
 	status_code, result = _confirm_transfer(

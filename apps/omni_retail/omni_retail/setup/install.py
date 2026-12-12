@@ -215,6 +215,14 @@ def ensure_custom_fields():
 			dict(fieldname="omni_purchase_plan", label="Kế hoạch mua hàng (AI)", fieldtype="Link", options="Purchase Plan",
 				insert_after="supplier", read_only=1, no_copy=1, in_standard_filter=1),
 		],
+		"POS Invoice": [
+			dict(fieldname="omni_applied_promo_label", label="Ưu đãi đang áp dụng", fieldtype="Data",
+				insert_after="coupon_code", read_only=1, no_copy=1),
+			dict(fieldname="omni_applied_coupon_code", label="Mã Coupon áp dụng", fieldtype="Data",
+				insert_after="omni_applied_promo_label", read_only=1, no_copy=1),
+			dict(fieldname="omni_promo_discount_amount", label="Tiền tiết kiệm từ ưu đãi", fieldtype="Currency",
+				insert_after="omni_applied_coupon_code", read_only=1, no_copy=1),
+		],
 	}
 	create_custom_fields(fields, update=True)
 

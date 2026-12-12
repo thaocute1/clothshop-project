@@ -1,11 +1,16 @@
-/* Modern Fashion Retail POS Redesign (ClothShop) — v3 */
+/* Modern Fashion Retail POS Redesign (ClothShop) — v4 */
+@import url("https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap");
+
+.point-of-sale-app,
+.point-of-sale-app * {
+	font-family: "Be Vietnam Pro", "Segoe UI", system-ui, -apple-system, sans-serif !important;
+}
 
 .point-of-sale-app {
 	display: grid !important;
 	grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
 	gap: 18px !important;
 	padding: 10px 6px 18px !important;
-	font-family: "Be Vietnam Pro", var(--font-stack, sans-serif) !important;
 	background: transparent;
 }
 
@@ -133,6 +138,47 @@
 	border-color: var(--brand-primary, #243746);
 	color: #ffffff;
 	box-shadow: 0 4px 12px rgba(36, 55, 70, 0.22);
+}
+
+/* Active Auto-Promotions Strip on POS Catalog */
+.omni-pos-promo-strip {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 0 0 10px;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.omni-pos-promo-strip::-webkit-scrollbar {
+	display: none;
+}
+
+.omni-promo-label {
+	flex: 0 0 auto;
+	font-size: 11.5px;
+	font-weight: 700;
+	color: #7c8794;
+	white-space: nowrap;
+}
+
+.omni-promo-tag {
+	flex: 0 0 auto;
+	padding: 3px 9px;
+	border-radius: 999px;
+	font-size: 11.5px;
+	font-weight: 600;
+	white-space: nowrap;
+	background: #fff5f1;
+	border: 1px solid #f4d2c7;
+	color: #b54530;
+}
+
+.omni-promo-tag.is-gift {
+	background: #edf8f2;
+	border-color: #bfe4cf;
+	color: #196c3e;
 }
 
 /* Product Grid */
@@ -368,16 +414,1140 @@
 	margin-bottom: 4px;
 }
 
-/* ================= RIGHT PANEL: CART, CUSTOMER, PAYMENT ================= */
+/* ================= RIGHT PANEL: CART, ITEM DETAILS, PAST ORDERS ================= */
 .point-of-sale-app > .customer-cart-container,
-.point-of-sale-app > .payment-container,
-.point-of-sale-app > .item-details-container {
+.point-of-sale-app > .item-details-container,
+.point-of-sale-app > .past-order-list {
 	grid-column: span 4 / span 4 !important;
 	background: #ffffff !important;
 	border: 1px solid #e6e0d6 !important;
 	border-radius: 18px !important;
 	box-shadow: 0 8px 30px rgba(36, 55, 70, 0.06) !important;
 	overflow: hidden;
+}
+
+/* ================= WIDE PANEL: PAYMENT & PAST ORDER SUMMARY ================= */
+.point-of-sale-app > .payment-container,
+.point-of-sale-app > .past-order-summary {
+	grid-column: span 8 / span 8 !important;
+	background: #ffffff !important;
+	border: 1px solid #e6e0d6 !important;
+	border-radius: 18px !important;
+	box-shadow: 0 8px 30px rgba(36, 55, 70, 0.06) !important;
+	overflow: hidden !important;
+}
+
+.point-of-sale-app > .payment-container.omni-pay-enhanced {
+	padding: 0 !important;
+}
+
+/* Ẩn các thành phần mặc định của ERPNext nhưng giữ trong DOM để logic submit vẫn hoạt động */
+.point-of-sale-app > .payment-container.omni-pay-enhanced > :not(.omni-pay-shell) {
+	display: none !important;
+}
+
+.omni-pay-shell {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	background: #ffffff;
+}
+
+/* Header */
+.omni-pay-header {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 11px 20px 10px;
+	border-bottom: 1px solid #eee9df;
+	background: #fcfbf8;
+}
+
+.omni-pay-title {
+	margin: 0;
+	font-size: 17px;
+	font-weight: 700;
+	color: var(--brand-primary, #243746);
+	line-height: 1.25;
+}
+
+.omni-pay-subtitle {
+	margin: 3px 0 0;
+	font-size: 12.5px;
+	color: #6b7682;
+}
+
+.omni-pay-back-btn {
+	flex: 0 0 auto;
+	padding: 8px 14px;
+	border-radius: 10px;
+	border: 1px solid #dfd9cd;
+	background: #ffffff;
+	color: var(--brand-primary, #243746);
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: all 0.15s ease;
+}
+
+.omni-pay-back-btn:hover {
+	border-color: var(--brand-primary, #243746);
+	background: #f5f2ec;
+}
+
+/* Thẻ Phương Thức Thanh Toán (Radio Cards) */
+.omni-pay-methods {
+	flex: 0 0 auto;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+	gap: 10px;
+	padding: 10px 20px;
+	border-bottom: 1px solid #f2eee6;
+	background: #ffffff;
+}
+
+.omni-pay-method-card {
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	gap: 5px;
+	padding: 9px 13px;
+	border-radius: 12px;
+	border: 1.5px solid #e5dfd4;
+	background: #faf8f4;
+	text-align: left;
+	cursor: pointer;
+	transition: all 0.16s ease;
+}
+
+.omni-pay-method-card:hover:not(.is-disabled) {
+	border-color: #9fb0bf;
+	background: #ffffff;
+}
+
+.omni-pay-method-card.is-active {
+	border-color: var(--brand-primary, #243746);
+	background: #f4f7fa;
+	box-shadow: 0 6px 18px rgba(36, 55, 70, 0.09);
+}
+
+.omni-pay-method-card.is-disabled {
+	opacity: 0.58;
+	cursor: not-allowed;
+}
+
+.omni-method-top {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+}
+
+.omni-method-radio {
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	border: 2px solid #b3bcc5;
+	background: #ffffff;
+	flex-shrink: 0;
+	transition: all 0.15s ease;
+}
+
+.omni-pay-method-card.is-active .omni-method-radio {
+	border-color: var(--brand-accent, #d65b45);
+	background: var(--brand-accent, #d65b45);
+	box-shadow: inset 0 0 0 3px #ffffff;
+}
+
+.omni-method-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--brand-primary, #243746);
+	flex-shrink: 0;
+}
+
+.omni-pay-method-card.is-active .omni-method-icon {
+	color: var(--brand-accent, #d65b45);
+}
+
+.omni-method-name {
+	font-size: 14.5px;
+	font-weight: 700;
+	color: #1e2d3b;
+	line-height: 1.25;
+}
+
+.omni-method-bottom {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding-left: 25px;
+}
+
+.omni-method-desc {
+	font-size: 11.5px;
+	color: #6b7682;
+	line-height: 1.35;
+}
+
+.omni-method-amount {
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: rgba(214, 91, 69, 0.12);
+	color: var(--brand-accent, #d65b45);
+	font-size: 12px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+/* Thanh nhập & chọn nhanh Mã giảm giá (Coupon) trên Form thanh toán POS */
+.omni-pay-coupon-bar {
+	flex: 0 0 auto;
+	padding: 10px 22px;
+	border-bottom: 1px solid #f2eee6;
+	background: #fdfcf9;
+}
+
+.omni-coupon-row {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.omni-coupon-input-wrap {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.omni-coupon-icon {
+	font-size: 16px;
+	flex-shrink: 0;
+}
+
+.omni-coupon-input {
+	flex: 1;
+	height: 36px;
+	padding: 0 12px;
+	border-radius: 9px;
+	border: 1.5px solid #e2dcd1;
+	background: #ffffff;
+	color: #1e2d3b;
+	font-size: 13px;
+	font-weight: 600;
+	outline: none;
+	text-transform: uppercase;
+}
+
+.omni-coupon-input::placeholder {
+	text-transform: none;
+	font-weight: 400;
+	color: #8c96a2;
+}
+
+.omni-coupon-input:focus {
+	border-color: var(--brand-primary, #243746);
+	box-shadow: 0 0 0 3px rgba(36, 55, 70, 0.08);
+}
+
+.omni-coupon-apply-btn {
+	flex: 0 0 auto;
+	height: 36px;
+	padding: 0 14px;
+	border-radius: 9px;
+	border: none;
+	background: var(--brand-primary, #243746);
+	color: #ffffff;
+	font-size: 12.5px;
+	font-weight: 700;
+	cursor: pointer;
+	transition: filter 0.14s ease;
+}
+
+.omni-coupon-apply-btn:hover:not(:disabled) {
+	filter: brightness(1.12);
+}
+
+.omni-coupon-apply-btn:disabled {
+	opacity: 0.65;
+	cursor: wait;
+}
+
+.omni-coupon-chips {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.omni-coupon-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 9px;
+	border-radius: 8px;
+	border: 1px dashed #d8c6b8;
+	background: #fff8f4;
+	color: #243746;
+	font-size: 11.5px;
+	cursor: pointer;
+	transition: all 0.14s ease;
+}
+
+.omni-coupon-chip span {
+	color: var(--brand-accent, #d65b45);
+	font-weight: 700;
+}
+
+.omni-coupon-chip:hover {
+	border-style: solid;
+	border-color: var(--brand-accent, #d65b45);
+	background: #ffefe8;
+}
+
+.omni-coupon-applied {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 8px 12px;
+	border-radius: 10px;
+	background: #e9f7ef;
+	border: 1px solid #bce2cc;
+	color: #166c3c;
+	font-size: 12.5px;
+}
+
+.omni-coupon-applied-info {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+
+.omni-coupon-remove-btn {
+	flex: 0 0 auto;
+	padding: 4px 10px;
+	border-radius: 7px;
+	border: 1px solid #a7d7bc;
+	background: #ffffff;
+	color: #166c3c;
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.omni-coupon-remove-btn:hover {
+	background: #d8f2e3;
+}
+
+/* Best-Offer Banner & Optional Loyalty Tick Checkbox */
+.omni-best-offer-banner {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 8px 12px;
+	margin-bottom: 8px;
+	border-radius: 10px;
+	background: #edf8f2;
+	border: 1px solid #bce2cc;
+	color: #166c3c;
+	font-size: 12.5px;
+}
+
+.omni-best-offer-left {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+}
+
+.omni-best-offer-save {
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: #196c3e;
+	color: #ffffff;
+	font-size: 11.5px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+.omni-best-offer-note {
+	font-size: 11px;
+	color: #3f7e5a;
+	white-space: nowrap;
+}
+
+.omni-pay-loyalty-tick {
+	flex: 0 0 auto;
+	padding: 8px 22px;
+	border-bottom: 1px solid #f2eee6;
+	background: #ffffff;
+}
+
+.omni-loyalty-tick-label {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	margin: 0;
+	padding: 7px 12px;
+	border-radius: 10px;
+	border: 1px solid #e6e0d5;
+	background: #faf8f4;
+	font-size: 12.5px;
+	font-weight: 600;
+	color: #243746;
+	cursor: pointer;
+	transition: all 0.14s ease;
+}
+
+.omni-loyalty-tick-label.is-checked {
+	border-color: #2c6e91;
+	background: #eef6fb;
+}
+
+.omni-loyalty-tick-label.is-disabled {
+	opacity: 0.7;
+	cursor: default;
+}
+
+.omni-loyalty-checkbox {
+	width: 16px;
+	height: 16px;
+	accent-color: var(--brand-accent, #d65b45);
+	cursor: pointer;
+	margin: 0;
+	flex-shrink: 0;
+}
+
+.omni-loyalty-tick-text {
+	flex: 1;
+	min-width: 0;
+}
+
+.omni-loyalty-tick-text small {
+	font-weight: 500;
+	color: #5b6774;
+	margin-left: 4px;
+}
+
+.omni-loyalty-applied-pill {
+	padding: 2px 9px;
+	border-radius: 999px;
+	background: #2c6e91;
+	color: #ffffff;
+	font-size: 11.5px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+/* Quick Phone Member Bar on POS Cart */
+.omni-phone-member-bar {
+	padding: 8px 14px 10px;
+	border-bottom: 1px solid #f0ece4;
+	background: #fbf9f5;
+}
+
+.omni-phone-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.omni-phone-input {
+	flex: 1;
+	height: 34px;
+	padding: 0 10px;
+	border-radius: 8px;
+	border: 1px solid #dcd6ca;
+	background: #ffffff;
+	font-size: 12.5px;
+	font-weight: 600;
+	color: #1e2d3b;
+	outline: none;
+}
+
+.omni-phone-input:focus {
+	border-color: var(--brand-primary, #243746);
+}
+
+.omni-phone-find-btn {
+	flex: 0 0 auto;
+	height: 34px;
+	padding: 0 11px;
+	border-radius: 8px;
+	border: none;
+	background: var(--brand-primary, #243746);
+	color: #ffffff;
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.omni-phone-find-btn:hover:not(:disabled) {
+	filter: brightness(1.12);
+}
+
+.omni-phone-member-badge {
+	margin-top: 6px;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px 8px;
+	padding: 5px 9px;
+	border-radius: 8px;
+	background: #edf8f2;
+	border: 1px solid #c3e6d1;
+	font-size: 11.5px;
+	color: #196c3e;
+}
+
+.omni-member-tier-pill {
+	font-weight: 700;
+	color: #155c34;
+}
+
+.omni-member-modal {
+	width: 420px;
+}
+
+.omni-member-modal-head {
+	padding: 18px 22px 12px;
+	border-bottom: 1px solid #f0ece4;
+	background: #fbf9f5;
+}
+
+.omni-member-modal-head h4 {
+	margin: 0 0 4px;
+	font-size: 16px;
+	font-weight: 700;
+	color: var(--brand-primary, #243746);
+}
+
+.omni-member-modal-head p {
+	margin: 0;
+	font-size: 12.5px;
+	color: #6b7682;
+	line-height: 1.45;
+}
+
+.omni-member-modal-body {
+	padding: 16px 22px;
+	display: grid;
+	gap: 12px;
+}
+
+.omni-member-field label {
+	display: block;
+	font-size: 12.5px;
+	font-weight: 700;
+	color: #243746;
+	margin-bottom: 5px;
+}
+
+.omni-member-field input {
+	width: 100%;
+	height: 40px;
+	padding: 0 12px;
+	border-radius: 10px;
+	border: 1.5px solid #d9dfe5;
+	font-size: 13.5px;
+	color: #1e2d3b;
+	outline: none;
+}
+
+.omni-member-field input:focus {
+	border-color: var(--brand-primary, #243746);
+}
+
+.omni-member-cancel-btn {
+	height: 42px;
+	padding: 0 16px;
+	border-radius: 10px;
+	border: 1px solid #d9dfe5;
+	background: #ffffff;
+	color: #475569;
+	font-size: 13.5px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+/* Body (vùng giữa — cuộn từ trên xuống, không bao giờ cắt/ghi đè hàng 1 2 3) */
+.omni-pay-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	overflow-x: hidden;
+	padding: 12px 20px;
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-start;
+}
+
+/* --- Workspace 1: Tiền mặt --- */
+.omni-cash-workspace {
+	display: grid;
+	grid-template-columns: minmax(0, 1.12fr) minmax(215px, 0.88fr);
+	gap: 16px;
+	align-items: start;
+}
+
+.omni-cash-left {
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-start;
+	gap: 10px;
+}
+
+.omni-input-group label {
+	display: block;
+	font-size: 12.5px;
+	font-weight: 700;
+	color: #3c4a57;
+	margin-bottom: 6px;
+}
+
+.omni-currency-field {
+	display: flex;
+	align-items: center;
+	border: 1.5px solid #d5dce2;
+	border-radius: 12px;
+	background: #fbfcfd;
+	padding: 0 14px;
+	height: 48px;
+	transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.omni-currency-field:focus-within {
+	border-color: var(--brand-primary, #243746);
+	background: #ffffff;
+	box-shadow: 0 0 0 3px rgba(36, 55, 70, 0.08);
+}
+
+.omni-cash-input,
+.omni-loyalty-input {
+	flex: 1;
+	border: none !important;
+	background: transparent !important;
+	outline: none !important;
+	box-shadow: none !important;
+	font-size: 20px !important;
+	font-weight: 800 !important;
+	color: var(--brand-primary, #243746) !important;
+	padding: 0 !important;
+}
+
+.omni-currency-unit {
+	font-size: 16px;
+	font-weight: 700;
+	color: #7c8794;
+	margin-left: 8px;
+}
+
+.omni-quick-label {
+	display: block;
+	font-size: 12px;
+	font-weight: 600;
+	color: #6b7682;
+	margin-bottom: 6px;
+}
+
+.omni-cash-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 7px;
+}
+
+.omni-cash-chip {
+	padding: 6px 11px;
+	border-radius: 9px;
+	border: 1px solid #dfd9cd;
+	background: #faf8f4;
+	color: #243746;
+	font-size: 12.5px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: all 0.14s ease;
+}
+
+.omni-cash-chip:hover {
+	border-color: var(--brand-primary, #243746);
+	background: #eef3f7;
+}
+
+.omni-cash-chip.is-exact {
+	background: #edf3f8;
+	border-color: #b9cad8;
+	color: var(--brand-primary, #243746);
+}
+
+.omni-cash-callout {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 11px 14px;
+	border-radius: 12px;
+	font-size: 13.5px;
+	font-weight: 600;
+}
+
+.omni-cash-callout strong {
+	font-size: 16px;
+	font-weight: 800;
+}
+
+.omni-cash-callout.is-ok {
+	background: #edf8f2;
+	border: 1px solid #c3e6d1;
+	color: #196c3e;
+}
+
+.omni-cash-callout.is-short {
+	background: #fff5ec;
+	border: 1px solid #f4d2b5;
+	color: #b45309;
+}
+
+.omni-keypad {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 7px;
+	height: auto;
+}
+
+.omni-keypad-btn {
+	min-height: 40px;
+	border-radius: 10px;
+	border: 1px solid #e2ddd4;
+	background: #faf8f4;
+	color: #1e2d3b;
+	font-size: 15px;
+	font-weight: 700;
+	cursor: pointer;
+	transition: all 0.12s ease;
+}
+
+.omni-keypad-btn:hover {
+	background: #eef2f6;
+	border-color: #c5d0db;
+}
+
+.omni-keypad-btn:active {
+	transform: scale(0.97);
+}
+
+.omni-keypad-btn.is-fn {
+	font-size: 13.5px;
+	background: #f1efe9;
+	color: #3c4a57;
+}
+
+/* --- Workspace 2: Chuyển khoản QR (2 cột ngang gọn đẹp, không tràn) --- */
+.omni-qr-workspace {
+	display: grid;
+	grid-template-columns: 186px minmax(0, 1fr);
+	gap: 20px;
+	align-items: center;
+	padding: 14px 18px;
+	border-radius: 16px;
+	border: 1.5px solid #e6e0d5;
+	background: linear-gradient(135deg, #fcfbf8 0%, #f6f3ec 100%);
+}
+
+.omni-qr-left {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+}
+
+.omni-qr-frame {
+	padding: 10px;
+	border-radius: 14px;
+	background: #ffffff;
+	border: 1px solid #e5dfd4;
+	box-shadow: 0 6px 18px rgba(36, 55, 70, 0.08);
+}
+
+.omni-qr-image {
+	display: block;
+	width: 156px;
+	height: 156px;
+	object-fit: contain;
+}
+
+.omni-qr-caption {
+	font-size: 11.5px;
+	font-weight: 600;
+	color: #5b6774;
+	text-align: center;
+}
+
+.omni-qr-right {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+}
+
+.omni-qr-amount-box {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 9px 14px;
+	border-radius: 11px;
+	background: #ffffff;
+	border: 1px solid #eadfd9;
+}
+
+.omni-qr-amount-box span {
+	font-size: 12.5px;
+	font-weight: 600;
+	color: #5b6774;
+}
+
+.omni-qr-amount-box strong {
+	font-size: 20px;
+	font-weight: 800;
+	color: var(--brand-accent, #d65b45);
+}
+
+.omni-qr-details {
+	display: grid;
+	gap: 6px;
+	padding: 10px 14px;
+	border-radius: 11px;
+	background: #ffffff;
+	border: 1px solid #ebe6dc;
+}
+
+.omni-qr-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	font-size: 12.5px;
+}
+
+.omni-qr-row span {
+	color: #6b7682;
+	flex-shrink: 0;
+}
+
+.omni-qr-row strong {
+	color: #1e2d3b;
+	font-weight: 700;
+	text-align: right;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.omni-qr-tip {
+	font-size: 12px;
+	font-weight: 600;
+	color: #1b7443;
+}
+
+.omni-qr-live-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 8px 12px;
+	border-radius: 10px;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.omni-qr-live-bar.is-waiting {
+	background: #eef5fc;
+	border: 1px solid #c9ddf2;
+	color: #1d4f7a;
+}
+
+.omni-qr-live-bar.is-paid {
+	background: #e8f7ef;
+	border: 1px solid #b5e2c9;
+	color: #166c3c;
+	font-weight: 700;
+}
+
+.omni-qr-live-text {
+	flex: 1;
+	min-width: 0;
+	line-height: 1.35;
+}
+
+.omni-qr-pulse {
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background: #2573b8;
+	flex-shrink: 0;
+	animation: omniPayosPulse 1.4s infinite ease-in-out;
+}
+
+@keyframes omniPayosPulse {
+	0%, 100% {
+		opacity: 1;
+		transform: scale(1);
+		box-shadow: 0 0 0 0 rgba(37, 115, 184, 0.45);
+	}
+	50% {
+		opacity: 0.75;
+		transform: scale(1.1);
+		box-shadow: 0 0 0 6px rgba(37, 115, 184, 0);
+	}
+}
+
+.omni-qr-check-btn {
+	flex: 0 0 auto;
+	padding: 4px 10px;
+	border-radius: 7px;
+	border: 1px solid #9ec1e6;
+	background: #ffffff;
+	color: #1d4f7a;
+	font-size: 11.5px;
+	font-weight: 700;
+	cursor: pointer;
+	transition: all 0.14s ease;
+	white-space: nowrap;
+}
+
+.omni-qr-check-btn:hover:not(:disabled) {
+	background: #1d4f7a;
+	border-color: #1d4f7a;
+	color: #ffffff;
+}
+
+.omni-qr-check-btn:disabled {
+	opacity: 0.65;
+	cursor: wait;
+}
+
+.omni-qr-status {
+	padding: 20px;
+	border-radius: 14px;
+	background: #faf8f4;
+	border: 1px solid #e6e0d6;
+	text-align: center;
+	font-size: 13.5px;
+	color: #5b6774;
+}
+
+.omni-qr-status.is-warn {
+	background: #fff7f4;
+	border-color: #f0c9bf;
+	color: #b4432e;
+}
+
+/* --- Workspace 3: Đổi điểm tích lũy --- */
+.omni-loyalty-workspace {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	padding: 16px;
+	border-radius: 14px;
+	border: 1px solid #e6e0d6;
+	background: #fcfbf8;
+}
+
+.omni-loyalty-stats {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 10px;
+}
+
+.omni-loyalty-stat {
+	padding: 10px 12px;
+	border-radius: 10px;
+	background: #ffffff;
+	border: 1px solid #ebe6dc;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.omni-loyalty-stat span {
+	font-size: 11.5px;
+	color: #6b7682;
+}
+
+.omni-loyalty-stat strong {
+	font-size: 14.5px;
+	font-weight: 700;
+	color: var(--brand-primary, #243746);
+}
+
+.omni-loyalty-input-row {
+	display: flex;
+	align-items: flex-end;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+
+.omni-loyalty-input-row .omni-input-group {
+	flex: 1 1 220px;
+}
+
+.omni-loyalty-input-row small {
+	display: block;
+	margin-top: 5px;
+	font-size: 12px;
+	color: #5b6774;
+}
+
+.omni-loyalty-max-btn {
+	height: 48px;
+	padding: 0 16px;
+	border-radius: 12px;
+	border: 1.5px solid var(--brand-primary, #243746);
+	background: #edf3f8;
+	color: var(--brand-primary, #243746);
+	font-size: 13px;
+	font-weight: 700;
+	cursor: pointer;
+	margin-bottom: 22px;
+}
+
+.omni-loyalty-max-btn:hover {
+	background: var(--brand-primary, #243746);
+	color: #ffffff;
+}
+
+.omni-loyalty-note {
+	padding: 10px 12px;
+	border-radius: 10px;
+	background: #fff6eb;
+	border: 1px solid #f2d5b3;
+	color: #9a4a06;
+	font-size: 12.5px;
+	line-height: 1.45;
+}
+
+/* Footer cố định ở đáy khung thanh toán */
+.omni-pay-footer {
+	flex: 0 0 auto;
+	padding: 10px 20px 12px;
+	border-top: 1px solid #eee9df;
+	background: #fcfbf8;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.omni-pay-summary {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	padding: 8px 14px;
+	border-radius: 12px;
+	background: #ffffff;
+	border: 1px solid #e8e2d7;
+}
+
+.omni-sum-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px 12px;
+	padding-bottom: 6px;
+	border-bottom: 1px dashed #ebe5db;
+	font-size: 12px;
+	color: #4b5865;
+}
+
+.omni-sum-discount {
+	color: #b91c1c;
+	font-weight: 700;
+}
+
+.omni-sum-thanks {
+	font-weight: 700;
+	color: var(--brand-primary, #243746);
+}
+
+.omni-sum-grid {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.omni-sum-item {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 1px;
+	text-align: center;
+}
+
+.omni-sum-label {
+	font-size: 11px;
+	font-weight: 600;
+	color: #6b7682;
+}
+
+.omni-sum-value {
+	font-size: 15.5px;
+	font-weight: 800;
+	color: #1e2d3b;
+}
+
+.omni-sum-value.is-total {
+	color: var(--brand-primary, #243746);
+}
+
+.omni-sum-item.is-change .omni-sum-value {
+	color: #196c3e;
+}
+
+.omni-sum-item.is-short .omni-sum-value {
+	color: #b45309;
+}
+
+.omni-sum-divider {
+	width: 1px;
+	height: 32px;
+	background: #e6e0d5;
+	margin: 0 8px;
+}
+
+.omni-pay-submit-btn {
+	width: 100%;
+	height: 46px;
+	border: none;
+	border-radius: 12px;
+	background: linear-gradient(135deg, #d65b45 0%, #c14833 100%);
+	color: #ffffff;
+	font-size: 15px;
+	font-weight: 700;
+	letter-spacing: 0.01em;
+	cursor: pointer;
+	box-shadow: 0 6px 18px rgba(214, 91, 69, 0.28);
+	transition: filter 0.14s ease, transform 0.14s ease;
+}
+
+.omni-pay-submit-btn:hover {
+	filter: brightness(1.06);
+	transform: translateY(-1px);
+}
+
+@media (max-width: 960px) {
+	.omni-cash-workspace,
+	.omni-qr-workspace {
+		grid-template-columns: 1fr;
+	}
 }
 
 .point-of-sale-app .customer-cart-container .cart-container .checkout-btn {
@@ -408,12 +1578,14 @@
 
 /* Responsive breakpoint for smaller laptops */
 @media (max-width: 1180px) {
-	.point-of-sale-app > .items-selector.omni-pos-selector {
+	.point-of-sale-app > .items-selector.omni-pos-selector,
+	.point-of-sale-app > .payment-container,
+	.point-of-sale-app > .past-order-summary {
 		grid-column: span 7 / span 7 !important;
 	}
 	.point-of-sale-app > .customer-cart-container,
-	.point-of-sale-app > .payment-container,
-	.point-of-sale-app > .item-details-container {
+	.point-of-sale-app > .item-details-container,
+	.point-of-sale-app > .past-order-list {
 		grid-column: span 5 / span 5 !important;
 	}
 }
