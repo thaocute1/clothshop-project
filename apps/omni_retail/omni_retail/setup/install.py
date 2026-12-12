@@ -7,6 +7,7 @@ from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.utils import cint, getdate
 
 from omni_retail.constants import (
+	ALL_DISPATCH_STATUSES,
 	ALL_STATUSES,
 	CANCELLED,
 	DELIVERY_HOME,
@@ -54,6 +55,7 @@ def after_migrate():
 	ensure_central_warehouse_geo_data()
 	ensure_return_request_shortcut()
 	ensure_dashboard_workspace_shortcut()
+	ensure_pos_shipper_shortcut()
 	ensure_sales_order_kanban()
 
 
@@ -174,7 +176,11 @@ def ensure_custom_fields():
 			dict(fieldname="omni_handled_by", label="Nhân viên tiếp nhận", fieldtype="Link", options="User", insert_after="omni_refund_required", depends_on=online, **ro),
 			dict(fieldname="omni_cb2", fieldtype="Column Break", insert_after="omni_handled_by"),
 			dict(fieldname="omni_shipper", label="Shipper", fieldtype="Link", options="User", insert_after="omni_cb2", depends_on=online, **ro),
-			dict(fieldname="omni_delivery_attempts", label="Số lần giao", fieldtype="Int", insert_after="omni_shipper", depends_on=online, **ro),
+			dict(fieldname="omni_shipper_dispatch_status", label="Trạng thái điều phối Shipper", fieldtype="Select",
+				options="\n" + "\n".join(ALL_DISPATCH_STATUSES), insert_after="omni_shipper", depends_on=online, in_standard_filter=1, **ro),
+			dict(fieldname="omni_shipper_dispatch_note", label="Ghi chú điều phối Shipper", fieldtype="Small Text",
+				insert_after="omni_shipper_dispatch_status", depends_on=online, **ro),
+			dict(fieldname="omni_delivery_attempts", label="Số lần giao", fieldtype="Int", insert_after="omni_shipper_dispatch_note", depends_on=online, **ro),
 			dict(fieldname="omni_delivery_failures", label="Số lần giao thất bại", fieldtype="Int",
 				insert_after="omni_delivery_attempts", depends_on=online, **ro),
 			dict(fieldname="omni_ready_at", label="Sẵn sàng lúc", fieldtype="Datetime", insert_after="omni_delivery_failures", depends_on=online, **ro),
@@ -341,6 +347,7 @@ def ensure_settings(central):
 		"pickup_expiry_days": 5,
 		"return_window_days": 7,
 		"max_delivery_attempts": 3,
+		"default_shipper_max_orders": 5,
 		"ai_enabled": 1,
 		"ai_model": frappe.conf.get("openrouter_model") or "deepseek/deepseek-chat",
 		"ai_base_url": "https://openrouter.ai/api/v1",
@@ -850,6 +857,45 @@ def ensure_dashboard_workspace_shortcut():
 		workspace.append(
 			"shortcuts",
 			{"label": label, "type": "Page", "link_to": "omni-dashboard", "color": "Grey"},
+		)
+		content = json.loads(workspace.content or "[]")
+		index = next(
+			(i for i, block in enumerate(content) if block.get("type") == "spacer"),
+			len(content),
+		)
+		content.insert(
+			index,
+			{
+				"id": frappe.generate_hash(length=10),
+				"type": "shortcut",
+				"data": {"shortcut_name": label, "col": 3},
+			},
+		)
+		workspace.content = json.dumps(content, ensure_ascii=False)
+		workspace.flags.ignore_links = True
+		workspace.save(ignore_permissions=True)
+
+
+def ensure_pos_shipper_shortcut():
+	"""Thêm lối tắt quản lý Shipper theo chi nhánh POS vào Workspace Điểm bán lẻ."""
+	if not frappe.db.exists("DocType", "POS Shipper"):
+		return
+	label = "Shipper theo POS"
+	for name in ("Điểm bán lẻ",):
+		if not frappe.db.exists("Workspace", name):
+			continue
+		workspace = frappe.get_doc("Workspace", name)
+		if any(row.type == "DocType" and row.link_to == "POS Shipper" for row in workspace.shortcuts):
+			continue
+		workspace.append(
+			"shortcuts",
+			{
+				"label": label,
+				"type": "DocType",
+				"link_to": "POS Shipper",
+				"color": "Blue",
+				"stats_filter": json.dumps({"is_active": 1}, ensure_ascii=False),
+			},
 		)
 		content = json.loads(workspace.content or "[]")
 		index = next(

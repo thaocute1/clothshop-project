@@ -299,19 +299,52 @@ class OmniDashboard {
 		});
 
 		this.$root.on("click", "[data-auto-route]", () => {
-			frappe.confirm("Tự động gán chi nhánh tối ưu nhất (đủ tồn kho) cho tất cả đơn chưa chia?", () => {
+			frappe.confirm("Tự động gán chi nhánh tối ưu nhất (đủ tồn kho) và tự động điều phối Shipper cho tất cả đơn chưa chia?", () => {
 				frappe.call({
 					method: "omni_retail.orders.dispatch.auto_route_pending_orders",
 					freeze: true,
-					freeze_message: "Đang điều phối đơn hàng...",
+					freeze_message: "Đang điều phối chi nhánh & Shipper...",
 				}).then((r) => {
 					const res = r.message || {};
+					const nRouted = (res.routed || []).length;
+					const nShipper = (res.dispatched_shipper || []).length;
+					const nWait = (res.waiting_shipper || []).length;
 					frappe.show_alert({
-						message: `Đã điều phối ${(res.routed || []).length} đơn.`,
-						indicator: "green",
+						message: `Đã chia ${nRouted} đơn về POS · Tự động giao Shipper: ${nShipper} · Chờ điều phối thủ công: ${nWait}.`,
+						indicator: nWait > 0 ? "orange" : "green",
 					});
 					this.load();
 				});
+			});
+		});
+
+		this.$root.on("click", "[data-create-shipper]", () => {
+			if (window.omni_dispatch) window.omni_dispatch.openCreateShipperDialog(() => this.load());
+		});
+
+		this.$root.on("click", "[data-toggle-shipper-accept]", (e) => {
+			const user = $(e.currentTarget).attr("data-user");
+			const nextVal = Number($(e.currentTarget).attr("data-next"));
+			frappe.call({
+				method: "omni_retail.orders.dispatch.update_pos_shipper_status",
+				args: { shipper_user: user, can_accept_orders: nextVal },
+				freeze: true,
+			}).then(() => {
+				frappe.show_alert({ message: "Đã cập nhật trạng thái nhận đơn của Shipper.", indicator: "green" });
+				this.load();
+			});
+		});
+
+		this.$root.on("click", "[data-toggle-shipper-active]", (e) => {
+			const user = $(e.currentTarget).attr("data-user");
+			const nextVal = Number($(e.currentTarget).attr("data-next"));
+			frappe.call({
+				method: "omni_retail.orders.dispatch.update_pos_shipper_status",
+				args: { shipper_user: user, is_active: nextVal },
+				freeze: true,
+			}).then(() => {
+				frappe.show_alert({ message: "Đã cập nhật trạng thái hoạt động của Shipper.", indicator: "green" });
+				this.load();
 			});
 		});
 
@@ -1232,9 +1265,10 @@ class OmniDashboard {
 	}
 
 	render_operations($panel) {
-		const dispatch = this.revData.dispatch || { can_dispatch: false, counts: {}, pending_orders: [] };
+		const dispatch = this.revData.dispatch || { can_dispatch: false, counts: {}, pending_orders: [], pos_shippers: [] };
 		const counts = dispatch.counts || {};
 		const pending = dispatch.pending_orders || [];
+		const posShippers = dispatch.pos_shippers || [];
 
 		$panel.html(`
 			<div class="omni-ops-grid">
@@ -1243,27 +1277,27 @@ class OmniDashboard {
 					<strong>${format_num(counts.unassigned)} đơn</strong>
 				</div>
 				<div class="omni-ops-card is-info">
-					<span>Đơn đã phân chi nhánh (chờ giao)</span>
-					<strong>${format_num(counts.assigned)} đơn</strong>
+					<span>Chờ điều phối Shipper (thủ công)</span>
+					<strong>${format_num(counts.waiting_shipper != null ? counts.waiting_shipper : counts.assigned)} đơn</strong>
 				</div>
 				<div class="omni-ops-card is-primary">
 					<span>Đơn đang giao Shipper</span>
 					<strong>${format_num(counts.shipping)} đơn</strong>
 				</div>
 				<div class="omni-ops-card">
-					<span>Tổng đơn đang xử lý</span>
-					<strong>${format_num(pending.length)} đơn</strong>
+					<span>Shipper POS khả dụng</span>
+					<strong>${format_num(posShippers.filter((s) => s.is_eligible).length)} / ${format_num(posShippers.length)}</strong>
 				</div>
 			</div>
 			<div class="omni-dashboard-panel-heading" style="margin-top:16px;">
 				<div>
-					<h3>Điều phối đơn hàng Online &amp; Shipper (${format_num(pending.length)})</h3>
-					<p>Chỉ đề xuất &amp; phân đơn đến cửa hàng đủ tồn kho thực tế theo khu vực giao hàng</p>
+					<h3>Hàng chờ điều phối chi nhánh &amp; Shipper (${format_num(pending.length)})</h3>
+					<p>Tự động phân chia theo tồn kho + khu vực, sau đó điều phối tiếp cho Shipper thuộc POS đó; đơn chưa có Shipper phù hợp sẽ nằm tại đây</p>
 				</div>
 				<div class="omni-inline-controls">
 					<button type="button" class="btn btn-sm btn-default" data-open-doctype="POS Closing Entry">POS Closing</button>
 					<button type="button" class="btn btn-sm btn-default" data-open-doctype="COD Remittance">COD Remittance</button>
-					${dispatch.can_dispatch ? '<button type="button" class="btn btn-sm btn-primary" data-auto-route>Tự động chia đơn</button>' : ""}
+					${dispatch.can_dispatch ? '<button type="button" class="btn btn-sm btn-primary" data-auto-route>Tự động chia đơn &amp; Shipper</button>' : ""}
 				</div>
 			</div>
 			${
@@ -1277,8 +1311,8 @@ class OmniDashboard {
 									<th>Khách hàng</th>
 									<th>Trạng thái</th>
 									<th class="r">Tổng tiền</th>
-									<th>Chi nhánh xử lý</th>
-									<th>Shipper</th>
+									<th>Chi nhánh POS</th>
+									<th>Điều phối Shipper</th>
 									<th class="r">Thao tác</th>
 								</tr>
 							</thead>
@@ -1286,16 +1320,77 @@ class OmniDashboard {
 								${pending
 									.map((o) => {
 										const tone = ORDER_STATUS_TONES[o.omni_status] || "info";
+										const shipperCol = o.omni_shipper
+											? `<b>${esc(o.omni_shipper)}</b>`
+											: o.waiting_shipper
+												? `<span class="omni-badge is-warning">Chờ điều phối thủ công</span>${o.omni_shipper_dispatch_note ? `<div class="small text-muted" style="margin-top:2px;">${esc(o.omni_shipper_dispatch_note)}</div>` : ""}`
+												: '<span class="text-muted">Chưa giao</span>';
 										return `<tr>
 											<td><a href="/app/sales-order/${encodeURIComponent(o.name)}"><b>${esc(o.name)}</b></a></td>
-											<td>${esc(o.customer_name || "")}</td>
+											<td>${esc(o.customer_name || "")}${o.city ? `<div class="small text-muted">${esc(o.city)}</div>` : ""}</td>
 											<td><span class="omni-badge is-${tone}">${esc(o.omni_status)}</span></td>
 											<td class="r"><b>${format_vnd(o.grand_total)}</b></td>
-											<td>${o.omni_assigned_store ? esc(o.omni_assigned_store) : '<span class="text-muted">Chưa chia</span>'}</td>
-											<td>${o.omni_shipper ? esc(o.omni_shipper) : '<span class="text-muted">Chưa giao</span>'}</td>
+											<td>${o.omni_assigned_store ? `<b>${esc(o.omni_assigned_store)}</b>` : '<span class="text-muted">Chưa chia</span>'}</td>
+											<td>${shipperCol}</td>
 											<td class="r" style="white-space:nowrap;">
 												<button type="button" class="btn btn-xs btn-default" data-route-order="${esc(o.name)}">Chia chi nhánh</button>
 												${o.omni_delivery_method === "Giao tại nhà" ? `<button type="button" class="btn btn-xs btn-primary" data-shipper-order="${esc(o.name)}">Giao Shipper</button>` : ""}
+											</td>
+										</tr>`;
+									})
+									.join("")}
+							</tbody>
+						</table>
+					</div>`
+			}
+			<div class="omni-dashboard-panel-heading" style="margin-top:20px;">
+				<div>
+					<h3>Quản lý Shipper theo từng chi nhánh POS (${format_num(posShippers.length)})</h3>
+					<p>Mỗi Shipper được gán cố định vào 1 chi nhánh POS và chỉ nhìn thấy / xử lý đơn thuộc chi nhánh đó</p>
+				</div>
+				<div class="omni-inline-controls">
+					<button type="button" class="btn btn-sm btn-default" data-open-doctype="POS Shipper">Danh sách POS Shipper</button>
+					${dispatch.can_dispatch ? '<button type="button" class="btn btn-sm btn-primary" data-create-shipper>+ Tạo tài khoản Shipper</button>' : ""}
+				</div>
+			</div>
+			${
+				!posShippers.length
+					? '<div class="omni-dashboard-empty" style="min-height:80px;">Chưa có Shipper nào được gán vào chi nhánh POS. Bấm <b>+ Tạo tài khoản Shipper</b> để cấu hình.</div>'
+					: `<div class="omni-table-wrap">
+						<table class="table table-bordered table-sm omni-table">
+							<thead>
+								<tr>
+									<th>Shipper</th>
+									<th>Chi nhánh POS</th>
+									<th class="r">Đang giao / Giới hạn</th>
+									<th class="r">COD đang giữ</th>
+									<th>Trạng thái điều phối</th>
+									<th class="r">Điều chỉnh nhanh</th>
+								</tr>
+							</thead>
+							<tbody>
+								${posShippers
+									.map((s) => {
+										const cap = s.max_active_orders > 0 ? `${s.active_deliveries} / ${s.max_active_orders}` : `${s.active_deliveries} / ∞`;
+										const statusBadge = s.is_eligible
+											? '<span class="omni-badge is-success">Sẵn sàng nhận đơn</span>'
+											: `<span class="omni-badge is-danger">Không khả dụng</span><div class="small text-muted" style="margin-top:2px;">${esc(s.ineligible_reason || "")}</div>`;
+										return `<tr>
+											<td>
+												<a href="/app/pos-shipper/${encodeURIComponent(s.name)}"><b>${esc(s.full_name)}</b></a>
+												<div class="small text-muted">${esc(s.user)}${s.mobile_no ? " · " + esc(s.mobile_no) : ""}</div>
+											</td>
+											<td><b>${esc(s.retail_store || "")}</b></td>
+											<td class="r"><b>${esc(cap)}</b></td>
+											<td class="r">${format_vnd(s.held_cod || 0)}</td>
+											<td>${statusBadge}</td>
+											<td class="r" style="white-space:nowrap;">
+												${
+													dispatch.can_dispatch
+														? `<button type="button" class="btn btn-xs btn-default" data-toggle-shipper-accept data-user="${esc(s.user)}" data-next="${s.can_accept_orders ? 0 : 1}">${s.can_accept_orders ? "Tạm ngưng nhận" : "Mở nhận đơn"}</button>
+														   <button type="button" class="btn btn-xs btn-default" data-toggle-shipper-active data-user="${esc(s.user)}" data-next="${s.is_active ? 0 : 1}">${s.is_active ? "Tắt HĐ" : "Bật HĐ"}</button>`
+														: ""
+												}
 											</td>
 										</tr>`;
 									})

@@ -10,7 +10,11 @@ from frappe.utils import cint, flt
 from omni_retail.constants import (
 	CANCELLED,
 	DELIVERY_HOME,
+	DISPATCH_ASSIGNED,
+	DISPATCH_NOT_REQUIRED,
+	DISPATCH_WAITING,
 	DONE,
+	PAY_TRANSFER,
 	PENDING,
 	PROCESSING,
 	READY_SHIP,
@@ -302,8 +306,8 @@ def suggest_store_for_order(sales_order_name):
 
 
 @frappe.whitelist()
-def assign_order_to_store(sales_order_name, store_name, auto_reserve=1, routing_reason=None):
-	"""Điều phối đơn hàng về một chi nhánh POS cụ thể, đổi kho xuất & chuyển sang Đang xử lý."""
+def assign_order_to_store(sales_order_name, store_name, auto_reserve=1, routing_reason=None, auto_dispatch_shipper=1):
+	"""Điều phối đơn hàng về một chi nhánh POS cụ thể, đổi kho xuất, chuyển sang Đang xử lý và tự động điều phối Shipper thuộc POS đó."""
 	_require_dispatcher()
 	if not frappe.db.exists("Sales Order", sales_order_name):
 		frappe.throw("Không tìm thấy đơn hàng.")
@@ -366,60 +370,357 @@ def assign_order_to_store(sales_order_name, store_name, auto_reserve=1, routing_
 			f"Điều phối về chi nhánh {store.store_name} (Kho: {store.warehouse}) — {routing_reason}",
 		)
 
+	shipper_dispatch = None
+	if so.omni_delivery_method == DELIVERY_HOME:
+		if cint(auto_dispatch_shipper):
+			shipper_dispatch = auto_dispatch_shipper_for_order(so.name, system_auto=True)
+		else:
+			frappe.db.set_value(
+				"Sales Order",
+				so.name,
+				{
+					"omni_shipper_dispatch_status": DISPATCH_WAITING,
+					"omni_shipper_dispatch_note": f"Đơn đã gán về {store.store_name} — chờ quản lý điều phối Shipper thủ công.",
+				},
+				update_modified=False,
+			)
+	else:
+		frappe.db.set_value(
+			"Sales Order",
+			so.name,
+			{
+				"omni_shipper_dispatch_status": DISPATCH_NOT_REQUIRED,
+				"omni_shipper_dispatch_note": "Đơn nhận tại điểm bán — không cần điều phối Shipper.",
+			},
+			update_modified=False,
+		)
+
 	return {
 		"sales_order": so.name,
 		"assigned_store": store.name,
 		"warehouse": store.warehouse,
 		"routing_reason": routing_reason,
+		"shipper_dispatch": shipper_dispatch,
 	}
 
 
-@frappe.whitelist()
-def list_shippers_with_load():
-	"""Liệt kê tất cả Shipper đang hoạt động kèm số đơn đang giao để gợi ý người rảnh nhất."""
-	_require_dispatcher()
-	shipper_users = frappe.db.sql(
-		"""
-		SELECT DISTINCT u.name, u.full_name, u.mobile_no
-		FROM `tabUser` u
-		INNER JOIN `tabHas Role` hr ON hr.parent = u.name AND hr.parenttype = 'User'
-		WHERE u.enabled = 1 AND hr.role = %s AND u.name NOT IN ('Administrator', 'Guest')
-		ORDER BY u.full_name ASC
+def select_best_shipper_for_store(shippers):
+	"""Hàm thuần Python xếp hạng & chọn Shipper tối ưu trong cùng một chi nhánh POS.
+
+	Tiêu chí đủ điều kiện:
+	- Tài khoản User đang bật (`user_enabled == 1`)
+	- Hồ sơ POS Shipper đang hoạt động (`is_active == 1`)
+	- Có khả năng nhận đơn (`can_accept_orders == 1`)
+	- Không bị khóa nhận đơn do hạn mức/quá hạn COD (`not cod_blocked`)
+	- Chưa vượt giới hạn đơn đang giao (`max_active_orders == 0` hoặc `active_deliveries < max_active_orders`)
+
+	Thứ tự ưu tiên giữa các Shipper đủ điều kiện:
+	(1) Ít đơn đang giao nhất -> (2) Độ ưu tiên cấu hình (nhỏ hơn ưu tiên hơn) -> (3) Còn nhiều sức chứa hơn -> (4) Tên A-Z.
+	"""
+	evaluated = []
+	for raw in shippers or ():
+		s = dict(raw)
+		user_enabled = cint(s.get("user_enabled", 1))
+		is_active = cint(s.get("is_active", 1))
+		can_accept = cint(s.get("can_accept_orders", 1))
+		max_orders = cint(s.get("max_active_orders", 0))
+		active_deliveries = cint(s.get("active_deliveries", 0))
+		priority = cint(s.get("priority", 10))
+		cod_blocked = bool(s.get("cod_blocked", False))
+		cod_reasons = list(s.get("cod_block_reasons") or [])
+
+		reasons = []
+		if not user_enabled:
+			reasons.append("Tài khoản đang bị khóa")
+		if not is_active:
+			reasons.append("Ngừng hoạt động")
+		if not can_accept:
+			reasons.append("Tạm ngưng nhận đơn")
+		if cod_blocked:
+			reasons.append("; ".join(cod_reasons) if cod_reasons else "Bị khóa do hạn mức/quá hạn COD")
+		if max_orders > 0 and active_deliveries >= max_orders:
+			reasons.append(f"Đã đạt giới hạn đơn ({active_deliveries}/{max_orders})")
+
+		is_eligible = len(reasons) == 0
+		remaining = (max_orders - active_deliveries) if max_orders > 0 else 999999
+
+		s["is_active"] = is_active
+		s["can_accept_orders"] = can_accept
+		s["max_active_orders"] = max_orders
+		s["active_deliveries"] = active_deliveries
+		s["priority"] = priority
+		s["cod_blocked"] = cod_blocked
+		s["cod_block_reasons"] = cod_reasons
+		s["is_eligible"] = is_eligible
+		s["ineligible_reason"] = "; ".join(reasons)
+		s["is_recommended"] = False
+		s["_sort_key"] = (
+			0 if is_eligible else 1,
+			active_deliveries,
+			priority,
+			-remaining,
+			(s.get("full_name") or s.get("user") or "").lower(),
+		)
+		evaluated.append(s)
+
+	evaluated.sort(key=lambda x: x["_sort_key"])
+	best = None
+	for row in evaluated:
+		row.pop("_sort_key", None)
+		if row["is_eligible"] and best is None:
+			row["is_recommended"] = True
+			best = row
+	return best, evaluated
+
+
+def _get_pos_shippers_with_load(store_name=None, include_inactive=True):
+	"""Truy vấn danh sách POS Shipper (theo chi nhánh nếu truyền store_name) kèm tải đơn & trạng thái COD."""
+	from omni_retail.orders.api import get_shipper_cod_status
+
+	if not frappe.db.exists("DocType", "POS Shipper"):
+		return None, []
+
+	conds = ["u.name NOT IN ('Administrator', 'Guest')"]
+	params = []
+	if store_name:
+		conds.append("ps.retail_store = %s")
+		params.append(store_name)
+	if not include_inactive:
+		conds.append("ps.is_active = 1 AND u.enabled = 1")
+
+	rows = frappe.db.sql(
+		f"""
+		SELECT
+			ps.name,
+			ps.shipper_user AS user,
+			COALESCE(NULLIF(u.full_name, ''), ps.shipper_name, ps.shipper_user) AS full_name,
+			COALESCE(NULLIF(u.mobile_no, ''), ps.phone, '') AS mobile_no,
+			u.enabled AS user_enabled,
+			ps.retail_store,
+			ps.pos_profile,
+			ps.warehouse,
+			ps.is_active,
+			ps.can_accept_orders,
+			ps.max_active_orders,
+			ps.priority,
+			ps.vehicle_plate,
+			ps.notes
+		FROM `tabPOS Shipper` ps
+		INNER JOIN `tabUser` u ON u.name = ps.shipper_user
+		WHERE {' AND '.join(conds)}
+		ORDER BY ps.retail_store ASC, ps.priority ASC, full_name ASC
 		""",
-		(ROLE_SHIPPER,),
+		tuple(params),
 		as_dict=True,
 	)
+
+	if not rows:
+		return None, []
+
+	shipper_users = [r.user for r in rows]
 	loads = frappe.db.sql(
 		"""
 		SELECT omni_shipper AS shipper, COUNT(*) AS cnt
 		FROM `tabSales Order`
 		WHERE docstatus = 1 AND omni_is_online = 1 AND omni_status = %s
-			AND omni_shipper IS NOT NULL AND omni_shipper != ''
+			AND omni_shipper IN %s
 		GROUP BY omni_shipper
 		""",
-		(SHIPPING,),
+		(SHIPPING, tuple(shipper_users)),
 		as_dict=True,
 	)
 	load_map = {r.shipper: cint(r.cnt) for r in loads}
-	out = [
+
+	enriched = []
+	for r in rows:
+		cod_status = get_shipper_cod_status(r.user)
+		enriched.append(
+			{
+				"name": r.name,
+				"user": r.user,
+				"full_name": r.full_name or r.user,
+				"mobile_no": r.mobile_no or "",
+				"user_enabled": cint(r.user_enabled),
+				"retail_store": r.retail_store,
+				"pos_profile": r.pos_profile or "",
+				"warehouse": r.warehouse or "",
+				"is_active": cint(r.is_active),
+				"can_accept_orders": cint(r.can_accept_orders),
+				"max_active_orders": cint(r.max_active_orders),
+				"priority": cint(r.priority),
+				"vehicle_plate": r.vehicle_plate or "",
+				"notes": r.notes or "",
+				"active_deliveries": load_map.get(r.user, 0),
+				"held_cod": flt(cod_status.get("held_cod")),
+				"cod_blocked": bool(cod_status.get("pickup_blocked")),
+				"cod_block_reasons": cod_status.get("block_reasons") or [],
+			}
+		)
+
+	return select_best_shipper_for_store(enriched)
+
+
+def _mark_waiting_shipper(so_name, current_status, reason):
+	frappe.db.set_value(
+		"Sales Order",
+		so_name,
 		{
-			"user": u.name,
-			"full_name": u.full_name or u.name,
-			"mobile_no": u.mobile_no or "",
-			"active_deliveries": load_map.get(u.name, 0),
-		}
-		for u in shipper_users
-	]
-	out.sort(key=lambda x: (x["active_deliveries"], x["full_name"]))
-	if out:
-		out[0]["is_recommended"] = True
-	return out
+			"omni_shipper_dispatch_status": DISPATCH_WAITING,
+			"omni_shipper_dispatch_note": reason,
+		},
+		update_modified=False,
+	)
+	service.add_log(
+		so_name,
+		current_status,
+		current_status,
+		f"Chờ điều phối Shipper thủ công: {reason}",
+		actor_name="Hệ thống",
+	)
 
 
 @frappe.whitelist()
-def assign_shipper_to_order(sales_order_name, shipper_user, dispatch_immediately=1):
-	"""Phân giao đơn hàng trực tiếp cho Shipper (đẩy lên màn hình /shipper của người đó)."""
+def auto_dispatch_shipper_for_order(sales_order_name, system_auto=True):
+	"""Tự động điều phối đơn cho Shipper phù hợp nhất thuộc chi nhánh POS đã gán.
+
+	Nếu không có Shipper khả dụng (chưa cấu hình, ngừng hoạt động, tạm ngưng nhận đơn,
+	vượt giới hạn đơn hoặc bị khóa COD), đưa đơn vào hàng chờ điều phối thủ công.
+	"""
+	if not system_auto:
+		_require_dispatcher()
+	if not frappe.db.exists("Sales Order", sales_order_name):
+		frappe.throw("Không tìm thấy đơn hàng.")
+
+	so = frappe.get_doc("Sales Order", sales_order_name)
+	if so.docstatus != 1 or not cint(so.get("omni_is_online")):
+		frappe.throw("Chỉ điều phối được đơn hàng online đã xác nhận.")
+
+	if so.omni_delivery_method != DELIVERY_HOME:
+		frappe.db.set_value(
+			"Sales Order",
+			so.name,
+			{
+				"omni_shipper_dispatch_status": DISPATCH_NOT_REQUIRED,
+				"omni_shipper_dispatch_note": "Đơn nhận tại điểm bán — không cần điều phối Shipper.",
+			},
+			update_modified=False,
+		)
+		return {"dispatched": False, "status": DISPATCH_NOT_REQUIRED, "reason": "Đơn nhận tại điểm bán."}
+
+	if so.omni_status in (DONE, CANCELLED, RETURNED):
+		return {"dispatched": False, "status": so.get("omni_shipper_dispatch_status"), "reason": f"Đơn đang ở trạng thái {so.omni_status}."}
+
+	if so.omni_status == SHIPPING and so.get("omni_shipper"):
+		return {
+			"dispatched": True,
+			"status": DISPATCH_ASSIGNED,
+			"shipper": so.omni_shipper,
+			"shipper_name": frappe.utils.get_fullname(so.omni_shipper),
+			"omni_status": so.omni_status,
+		}
+
+	store_name = so.get("omni_assigned_store")
+	if not store_name:
+		reason = "Đơn chưa được phân về chi nhánh POS nào."
+		_mark_waiting_shipper(so.name, so.omni_status, reason)
+		return {"dispatched": False, "status": DISPATCH_WAITING, "reason": reason}
+
+	if so.omni_payment_method == PAY_TRANSFER and not cint(so.omni_payment_confirmed):
+		reason = f"Đơn chuyển khoản chưa xác nhận thanh toán tại {store_name} — chờ xác nhận tiền trước khi bàn giao Shipper."
+		_mark_waiting_shipper(so.name, so.omni_status, reason)
+		return {"dispatched": False, "status": DISPATCH_WAITING, "reason": reason}
+
+	best, candidates = _get_pos_shippers_with_load(store_name=store_name, include_inactive=True)
+	if not best:
+		if not candidates:
+			reason = f"Chi nhánh {store_name} chưa có tài khoản Shipper nào được cấu hình."
+		else:
+			summary_reasons = "; ".join(
+				f"{c['full_name']} ({c['ineligible_reason']})" for c in candidates[:3]
+			)
+			reason = f"Không có Shipper khả dụng tại {store_name}: {summary_reasons}."
+		_mark_waiting_shipper(so.name, so.omni_status, reason)
+		return {"dispatched": False, "status": DISPATCH_WAITING, "reason": reason}
+
+	cap_text = (
+		f"{best['active_deliveries']}/{best['max_active_orders']} đơn"
+		if best["max_active_orders"] > 0
+		else f"{best['active_deliveries']} đơn đang giao"
+	)
+	dispatch_note = f"Tự động điều phối cho {best['full_name']} (POS {store_name} · tải trước giao: {cap_text})"
+
+	try:
+		result = assign_shipper_to_order(
+			so.name,
+			best["user"],
+			dispatch_immediately=1,
+			system_auto=True,
+			dispatch_note=dispatch_note,
+		)
+	except frappe.ValidationError as exc:
+		reason = f"Không thể tự động bàn giao Shipper tại {store_name}: {exc}"
+		_mark_waiting_shipper(so.name, so.omni_status, reason)
+		return {"dispatched": False, "status": DISPATCH_WAITING, "reason": reason}
+
+	return {
+		"dispatched": True,
+		"status": DISPATCH_ASSIGNED,
+		"shipper": result["omni_shipper"],
+		"shipper_name": result["shipper_name"],
+		"omni_status": result["omni_status"],
+		"note": dispatch_note,
+	}
+
+
+@frappe.whitelist()
+def list_shippers_with_load(store_name=None, sales_order_name=None, include_inactive=1):
+	"""Liệt kê Shipper thuộc chi nhánh POS (hoặc toàn bộ POS Shipper) kèm tải đơn, giới hạn và trạng thái COD."""
 	_require_dispatcher()
+	if sales_order_name and not store_name and frappe.db.exists("Sales Order", sales_order_name):
+		store_name = frappe.db.get_value("Sales Order", sales_order_name, "omni_assigned_store")
+
+	_, ranked = _get_pos_shippers_with_load(store_name=store_name, include_inactive=bool(cint(include_inactive)))
+	return ranked
+
+
+@frappe.whitelist()
+def get_pos_shipper_overview(store_name=None):
+	"""Tổng quan Shipper theo từng chi nhánh POS cho màn hình điều hành."""
+	_require_dispatcher()
+	_, shippers = _get_pos_shippers_with_load(store_name=store_name or None, include_inactive=True)
+	stores = frappe.get_all(
+		"Retail Store",
+		filters={"is_active": 1},
+		fields=["name", "store_name", "warehouse", "pos_profile"],
+		order_by="store_name asc",
+	)
+	return {"stores": stores, "shippers": shippers}
+
+
+@frappe.whitelist()
+def update_pos_shipper_status(shipper_user, is_active=None, can_accept_orders=None, max_active_orders=None, retail_store=None):
+	"""Cập nhật nhanh trạng thái hoạt động, khả năng nhận đơn, giới hạn đơn hoặc chi nhánh của Shipper."""
+	_require_dispatcher()
+	if not shipper_user or not frappe.db.exists("POS Shipper", shipper_user):
+		frappe.throw("Không tìm thấy hồ sơ POS Shipper.")
+	doc = frappe.get_doc("POS Shipper", shipper_user)
+	if is_active is not None:
+		doc.is_active = cint(is_active)
+	if can_accept_orders is not None:
+		doc.can_accept_orders = cint(can_accept_orders)
+	if max_active_orders is not None:
+		doc.max_active_orders = cint(max_active_orders)
+	if retail_store:
+		doc.retail_store = retail_store
+	doc.save(ignore_permissions=True)
+	return doc.as_dict()
+
+
+@frappe.whitelist()
+def assign_shipper_to_order(sales_order_name, shipper_user, dispatch_immediately=1, system_auto=False, dispatch_note=None):
+	"""Phân giao đơn hàng cho Shipper thuộc đúng chi nhánh POS (đẩy lên màn hình /shipper của người đó)."""
+	if not system_auto:
+		_require_dispatcher()
 	if not frappe.db.exists("Sales Order", sales_order_name):
 		frappe.throw("Không tìm thấy đơn hàng.")
 	if not shipper_user or not frappe.db.exists("User", {"name": shipper_user, "enabled": 1}):
@@ -435,15 +736,84 @@ def assign_shipper_to_order(sales_order_name, shipper_user, dispatch_immediately
 	if so.omni_status in (DONE, CANCELLED, RETURNED):
 		frappe.throw(f"Không thể phân giao Shipper khi đơn ở trạng thái «{so.omni_status}».")
 
+	from omni_retail.omni_retail.doctype.pos_shipper.pos_shipper import get_shipper_profile
+	from omni_retail.orders.api import get_shipper_cod_status
+
 	shipper_name = frappe.utils.get_fullname(shipper_user)
+	profile = get_shipper_profile(shipper_user)
+
+	if so.get("omni_assigned_store"):
+		if not profile or not profile.get("retail_store"):
+			frappe.throw(f"Tài khoản {shipper_name} chưa được gán vào chi nhánh POS nào (POS Shipper).")
+		if profile.retail_store != so.omni_assigned_store:
+			frappe.throw(
+				f"Shipper {shipper_name} thuộc chi nhánh {profile.retail_store}, "
+				f"không thuộc chi nhánh {so.omni_assigned_store} của đơn hàng."
+			)
+	elif profile and profile.get("retail_store"):
+		# Nếu đơn chưa có chi nhánh nhưng shipper có chi nhánh cố định, giữ nguyên yêu cầu chia chi nhánh trước để tránh lệch kho
+		frappe.throw("Vui lòng chia đơn hàng về chi nhánh POS trước khi phân giao Shipper.")
+
+	if profile:
+		if not cint(profile.is_active):
+			frappe.throw(f"Shipper {shipper_name} đang ngừng hoạt động.")
+		if not cint(profile.can_accept_orders):
+			frappe.throw(f"Shipper {shipper_name} đang tạm ngưng nhận đơn.")
+		max_orders = cint(profile.max_active_orders)
+		if max_orders > 0 and so.get("omni_shipper") != shipper_user:
+			active_cnt = frappe.db.count(
+				"Sales Order",
+				{
+					"docstatus": 1,
+					"omni_is_online": 1,
+					"omni_status": SHIPPING,
+					"omni_shipper": shipper_user,
+				},
+			)
+			if active_cnt >= max_orders:
+				frappe.throw(
+					f"Shipper {shipper_name} đã đạt giới hạn tối đa {max_orders} đơn đang giao ({active_cnt}/{max_orders})."
+				)
+
+	cod_status = get_shipper_cod_status(shipper_user)
+	if cod_status.get("pickup_blocked"):
+		reasons = "; ".join(cod_status.get("block_reasons") or [])
+		frappe.throw(f"Shipper {shipper_name} đang bị khóa nhận đơn mới: {reasons}.")
+
+	previous_shipper = so.get("omni_shipper")
+	previous_shipper_name = frappe.utils.get_fullname(previous_shipper) if previous_shipper else None
 
 	# Đưa đơn tuần tự theo state_machine tới READY_SHIP
 	if so.omni_status == PENDING:
-		state_machine.transition(so.name, PROCESSING, actor=frappe.session.user, reason=f"Chuẩn bị phân giao Shipper {shipper_name}")
+		state_machine.transition(
+			so.name,
+			PROCESSING,
+			actor="Hệ thống" if system_auto else frappe.session.user,
+			reason=f"Chuẩn bị bàn giao Shipper {shipper_name}",
+			system=bool(system_auto),
+		)
 		so.reload()
 	if so.omni_status == PROCESSING:
-		state_machine.transition(so.name, READY_SHIP, actor=frappe.session.user, reason=f"Sẵn sàng giao cho Shipper {shipper_name}")
+		state_machine.transition(
+			so.name,
+			READY_SHIP,
+			actor="Hệ thống" if system_auto else frappe.session.user,
+			reason=f"Sẵn sàng bàn giao cho Shipper {shipper_name} (POS {so.get('omni_assigned_store') or ''})".strip(),
+			system=True,
+		)
 		so.reload()
+
+	if dispatch_note:
+		handover_note = dispatch_note
+	elif system_auto:
+		handover_note = f"Hệ thống tự động bàn giao cho Shipper {shipper_name} (POS {so.get('omni_assigned_store') or ''})"
+	elif previous_shipper and previous_shipper != shipper_user:
+		handover_note = (
+			f"Quản lý ({frappe.utils.get_fullname(frappe.session.user)}) chuyển bàn giao đơn "
+			f"từ {previous_shipper_name} sang {shipper_name}"
+		)
+	else:
+		handover_note = f"Quản lý ({frappe.utils.get_fullname(frappe.session.user)}) bàn giao thủ công cho Shipper {shipper_name}"
 
 	if cint(dispatch_immediately) and so.omni_status == READY_SHIP:
 		# Chuyển thẳng sang Đang giao hàng và gán cho shipper_user -> hiện ngay tab "Đang giao" của shipper
@@ -451,7 +821,7 @@ def assign_shipper_to_order(sales_order_name, shipper_user, dispatch_immediately
 			so.name,
 			SHIPPING,
 			actor=shipper_user,
-			reason=f"Quản lý ({frappe.utils.get_fullname(frappe.session.user)}) phân giao trực tiếp cho {shipper_name}",
+			reason=handover_note,
 			system=True,
 		)
 	else:
@@ -460,8 +830,19 @@ def assign_shipper_to_order(sales_order_name, shipper_user, dispatch_immediately
 			so.name,
 			so.omni_status,
 			so.omni_status,
-			f"Phân công Shipper {shipper_name} phụ trách giao đơn.",
+			handover_note,
+			actor_name="Hệ thống" if system_auto else None,
 		)
+
+	frappe.db.set_value(
+		"Sales Order",
+		so.name,
+		{
+			"omni_shipper_dispatch_status": DISPATCH_ASSIGNED,
+			"omni_shipper_dispatch_note": handover_note,
+		},
+		update_modified=False,
+	)
 
 	so.reload()
 	return {
@@ -469,12 +850,15 @@ def assign_shipper_to_order(sales_order_name, shipper_user, dispatch_immediately
 		"omni_shipper": so.omni_shipper,
 		"shipper_name": shipper_name,
 		"omni_status": so.omni_status,
+		"omni_assigned_store": so.get("omni_assigned_store"),
+		"omni_shipper_dispatch_status": so.get("omni_shipper_dispatch_status"),
+		"omni_shipper_dispatch_note": so.get("omni_shipper_dispatch_note"),
 	}
 
 
 @frappe.whitelist()
 def get_pending_dispatch_orders():
-	"""Danh sách đơn online chờ điều phối chi nhánh hoặc chờ phân giao Shipper (cho Omni Dashboard)."""
+	"""Danh sách đơn online chờ điều phối chi nhánh hoặc chờ điều phối Shipper thủ công (cho Omni Dashboard)."""
 	_require_dispatcher()
 	rows = frappe.get_all(
 		"Sales Order",
@@ -494,11 +878,13 @@ def get_pending_dispatch_orders():
 			"omni_payment_confirmed",
 			"omni_assigned_store",
 			"omni_shipper",
+			"omni_shipper_dispatch_status",
+			"omni_shipper_dispatch_note",
 			"shipping_address_name",
 			"customer_address",
 		],
 		order_by="creation desc",
-		limit=30,
+		limit=50,
 	)
 	out = []
 	for r in rows:
@@ -508,6 +894,7 @@ def get_pending_dispatch_orders():
 			continue
 		addr_name = r.shipping_address_name or r.customer_address
 		city = frappe.db.get_value("Address", addr_name, "city") if addr_name else ""
+		waiting_shipper = bool(r.omni_assigned_store and needs_shipper)
 		out.append(
 			{
 				"name": r.name,
@@ -520,8 +907,11 @@ def get_pending_dispatch_orders():
 				"omni_payment_confirmed": cint(r.omni_payment_confirmed),
 				"omni_assigned_store": r.omni_assigned_store or "",
 				"omni_shipper": frappe.utils.get_fullname(r.omni_shipper) if r.omni_shipper else "",
+				"omni_shipper_dispatch_status": r.omni_shipper_dispatch_status or (DISPATCH_WAITING if waiting_shipper else ""),
+				"omni_shipper_dispatch_note": r.omni_shipper_dispatch_note or "",
 				"needs_store": needs_store,
 				"needs_shipper": needs_shipper,
+				"waiting_shipper": waiting_shipper,
 			}
 		)
 	return out
@@ -529,7 +919,7 @@ def get_pending_dispatch_orders():
 
 @frappe.whitelist()
 def auto_route_pending_orders():
-	"""Tự động chia đơn thông minh hàng loạt về chi nhánh tối ưu nhất (chỉ gán khi chi nhánh đủ 100% tồn kho)."""
+	"""Tự động chia đơn thông minh hàng loạt về chi nhánh tối ưu nhất (đủ 100% tồn kho) và tự động điều phối Shipper thuộc POS đó."""
 	_require_dispatcher()
 	orders = frappe.get_all(
 		"Sales Order",
@@ -543,14 +933,50 @@ def auto_route_pending_orders():
 		order_by="creation asc",
 		limit=50,
 	)
-	routed, skipped = [], []
+	routed, dispatched_shipper, waiting_shipper, skipped = [], [], [], []
 	for so_name in orders:
 		suggestion = suggest_store_for_order(so_name)
 		stores = suggestion.get("stores") or []
 		best = stores[0] if stores else None
 		if best and best.get("stock_status") == "full":
-			assign_order_to_store(so_name, best["store_name"], auto_reserve=1, routing_reason=best["routing_reason"])
-			routed.append({"sales_order": so_name, "store": best["store_name"], "reason": best["routing_reason"]})
+			res = assign_order_to_store(
+				so_name,
+				best["store_name"],
+				auto_reserve=1,
+				routing_reason=best["routing_reason"],
+				auto_dispatch_shipper=1,
+			)
+			sd = res.get("shipper_dispatch") or {}
+			routed.append(
+				{
+					"sales_order": so_name,
+					"store": best["store_name"],
+					"reason": best["routing_reason"],
+					"shipper_dispatch": sd,
+				}
+			)
+			if sd.get("dispatched"):
+				dispatched_shipper.append(
+					{
+						"sales_order": so_name,
+						"store": best["store_name"],
+						"shipper": sd.get("shipper"),
+						"shipper_name": sd.get("shipper_name"),
+					}
+				)
+			elif sd.get("status") == DISPATCH_WAITING:
+				waiting_shipper.append(
+					{
+						"sales_order": so_name,
+						"store": best["store_name"],
+						"reason": sd.get("reason"),
+					}
+				)
 		else:
 			skipped.append({"sales_order": so_name, "reason": "Không có chi nhánh nào đủ 100% tồn kho"})
-	return {"routed": routed, "skipped": skipped}
+	return {
+		"routed": routed,
+		"dispatched_shipper": dispatched_shipper,
+		"waiting_shipper": waiting_shipper,
+		"skipped": skipped,
+	}

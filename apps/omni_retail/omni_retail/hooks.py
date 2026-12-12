@@ -87,8 +87,11 @@ scheduler_events = {
 
 permission_query_conditions = {
 	"Customer": "omni_retail.permissions.customer_query_conditions",
+	"Sales Order": "omni_retail.permissions.sales_order_query_conditions",
+	"POS Shipper": "omni_retail.permissions.pos_shipper_query_conditions",
 }
 has_permission = {
 	"Customer": "omni_retail.permissions.customer_has_permission",
 	"Sales Order": "omni_retail.permissions.sales_order_has_permission",
+	"POS Shipper": "omni_retail.permissions.pos_shipper_has_permission",
 }

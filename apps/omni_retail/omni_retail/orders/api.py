@@ -48,7 +48,8 @@ def get_order_tracking(sales_order):
 		return None
 	kinds = service.actor_kinds(so)
 	is_staff = ACTOR_STAFF in kinds
-	if not (is_staff or ACTOR_CUSTOMER in kinds or so.get("omni_shipper") == frappe.session.user):
+	is_allowed_shipper = ACTOR_SHIPPER in kinds or so.get("omni_shipper") == frappe.session.user
+	if not (is_staff or ACTOR_CUSTOMER in kinds or is_allowed_shipper):
 		frappe.throw("Không có quyền xem đơn này.", frappe.PermissionError)
 
 	logs = frappe.get_all(
@@ -130,7 +131,10 @@ def get_order_tracking(sales_order):
 		"payos_checkout_url": payos_checkout_url,
 		"payment_setup_required": payment_setup_required,
 		"store": store,
+		"assigned_store": so.get("omni_assigned_store"),
 		"shipper": frappe.utils.get_fullname(so.omni_shipper) if so.get("omni_shipper") else None,
+		"shipper_dispatch_status": so.get("omni_shipper_dispatch_status"),
+		"shipper_dispatch_note": so.get("omni_shipper_dispatch_note"),
 		"logs": logs,
 		"actions": service.allowed_actions(so),
 		"is_staff": is_staff,
@@ -305,7 +309,13 @@ def get_shipper_cod_status(user=None):
 @frappe.whitelist()
 def shipper_board():
 	_require_shipper()
+	from omni_retail.omni_retail.doctype.pos_shipper.pos_shipper import get_shipper_profile
+
 	user = frappe.session.user
+	roles = set(frappe.get_roles(user))
+	is_admin = "System Manager" in roles or user == "Administrator"
+	profile = get_shipper_profile(user)
+
 	base = {"docstatus": 1, "omni_is_online": 1}
 	today_orders = frappe.db.sql(
 		"""
@@ -321,15 +331,48 @@ def shipper_board():
 	)[0][0]
 	cod_control = get_shipper_cod_status(user)
 	held_cod = cod_control["held_cod"]
-	# Đơn được nhân viên xác nhận sẽ ở PROCESSING trong lúc chuẩn bị hàng.
-	# Cho shipper thấy đơn giao tận nhà từ bước này để họ có thể nhận ngay.
-	available = frappe.get_all(
-		"Sales Order",
-		filters={**base, "omni_status": ["in", [PROCESSING, READY_SHIP]], "omni_delivery_method": DELIVERY_HOME},
-		or_filters=[{"omni_payment_method": ["!=", PAY_TRANSFER]}, {"omni_payment_confirmed": 1}],
-		pluck="name",
-		order_by="omni_ready_at asc, modified asc",
-	)
+
+	# Đơn chờ nhận: phân quyền chặt theo chi nhánh POS được gán của Shipper
+	available = []
+	if is_admin:
+		available = [
+			r.name
+			for r in frappe.db.sql(
+				"""
+				SELECT name
+				FROM `tabSales Order`
+				WHERE docstatus = 1
+					AND omni_is_online = 1
+					AND omni_delivery_method = %s
+					AND omni_status IN (%s, %s)
+					AND (omni_payment_method != %s OR COALESCE(omni_payment_confirmed, 0) = 1)
+				ORDER BY omni_ready_at ASC, modified ASC
+				""",
+				(DELIVERY_HOME, PROCESSING, READY_SHIP, PAY_TRANSFER),
+				as_dict=True,
+			)
+		]
+	elif profile and cint(profile.is_active) and profile.get("retail_store"):
+		available = [
+			r.name
+			for r in frappe.db.sql(
+				"""
+				SELECT name
+				FROM `tabSales Order`
+				WHERE docstatus = 1
+					AND omni_is_online = 1
+					AND omni_delivery_method = %s
+					AND omni_status IN (%s, %s)
+					AND omni_assigned_store = %s
+					AND (COALESCE(omni_shipper, '') = '' OR omni_shipper = %s)
+					AND (omni_payment_method != %s OR COALESCE(omni_payment_confirmed, 0) = 1)
+				ORDER BY omni_ready_at ASC, modified ASC
+				""",
+				(DELIVERY_HOME, PROCESSING, READY_SHIP, profile.retail_store, user, PAY_TRANSFER),
+				as_dict=True,
+			)
+		]
+
 	mine = frappe.get_all(
 		"Sales Order",
 		filters={**base, "omni_status": SHIPPING, "omni_shipper": user},
@@ -343,12 +386,32 @@ def shipper_board():
 		order_by="modified desc",
 		limit=15,
 	)
+
+	max_orders = cint(profile.max_active_orders) if profile else 0
+	active_deliveries = len(mine)
+	store_name = (
+		frappe.db.get_value("Retail Store", profile.retail_store, "store_name")
+		if profile and profile.get("retail_store")
+		else None
+	)
+	store_info = {
+		"retail_store": profile.retail_store if profile else None,
+		"store_name": store_name or (profile.retail_store if profile else None),
+		"is_active": cint(profile.is_active) if profile else 0,
+		"can_accept_orders": cint(profile.can_accept_orders) if profile else 0,
+		"max_active_orders": max_orders,
+		"active_deliveries": active_deliveries,
+		"capacity_reached": bool(max_orders > 0 and active_deliveries >= max_orders),
+		"unassigned_store": bool(not is_admin and not (profile and profile.get("retail_store"))),
+	}
+
 	return {
 		"user": frappe.utils.get_fullname(user),
 		"summary": {
 			"today_orders": cint(today_orders),
 			"held_cod": flt(held_cod),
 			"cod_control": cod_control,
+			"store_info": store_info,
 		},
 		"available": [_order_card(n, include_details=False) for n in available],
 		"mine": [_order_card(n) for n in mine],
@@ -359,18 +422,67 @@ def shipper_board():
 @frappe.whitelist()
 def shipper_action(sales_order, action, note=None):
 	_require_shipper()
+	from omni_retail.omni_retail.doctype.pos_shipper.pos_shipper import get_shipper_profile
+
 	target = {"pickup": SHIPPING, "delivered": DONE, "failed": FAILED}.get(action)
 	if not target:
 		frappe.throw("Thao tác không hợp lệ.")
+
+	user = frappe.session.user
+	roles = set(frappe.get_roles(user))
+	is_admin = "System Manager" in roles or user == "Administrator"
+	so = frappe.get_doc("Sales Order", sales_order)
+
+	if not is_admin:
+		profile = get_shipper_profile(user)
+		if not profile or not profile.get("retail_store"):
+			if action == "pickup" or so.get("omni_shipper") != user:
+				frappe.throw(
+					"Tài khoản Shipper chưa được gán vào chi nhánh POS nào. Vui lòng liên hệ Quản lý.",
+					frappe.PermissionError,
+				)
+		else:
+			if so.get("omni_shipper") and so.get("omni_shipper") != user:
+				frappe.throw("Đơn hàng này đã được phân công cho Shipper khác.", frappe.PermissionError)
+			if so.get("omni_assigned_store") != profile.retail_store:
+				# Cho phép hoàn tất đơn cũ đã lỡ gán trực tiếp trước khi đổi chi nhánh, nhưng chặn nhận mới/đơn chi nhánh khác
+				if not (action in ("delivered", "failed") and so.get("omni_shipper") == user):
+					frappe.throw(
+						f"Bạn thuộc chi nhánh {profile.retail_store}, không có quyền xử lý đơn của chi nhánh {so.get('omni_assigned_store') or 'chưa phân'}.",
+						frappe.PermissionError,
+					)
+
 	if action == "pickup":
-		cod_status = get_shipper_cod_status(frappe.session.user)
+		if not is_admin:
+			profile = get_shipper_profile(user)
+			if not profile or not cint(profile.is_active):
+				frappe.throw("Tài khoản Shipper đang ngừng hoạt động.", frappe.ValidationError)
+			if not cint(profile.can_accept_orders):
+				frappe.throw("Tài khoản Shipper đang tạm ngưng nhận đơn mới.", frappe.ValidationError)
+			max_orders = cint(profile.max_active_orders)
+			if max_orders > 0:
+				active_cnt = frappe.db.count(
+					"Sales Order",
+					{
+						"docstatus": 1,
+						"omni_is_online": 1,
+						"omni_status": SHIPPING,
+						"omni_shipper": user,
+					},
+				)
+				if active_cnt >= max_orders:
+					frappe.throw(
+						f"Bạn đã đạt giới hạn tối đa {max_orders} đơn đang giao cùng lúc ({active_cnt}/{max_orders}). Vui lòng hoàn tất đơn hiện tại trước khi nhận thêm.",
+						frappe.ValidationError,
+					)
+
+		cod_status = get_shipper_cod_status(user)
 		if cod_status["pickup_blocked"]:
 			reasons = "; ".join(cod_status["block_reasons"])
 			frappe.throw(
 				f"Tạm khóa nhận đơn mới: {reasons}. Vui lòng nộp tiền đối soát COD tại cửa hàng trước khi tiếp tục nhận đơn.",
 				frappe.ValidationError,
 			)
-		so = frappe.get_doc("Sales Order", sales_order)
 		if so.omni_status == PROCESSING:
 			# Chạy kiểm tra tồn kho và ghi nhận trạng thái sẵn sàng trước khi shipper nhận.
 			service.transition(sales_order, READY_SHIP, "Đơn được chuyển sẵn sàng giao khi shipper nhận.", system=True)

@@ -11,6 +11,7 @@ from omni_retail.orders.dispatch import (
 	assign_shipper_to_order,
 	haversine_km,
 	rank_stores,
+	select_best_shipper_for_store,
 )
 
 
@@ -145,6 +146,107 @@ class TestShipperDispatchPermissions(unittest.TestCase):
 		):
 			with self.assertRaises(frappe.PermissionError):
 				assign_shipper_to_order("SAL-ORD-2026-00010", "shipper@clothshop.local")
+
+
+class TestPosShipperSelection(unittest.TestCase):
+	def test_selects_active_eligible_shipper_with_lowest_load_and_priority(self):
+		shippers = [
+			{
+				"user": "s_busy@clothshop.local",
+				"full_name": "Shipper Bận",
+				"user_enabled": 1,
+				"is_active": 1,
+				"can_accept_orders": 1,
+				"max_active_orders": 3,
+				"active_deliveries": 3,  # full capacity
+				"priority": 1,
+				"cod_blocked": False,
+			},
+			{
+				"user": "s_paused@clothshop.local",
+				"full_name": "Shipper Nghỉ",
+				"user_enabled": 1,
+				"is_active": 1,
+				"can_accept_orders": 0,  # paused
+				"max_active_orders": 5,
+				"active_deliveries": 0,
+				"priority": 1,
+				"cod_blocked": False,
+			},
+			{
+				"user": "s_cod@clothshop.local",
+				"full_name": "Shipper Quá COD",
+				"user_enabled": 1,
+				"is_active": 1,
+				"can_accept_orders": 1,
+				"max_active_orders": 5,
+				"active_deliveries": 0,
+				"priority": 1,
+				"cod_blocked": True,
+				"cod_block_reasons": ["Vượt hạn mức giữ COD"],
+			},
+			{
+				"user": "s_ok_2@clothshop.local",
+				"full_name": "Shipper Hai",
+				"user_enabled": 1,
+				"is_active": 1,
+				"can_accept_orders": 1,
+				"max_active_orders": 5,
+				"active_deliveries": 2,
+				"priority": 10,
+				"cod_blocked": False,
+			},
+			{
+				"user": "s_ok_1@clothshop.local",
+				"full_name": "Shipper Một",
+				"user_enabled": 1,
+				"is_active": 1,
+				"can_accept_orders": 1,
+				"max_active_orders": 5,
+				"active_deliveries": 1,
+				"priority": 10,
+				"cod_blocked": False,
+			},
+		]
+		best, ranked = select_best_shipper_for_store(shippers)
+		self.assertIsNotNone(best)
+		self.assertEqual(best["user"], "s_ok_1@clothshop.local")
+		self.assertTrue(best["is_recommended"])
+		by_user = {r["user"]: r for r in ranked}
+		self.assertFalse(by_user["s_busy@clothshop.local"]["is_eligible"])
+		self.assertIn("giới hạn đơn", by_user["s_busy@clothshop.local"]["ineligible_reason"])
+		self.assertFalse(by_user["s_paused@clothshop.local"]["is_eligible"])
+		self.assertFalse(by_user["s_cod@clothshop.local"]["is_eligible"])
+
+	def test_returns_none_when_no_shipper_eligible(self):
+		shippers = [
+			{
+				"user": "s_inactive@clothshop.local",
+				"full_name": "Shipper Tắt",
+				"user_enabled": 1,
+				"is_active": 0,
+				"can_accept_orders": 1,
+				"max_active_orders": 5,
+				"active_deliveries": 0,
+				"priority": 10,
+				"cod_blocked": False,
+			},
+			{
+				"user": "s_full@clothshop.local",
+				"full_name": "Shipper Đầy",
+				"user_enabled": 1,
+				"is_active": 1,
+				"can_accept_orders": 1,
+				"max_active_orders": 2,
+				"active_deliveries": 2,
+				"priority": 10,
+				"cod_blocked": False,
+			},
+		]
+		best, ranked = select_best_shipper_for_store(shippers)
+		self.assertIsNone(best)
+		self.assertEqual(len(ranked), 2)
+		self.assertTrue(all(not r["is_eligible"] for r in ranked))
 
 
 if __name__ == "__main__":

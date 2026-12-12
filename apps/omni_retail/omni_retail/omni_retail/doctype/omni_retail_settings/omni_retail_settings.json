@@ -9,6 +9,7 @@
   "central_warehouse",
   "pickup_expiry_days",
   "max_delivery_attempts",
+  "default_shipper_max_orders",
   "return_window_days",
   "cb_o",
   "cod_mode_of_payment",
@@ -72,6 +73,13 @@
    "fieldname": "max_delivery_attempts",
    "fieldtype": "Int",
    "label": "Số lần giao tối đa trước khi tự hủy"
+  },
+  {
+   "default": "5",
+   "description": "Số đơn tối đa mặc định mỗi Shipper được giao cùng lúc khi tạo mới (đặt 0 nếu không giới hạn).",
+   "fieldname": "default_shipper_max_orders",
+   "fieldtype": "Int",
+   "label": "Giới hạn đơn tối đa mặc định của Shipper"
   },
   {
    "default": "7",

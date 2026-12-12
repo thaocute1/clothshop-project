@@ -76,7 +76,10 @@
 			</div>
 		</div>
 		<div class="sp-head">
-			<h3>Xin chào, {{ shipper_name }}</h3>
+			<div>
+				<h3>Xin chào, {{ shipper_name }}</h3>
+				<div class="sp-muted" id="sp-store-badge"></div>
+			</div>
 			<div class="sp-head-actions">
 				<button class="btn btn-sm btn-default" id="sp-refresh" type="button">Làm mới</button>
 				{% if frappe.session.user != "Guest" %}
@@ -153,10 +156,25 @@ frappe.ready(function () {
 			: "";
 		let actions = "";
 		const codBlocked = Boolean(board.summary && board.summary.cod_control && board.summary.cod_control.pickup_blocked);
+		const storeInfo = (board.summary && board.summary.store_info) || {};
+		const shipperBlocked = Boolean(
+			codBlocked ||
+			storeInfo.unassigned_store ||
+			(storeInfo.retail_store && (!storeInfo.is_active || !storeInfo.can_accept_orders || storeInfo.capacity_reached))
+		);
 		if (tab === "available") {
-			actions = codBlocked
-				? `<button class="btn btn-default sp-delivered" disabled type="button" title="Vui lòng nộp tiền COD trước khi nhận đơn mới">⛔ Tạm khóa nhận đơn (Chưa nộp COD)</button>`
-				: `<button class="btn btn-primary" data-act="pickup" data-name="${esc(o.name)}" type="button">Nhận đơn đi giao</button>`;
+			if (codBlocked) {
+				actions = `<button class="btn btn-default sp-delivered" disabled type="button" title="Vui lòng nộp tiền COD trước khi nhận đơn mới">⛔ Tạm khóa nhận đơn (Chưa nộp COD)</button>`;
+			} else if (shipperBlocked) {
+				const reason = storeInfo.capacity_reached
+					? `Đã đủ giới hạn ${storeInfo.active_deliveries}/${storeInfo.max_active_orders} đơn`
+					: !storeInfo.can_accept_orders
+						? "Đang tạm ngưng nhận đơn"
+						: "Chưa sẵn sàng nhận đơn";
+				actions = `<button class="btn btn-default sp-delivered" disabled type="button">⛔ ${esc(reason)}</button>`;
+			} else {
+				actions = `<button class="btn btn-primary" data-act="pickup" data-name="${esc(o.name)}" type="button">Nhận đơn đi giao</button>`;
+			}
 		} else if (tab === "mine") {
 			actions = `<button class="btn btn-default" data-act="failed" data-name="${esc(o.name)}" type="button">Giao thất bại</button>
 				<button class="btn btn-primary sp-delivered" data-act="delivered" data-name="${esc(o.name)}" type="button">Chụp ảnh & báo đã giao${o.collect_amount > 0 ? " · Thu COD" : ""}</button>
@@ -213,6 +231,17 @@ frappe.ready(function () {
 		$("[data-count=returns]").text(retCount ? `(${retCount})` : "");
 		$("#sp-today-count").text(board.summary.today_orders || 0);
 		$("#sp-cod-held").text(money(board.summary.held_cod || 0));
+		const storeInfo = (board.summary && board.summary.store_info) || {};
+		if (storeInfo.store_name) {
+			const capTxt = storeInfo.max_active_orders > 0
+				? ` · Đang giao: ${storeInfo.active_deliveries}/${storeInfo.max_active_orders}`
+				: ` · Đang giao: ${storeInfo.active_deliveries}`;
+			$("#sp-store-badge").html(`POS: <b>${esc(storeInfo.store_name)}</b>${esc(capTxt)}`);
+		} else if (storeInfo.unassigned_store) {
+			$("#sp-store-badge").html('<span style="color:#a8322b;">Chưa được gán chi nhánh POS</span>');
+		} else {
+			$("#sp-store-badge").text("");
+		}
 		const cod = (board.summary && board.summary.cod_control) || {};
 		$("#sp-cod-limit").text(
 			cod.cod_hold_limit > 0 ? `Hạn mức: ${money(cod.cod_hold_limit)}` : ""
