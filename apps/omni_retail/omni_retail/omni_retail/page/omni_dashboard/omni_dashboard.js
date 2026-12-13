@@ -59,7 +59,7 @@ class OmniDashboard {
 		this.topProductMode = "by_revenue";
 		this.invAlertFilter = "all";
 		this.filters = {
-			preset: "last_30",
+			preset: "last_7",
 			from_date: "",
 			to_date: "",
 			store: "",
@@ -78,100 +78,38 @@ class OmniDashboard {
 	render_shell() {
 		this.$root.html(`
 			<div class="omni-dashboard">
-				<!-- TẦNG 1: TÓM TẮT HOẠT ĐỘNG HÔM NAY + BỘ LỌC KHO / CHI NHÁNH -->
-				<section class="frappe-card omni-today-hero">
-					<div class="omni-today-top">
-						<div>
-							<span class="omni-eyebrow">TỔNG QUAN ĐIỀU HÀNH · HÔM NAY <b data-today-date></b></span>
-							<h2 class="omni-today-title">Hoạt động kinh doanh trong ngày</h2>
+				<main class="omni-dashboard-main">
+						<div class="omni-dashboard-breadcrumb"><span>Clothshop</span><i class="fa fa-angle-right"></i><b>Tổng quan</b></div>
+						<header class="omni-home-heading"><div><span class="omni-home-eyebrow">TRANG CHỦ / TỔNG QUAN</span><h2>Tổng quan kinh doanh</h2><p>Theo dõi hoạt động cửa hàng, đơn online và luân chuyển hàng hóa trong ngày.</p></div>
+							<div class="omni-home-actions"><select data-home-period aria-label="Khoảng thời gian"><option value="today">Hôm nay</option><option value="last_7" selected>7 ngày</option><option value="week">Tuần này</option><option value="month">Tháng này</option><option value="last_30">30 ngày</option></select><button type="button" class="btn btn-primary" data-home-route="point-of-sale">＋ Tạo đơn hàng</button></div>
+						</header>
+						<section class="omni-home-stats" data-home-stats aria-label="Chỉ số kinh doanh"></section>
+						<div class="omni-home-row">
+							<section class="omni-home-card omni-home-chart"><div class="omni-home-card-head"><div><h3 data-chart-title>Doanh thu đa kênh</h3><p data-chart-caption>So sánh bán tại quầy và cửa hàng online</p></div><div class="omni-home-chart-tools"><span><i></i>Tổng doanh thu</span><div class="omni-home-range" data-chart-modes><button type="button" class="active" data-chart-mode="trend">Doanh thu</button><button type="button" data-chart-mode="channel">Theo kênh</button><button type="button" data-chart-mode="store">Theo điểm bán</button></div></div></div><div id="omni-trend-chart" class="omni-dashboard-chart"></div></section>
+							<section class="omni-home-card omni-home-quick"><div class="omni-home-card-head"><div><h3>Thao tác nhanh</h3><p>Nghiệp vụ thường dùng</p></div></div><div class="omni-home-quick-grid"><button type="button" data-home-route="point-of-sale"><span class="omni-home-icon"><i class="fa fa-shopping-cart"></i></span><span><b>Mở POS</b><small>Bán hàng tại quầy</small></span></button><button type="button" data-open-doctype="Transfer Plan"><span class="omni-home-icon"><i class="fa fa-exchange"></i></span><span><b>Kế hoạch chuyển hàng</b><small>Điều phối giữa điểm bán</small></span></button><button type="button" data-open-doctype="Purchase Plan"><span class="omni-home-icon"><i class="fa fa-shopping-bag"></i></span><span><b>Kế hoạch mua AI</b><small>Dự báo &amp; đề xuất nhập</small></span></button><button type="button" data-open-doctype="Lot Receipt"><span class="omni-home-icon"><i class="fa fa-cubes"></i></span><span><b>Nhập hàng theo lô</b><small>Nhận và cộng tồn kho</small></span></button></div></section>
 						</div>
-						<div class="omni-inline-controls">
-							<button type="button" class="btn btn-sm btn-default" data-export-section="today_summary">Xuất báo cáo hôm nay</button>
-							<button type="button" class="btn btn-sm btn-primary" data-scroll-reconcile>↓ Đối soát &amp; KPI tài chính</button>
-						</div>
+						<div class="omni-home-row omni-home-row-bottom"><section class="omni-home-card"><div class="omni-home-card-head"><div><h3>Đơn hàng cần chú ý</h3><p>Đơn từ POS và kênh online</p></div><button class="omni-home-link" type="button" data-open-doctype="Sales Order">Tất cả đơn hàng →</button></div><div data-home-orders></div></section><section class="omni-home-card"><div class="omni-home-card-head"><div><h3>Kế hoạch chuyển hàng</h3><p>Theo dõi điều phối giữa kho và điểm bán</p></div><button class="omni-home-link" type="button" data-open-doctype="Transfer Plan">Mở kế hoạch →</button></div><div data-home-transfer-plans></div></section></div>
+						<footer class="omni-home-footer"><span>Giao diện quản trị ClothShop · Dữ liệu hệ thống</span><button type="button" data-export-section="store_comparison">Xuất báo cáo</button></footer>
+				<details class="omni-advanced">
+					<summary>Phân tích nâng cao &amp; công cụ vận hành</summary>
+					<div class="omni-advanced-content">
+						<div class="omni-section-divider" id="omni-reconcile-section"><div><h3>Đối soát doanh thu, dòng tiền COD &amp; KPI quản trị</h3><span data-period-label class="omni-period-badge"></span></div>
+							<div class="omni-inline-controls"><button type="button" class="btn btn-xs btn-default" data-open-doctype="POS Closing Entry">Đóng ca POS</button><button type="button" class="btn btn-xs btn-default" data-open-doctype="COD Remittance">Phiếu COD</button><button type="button" class="btn btn-xs btn-primary" data-export-section="store_comparison">Xuất CSV / Excel</button></div></div>
+						<section class="frappe-card omni-filter-card">
+							<div class="omni-preset-bar" data-presets><button type="button" data-preset="today">Hôm nay</button><button type="button" data-preset="last_7" class="active">7 ngày</button><button type="button" data-preset="week">Tuần này</button><button type="button" data-preset="month">Tháng này</button><button type="button" data-preset="quarter">Quý này</button><button type="button" data-preset="year">Năm nay</button><button type="button" data-preset="last_30">30 ngày</button></div>
+							<div class="omni-filter-grid"><label><span>Từ ngày</span><input type="date" data-filter="from_date"></label><label><span>Đến ngày</span><input type="date" data-filter="to_date"></label><label><span>Điểm bán / Kho</span><select data-filter="store"><option value="">Toàn hệ thống</option></select></label><label><span>Nhóm sản phẩm</span><select data-filter="item_group"><option value="">Tất cả nhóm</option></select></label><label><span>Sản phẩm</span><select data-filter="item_code"><option value="">Tất cả sản phẩm</option></select></label><label><span>Phương thức TT</span><select data-filter="payment_method"><option value="">Tất cả</option></select></label><div class="omni-filter-actions"><button type="button" class="btn btn-sm btn-primary" data-apply-filters>Lọc</button><button type="button" class="btn btn-sm btn-default" data-reset-filters>Đặt lại</button></div></div>
+						</section>
+						<section class="frappe-card omni-cod-panel" data-cod-panel></section><div class="omni-kpi-grid" data-kpis></div>
+						<section class="frappe-card omni-dashboard-panel omni-dashboard-panel-wide"><div class="omni-dashboard-panel-heading"><div><h3>Xu hướng doanh thu, giá vốn &amp; lợi nhuận gộp</h3><p>Phân tích theo kỳ lọc, điểm bán và kênh bán.</p></div></div></section>
+						<div class="omni-exec-grid"><section class="frappe-card omni-dashboard-panel" data-order-analytics></section><section class="frappe-card omni-dashboard-panel" data-top-products></section></div>
+						<div class="omni-tabs-bar" data-tabs><button type="button" class="active" data-tab="store_comparison">Doanh thu theo cửa hàng</button><button type="button" data-tab="product_analysis">Phân tích doanh thu SP</button><button type="button" data-tab="price_comparison">So sánh giá nhập &amp; bán</button><button type="button" data-tab="inventory">Tồn kho theo POS</button><button type="button" data-tab="operations">Điều phối đơn &amp; Shipper</button></div>
+						<section class="frappe-card omni-dashboard-panel omni-tab-panel" data-tab-content></section>
 					</div>
-					<div class="omni-store-pills" data-store-pills></div>
-					<div class="omni-today-stats" data-today-stats></div>
-					<div class="omni-table-wrap" data-today-table style="margin-top:12px;"></div>
-				</section>
-
-				<!-- TẦNG 2: BỘ LỌC KỲ BÁO CÁO & ĐỐI SOÁT DÒNG TIỀN / COD -->
-				<div class="omni-section-divider" id="omni-reconcile-section">
-					<div>
-						<h3>Đối soát doanh thu, dòng tiền COD &amp; KPI quản trị</h3>
-						<span data-period-label class="omni-period-badge"></span>
-					</div>
-					<div class="omni-inline-controls">
-						<button type="button" class="btn btn-xs btn-default" data-open-doctype="POS Closing Entry">POS Closing Entry</button>
-						<button type="button" class="btn btn-xs btn-default" data-open-doctype="COD Remittance">COD Remittance</button>
-						<button type="button" class="btn btn-xs btn-primary" data-export-section="store_comparison">Xuất CSV / Excel</button>
-					</div>
-				</div>
-
-				<section class="frappe-card omni-filter-card">
-					<div class="omni-preset-bar" data-presets>
-						<button type="button" data-preset="today">Hôm nay</button>
-						<button type="button" data-preset="last_7">7 ngày</button>
-						<button type="button" data-preset="week">Tuần này</button>
-						<button type="button" data-preset="month">Tháng này</button>
-						<button type="button" data-preset="quarter">Quý này</button>
-						<button type="button" data-preset="year">Năm nay</button>
-						<button type="button" data-preset="last_30" class="active">30 ngày</button>
-					</div>
-					<div class="omni-filter-grid">
-						<label><span>Từ ngày</span><input type="date" data-filter="from_date"></label>
-						<label><span>Đến ngày</span><input type="date" data-filter="to_date"></label>
-						<label><span>Điểm bán / Kho</span><select data-filter="store"><option value="">Toàn hệ thống</option></select></label>
-						<label><span>Nhóm sản phẩm</span><select data-filter="item_group"><option value="">Tất cả nhóm</option></select></label>
-						<label><span>Sản phẩm</span><select data-filter="item_code"><option value="">Tất cả sản phẩm</option></select></label>
-						<label><span>Phương thức TT</span><select data-filter="payment_method"><option value="">Tất cả</option></select></label>
-						<div class="omni-filter-actions">
-							<button type="button" class="btn btn-sm btn-primary" data-apply-filters>Lọc</button>
-							<button type="button" class="btn btn-sm btn-default" data-reset-filters>Đặt lại</button>
-						</div>
-					</div>
-				</section>
-
-				<!-- Khối đối soát dòng tiền & COD tách bạch 6 chỉ tiêu -->
-				<section class="frappe-card omni-cod-panel" data-cod-panel></section>
-
-				<!-- 8 KPI Quản trị chính -->
-				<div class="omni-kpi-grid" data-kpis></div>
-
-				<!-- TẦNG 3: BIỂU ĐỒ DOANH THU ĐA CHẾ ĐỘ -->
-				<section class="frappe-card omni-dashboard-panel omni-dashboard-panel-wide" style="margin-bottom:16px;">
-					<div class="omni-dashboard-panel-heading">
-						<div>
-							<h3 data-chart-title>Xu hướng Doanh thu, Giá vốn &amp; Lợi nhuận gộp</h3>
-							<p data-chart-caption>Dữ liệu thực tế từ POS Invoice &amp; Sales Invoice (giữ đầy đủ các ngày không phát sinh doanh thu)</p>
-						</div>
-						<div class="omni-seg-group" data-chart-modes>
-							<button type="button" class="active" data-chart-mode="trend">Xu hướng (DT &amp; LN)</button>
-							<button type="button" data-chart-mode="channel">Theo kênh (POS / Online)</button>
-							<button type="button" data-chart-mode="store">Theo cửa hàng</button>
-						</div>
-					</div>
-					<div id="omni-trend-chart" class="omni-dashboard-chart"></div>
-				</section>
-
-				<!-- TẦNG 4: PHÂN TÍCH ĐƠN HÀNG ONLINE + TOP 10 SẢN PHẨM BÁN CHẠY -->
-				<div class="omni-exec-grid">
-					<section class="frappe-card omni-dashboard-panel" data-order-analytics></section>
-					<section class="frappe-card omni-dashboard-panel" data-top-products></section>
-				</div>
-
-				<!-- TẦNG 5: THANH TAB PHÂN TÍCH CHUYÊN SÂU & VẬN HÀNH -->
-				<div class="omni-tabs-bar" data-tabs>
-					<button type="button" class="active" data-tab="store_comparison">Doanh thu theo cửa hàng</button>
-					<button type="button" data-tab="product_analysis">Phân tích doanh thu SP</button>
-					<button type="button" data-tab="price_comparison">So sánh giá nhập &amp; bán</button>
-					<button type="button" data-tab="inventory">Tồn kho theo POS</button>
-					<button type="button" data-tab="operations">Điều phối đơn &amp; Shipper</button>
-				</div>
-
-				<section class="frappe-card omni-dashboard-panel omni-tab-panel" data-tab-content></section>
+				</details>
+					</main>
 			</div>
 		`);
+		this.$root.closest(".page-container").addClass("omni-dashboard-page");
 	}
 
 	bind_events() {
@@ -189,6 +127,41 @@ class OmniDashboard {
 		this.$root.on("click", "[data-scroll-reconcile]", () => {
 			const el = document.getElementById("omni-reconcile-section");
 			if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+		});
+
+		this.$root.on("change", "[data-home-period]", (e) => {
+			this.filters.preset = $(e.currentTarget).val() || "last_7";
+			this.filters.from_date = "";
+			this.filters.to_date = "";
+			this.$root.find("[data-presets] button").removeClass("active").filter(`[data-preset='${this.filters.preset}']`).addClass("active");
+			this.load();
+		});
+
+		this.$root.on("click", "[data-home-route]", (e) => {
+			const route = $(e.currentTarget).attr("data-home-route");
+			if (route) frappe.set_route(route);
+		});
+
+		this.$root.on("click", "[data-dashboard-route]", (e) => {
+			const route = $(e.currentTarget).attr("data-dashboard-route");
+			if (route) frappe.set_route(...route.split("/"));
+		});
+
+		this.$root.on("click", "[data-home-order]", (e) => {
+			const name = $(e.currentTarget).attr("data-home-order");
+			if (name) frappe.set_route("Form", "Sales Order", name);
+		});
+
+		this.$root.on("click", "[data-open-transfer-plan]", (e) => {
+			const name = $(e.currentTarget).attr("data-open-transfer-plan");
+			if (name) frappe.set_route("Form", "Transfer Plan", name);
+		});
+
+		this.$root.on("click", "summary", (e) => {
+			const details = e.currentTarget.parentElement;
+			window.setTimeout(() => {
+				if (details && details.open) this.render_advanced_sections();
+			}, 0);
 		});
 
 		this.$root.on("click", "[data-presets] button", (e) => {
@@ -219,7 +192,7 @@ class OmniDashboard {
 
 		this.$root.on("click", "[data-reset-filters]", () => {
 			this.filters = {
-				preset: "last_30",
+				preset: "last_7",
 				from_date: "",
 				to_date: "",
 				store: "",
@@ -230,7 +203,7 @@ class OmniDashboard {
 				inventory_warehouse: "",
 			};
 			this.invAlertFilter = "all";
-			this.$root.find("[data-presets] button").removeClass("active").filter("[data-preset='last_30']").addClass("active");
+			this.$root.find("[data-presets] button").removeClass("active").filter("[data-preset='last_7']").addClass("active");
 			this.$root.find("[data-filter]").val("");
 			this.load();
 		});
@@ -380,18 +353,21 @@ class OmniDashboard {
 	}
 
 	load() {
-		return frappe
-			.call({
+		const revenueRequest = frappe.call({
 				method: "omni_retail.omni_retail.page.omni_dashboard.revenue_analytics.get_revenue_dashboard",
 				args: this.filters,
 				freeze: true,
 				freeze_message: __("Đang tải dữ liệu quản trị..."),
-			})
-			.then((res) => {
-				this.revData = res.message || {};
-				this.populate_filter_options();
-				this.render();
 			});
+		const homeRequest = frappe.call({
+			method: "omni_retail.omni_retail.page.omni_dashboard.omni_dashboard.get_dashboard_home_data",
+			}).catch(() => ({ message: { recent_orders: [], transfer_plans: [], can_view_transfer_plans: false } }));
+		return Promise.all([revenueRequest, homeRequest]).then(([res, home]) => {
+			this.revData = res.message || {};
+			this.homeData = home.message || {};
+			this.populate_filter_options();
+			this.render();
+		});
 	}
 
 	populate_filter_options() {
@@ -440,13 +416,50 @@ class OmniDashboard {
 	}
 
 	render() {
+		this.render_home();
+		this.render_main_chart();
+		if (this.$root.find(".omni-advanced").prop("open")) this.render_advanced_sections();
+	}
+
+	render_advanced_sections() {
 		this.render_today_summary();
 		this.render_cod_cashflow();
 		this.render_kpis();
-		this.render_main_chart();
 		this.render_order_analytics();
 		this.render_top_products();
 		this.render_active_tab();
+	}
+
+	render_home() {
+		const today = this.revData.today_summary || {};
+		const analytics = this.revData.order_analytics || {};
+		const lowStock = Number(today.low_stock_alerts || 0);
+		const lowStores = (today.by_store || []).filter((row) => Number(row.low_stock_count || 0) > 0).length;
+		const codCount = Number(today.cod_held_count || 0);
+		const inProgress = Number(analytics.in_progress || 0);
+		this.$root.find("[data-home-period]").val(this.filters.preset || "last_7");
+		this.$root.find("[data-sidebar-order-count]").text(format_num(analytics.total || inProgress));
+		this.$root.find("[data-home-stats]").html(`
+			<article class="omni-home-stat"><div class="omni-home-stat-label">Doanh thu hôm nay<span class="omni-home-icon"><i class="fa fa-money"></i></span></div><strong>${format_vnd(today.net_revenue)}</strong><small>POS ${format_vnd(today.pos_revenue)} · Online ${format_vnd(today.web_revenue)}</small></article>
+			<article class="omni-home-stat"><div class="omni-home-stat-label">Đơn cần xử lý<span class="omni-home-icon"><i class="fa fa-list-ul"></i></span></div><strong>${format_num(inProgress)}</strong><small>${format_num(analytics.by_status?.find((row) => row.status === "Chờ xác nhận")?.count || 0)} chờ xác nhận · ${format_num(inProgress)} đang xử lý</small></article>
+			<article class="omni-home-stat"><div class="omni-home-stat-label">Hàng cần bổ sung<span class="omni-home-icon"><i class="fa fa-cubes"></i></span></div><strong>${format_num(lowStock)} mã hàng</strong><small>${format_num(lowStores)} điểm bán dưới tồn kho tối thiểu</small></article>
+			<article class="omni-home-stat"><div class="omni-home-stat-label">COD chờ đối soát<span class="omni-home-icon"><i class="fa fa-truck"></i></span></div><strong>${format_num(codCount)} phiếu</strong><small>Shipper cần bàn giao tiền · ${format_vnd(today.cod_held_amount)}</small></article>
+		`);
+		const orders = this.homeData?.recent_orders || [];
+		this.$root.find("[data-home-orders]").html(!orders.length
+			? '<div class="omni-home-empty">Chưa có đơn hàng để hiển thị.</div>'
+			: `<div class="omni-home-table-wrap"><table class="omni-home-table"><thead><tr><th>MÃ ĐƠN</th><th>KHÁCH HÀNG</th><th>KÊNH</th><th>THÀNH TIỀN</th><th>TRẠNG THÁI</th></tr></thead><tbody>${orders.map((order) => {
+				const status = order.omni_status || order.status || "Đang xử lý";
+				const tone = ORDER_STATUS_TONES[status] || "info";
+				return `<tr><td><button type="button" class="omni-order-link" data-home-order="${esc(order.name)}">${esc(order.name)}</button></td><td>${esc(order.customer_name || order.customer || "Khách lẻ")}</td><td>${Number(order.omni_is_online) === 1 ? "Cửa hàng online" : "POS / cửa hàng"}</td><td>${format_vnd(order.grand_total)}</td><td><span class="omni-badge is-${tone}">${esc(status)}</span></td></tr>`;
+			}).join("")}</tbody></table></div>`);
+		const plans = this.homeData?.transfer_plans || [];
+		const canViewPlans = Boolean(this.homeData?.can_view_transfer_plans);
+		this.$root.find("[data-home-transfer-plans]").html(!canViewPlans
+			? '<div class="omni-home-empty">Tài khoản hiện không có quyền xem kế hoạch chuyển hàng.</div>'
+			: !plans.length
+				? '<div class="omni-home-empty">Chưa có kế hoạch chuyển hàng.</div>'
+				: `<div class="omni-home-plans">${plans.map((plan) => `<button type="button" class="omni-home-plan" data-open-transfer-plan="${esc(plan.name)}"><span><b>${esc(plan.route_label || plan.central_warehouse || plan.name)}</b><small>${format_num(plan.item_count)} mã hàng · ${esc(plan.modified_label || "")}</small></span><em class="omni-plan-status is-${plan.docstatus === 0 ? "warning" : "success"}">${plan.docstatus === 0 ? "Chờ duyệt" : plan.stock_entry ? "Đã tạo phiếu" : "Đã duyệt"}</em></button>`).join("")}</div>`);
 	}
 
 	render_today_summary() {
@@ -707,11 +720,11 @@ class OmniDashboard {
 		const t = this.revData.trend || { labels: [], revenue: [], cogs: [], profit: [], pos: [], web: [], by_store: [] };
 		const labels = (t.labels || []).map((l) => (t.granularity === "month" ? l : frappe.datetime.str_to_user(l)));
 
-		let title = "Xu hướng Doanh thu, Giá vốn & Lợi nhuận gộp";
-		let caption = "Đơn vị: VND · Giữ đầy đủ mọi ngày/tháng kể cả ngày không phát sinh doanh thu";
+		let title = "Doanh thu đa kênh";
+		let caption = "So sánh bán tại quầy và cửa hàng online · Đơn vị VND";
 		let datasets = [];
 		let type = "line";
-		let colors = ["#243746", "#d65b45", "#1f8a5b"];
+		let colors = ["#bd2f62", "#d65b45", "#1f8a5b"];
 
 		if (this.chartMode === "channel") {
 			title = "So sánh doanh thu theo kênh bán (POS vs Online)";
@@ -729,11 +742,7 @@ class OmniDashboard {
 			colors = ["#243746", "#2563eb", "#1f8a5b", "#d65b45", "#c87719", "#7c3aed"];
 			datasets = t.by_store || [];
 		} else {
-			datasets = [
-				{ name: "Doanh thu thuần", values: t.revenue || [] },
-				{ name: "Giá vốn (COGS)", values: t.cogs || [] },
-				{ name: "Lợi nhuận gộp", values: t.profit || [] },
-			];
+			datasets = [{ name: "Tổng doanh thu", values: t.revenue || [] }];
 		}
 
 		this.$root.find("[data-chart-title]").text(title);

@@ -32,6 +32,10 @@ class TestTransferPlan(FrappeTestCase):
 		stock_entry.name = "MAT-STE-TEST"
 
 		with (
+			patch(
+				"omni_retail.omni_retail.doctype.transfer_plan.transfer_plan.nowdate",
+				return_value="2026-12-13",
+			),
 			patch("frappe.get_roles", return_value=["Quản lý kho"]),
 			patch(
 				"frappe.get_single",

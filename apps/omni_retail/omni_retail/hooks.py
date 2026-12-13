@@ -33,6 +33,8 @@ web_include_css = [
 	"/assets/omni_retail/css/storefront.css",
 ]
 app_include_js = [
+	"/assets/omni_retail/js/omni_dashboard_cache.js?v=2",
+	"/assets/omni_retail/js/omni_sidebar.js?v=1",
 	"/assets/omni_retail/js/omni_assistant.js",
 	"/assets/omni_retail/js/omni_pos.js?v=6",
 	"/assets/omni_retail/js/omni_dispatch.js",
