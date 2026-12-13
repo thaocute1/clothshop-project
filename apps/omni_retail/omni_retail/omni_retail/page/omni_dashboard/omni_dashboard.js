@@ -78,36 +78,18 @@ class OmniDashboard {
 	render_shell() {
 		this.$root.html(`
 			<div class="omni-dashboard">
-				<header class="omni-home-heading">
-					<div><span class="omni-home-eyebrow">TRANG CHỦ / TỔNG QUAN</span><h2>Tổng quan kinh doanh</h2>
-						<p>Theo dõi cửa hàng, đơn online và luân chuyển hàng hóa trong ngày.</p></div>
-					<div class="omni-home-actions"><select data-home-period aria-label="Khoảng thời gian">
-						<option value="today">Hôm nay</option><option value="last_7" selected>7 ngày</option><option value="week">Tuần này</option><option value="month">Tháng này</option><option value="last_30">30 ngày</option>
-					</select><button type="button" class="btn btn-primary" data-home-route="point-of-sale">＋ Tạo đơn hàng</button></div>
-				</header>
-				<section class="omni-home-stats" data-home-stats aria-label="Chỉ số kinh doanh"></section>
-				<div class="omni-home-row">
-						<section class="omni-home-card omni-home-chart">
-						<div class="omni-home-card-head"><div><h3 data-chart-title>Doanh thu đa kênh</h3><p data-chart-caption>So sánh bán tại quầy và cửa hàng online</p></div>
-							<div class="omni-home-chart-tools"><span><i></i> Tổng doanh thu</span><div class="omni-home-range" data-chart-modes>
-								<button type="button" class="active" data-chart-mode="trend">Doanh thu</button><button type="button" data-chart-mode="channel">Theo kênh</button><button type="button" data-chart-mode="store">Theo điểm bán</button>
-							</div></div></div>
-						<div id="omni-trend-chart" class="omni-dashboard-chart"></div>
-					</section>
-					<section class="omni-home-card omni-home-quick"><div class="omni-home-card-head"><div><h3>Thao tác nhanh</h3><p>Nghiệp vụ thường dùng</p></div></div>
-						<div class="omni-home-quick-grid">
-							<button type="button" data-home-route="point-of-sale"><span class="omni-home-icon" aria-hidden="true"><i class="fa fa-shopping-cart"></i></span><span><b>Mở POS</b><small>Bán hàng tại quầy</small></span></button>
-							<button type="button" data-open-doctype="Transfer Plan"><span class="omni-home-icon" aria-hidden="true"><i class="fa fa-exchange"></i></span><span><b>Kế hoạch chuyển hàng</b><small>Điều phối giữa điểm bán</small></span></button>
-							<button type="button" data-open-doctype="Purchase Plan"><span class="omni-home-icon" aria-hidden="true"><i class="fa fa-shopping-bag"></i></span><span><b>Kế hoạch mua AI</b><small>Dự báo &amp; đề xuất nhập</small></span></button>
-							<button type="button" data-open-doctype="Lot Receipt"><span class="omni-home-icon" aria-hidden="true"><i class="fa fa-cubes"></i></span><span><b>Nhập hàng theo lô</b><small>Nhận và cộng tồn kho</small></span></button>
+				<main class="omni-dashboard-main">
+						<div class="omni-dashboard-breadcrumb"><span>Clothshop</span><i class="fa fa-angle-right"></i><b>Tổng quan</b></div>
+						<header class="omni-home-heading"><div><span class="omni-home-eyebrow">TRANG CHỦ / TỔNG QUAN</span><h2>Tổng quan kinh doanh</h2><p>Theo dõi hoạt động cửa hàng, đơn online và luân chuyển hàng hóa trong ngày.</p></div>
+							<div class="omni-home-actions"><select data-home-period aria-label="Khoảng thời gian"><option value="today">Hôm nay</option><option value="last_7" selected>7 ngày</option><option value="week">Tuần này</option><option value="month">Tháng này</option><option value="last_30">30 ngày</option></select><button type="button" class="btn btn-primary" data-home-route="point-of-sale">＋ Tạo đơn hàng</button></div>
+						</header>
+						<section class="omni-home-stats" data-home-stats aria-label="Chỉ số kinh doanh"></section>
+						<div class="omni-home-row">
+							<section class="omni-home-card omni-home-chart"><div class="omni-home-card-head"><div><h3 data-chart-title>Doanh thu đa kênh</h3><p data-chart-caption>So sánh bán tại quầy và cửa hàng online</p></div><div class="omni-home-chart-tools"><span><i></i>Tổng doanh thu</span><div class="omni-home-range" data-chart-modes><button type="button" class="active" data-chart-mode="trend">Doanh thu</button><button type="button" data-chart-mode="channel">Theo kênh</button><button type="button" data-chart-mode="store">Theo điểm bán</button></div></div></div><div id="omni-trend-chart" class="omni-dashboard-chart"></div></section>
+							<section class="omni-home-card omni-home-quick"><div class="omni-home-card-head"><div><h3>Thao tác nhanh</h3><p>Nghiệp vụ thường dùng</p></div></div><div class="omni-home-quick-grid"><button type="button" data-home-route="point-of-sale"><span class="omni-home-icon"><i class="fa fa-shopping-cart"></i></span><span><b>Mở POS</b><small>Bán hàng tại quầy</small></span></button><button type="button" data-open-doctype="Transfer Plan"><span class="omni-home-icon"><i class="fa fa-exchange"></i></span><span><b>Kế hoạch chuyển hàng</b><small>Điều phối giữa điểm bán</small></span></button><button type="button" data-open-doctype="Purchase Plan"><span class="omni-home-icon"><i class="fa fa-shopping-bag"></i></span><span><b>Kế hoạch mua AI</b><small>Dự báo &amp; đề xuất nhập</small></span></button><button type="button" data-open-doctype="Lot Receipt"><span class="omni-home-icon"><i class="fa fa-cubes"></i></span><span><b>Nhập hàng theo lô</b><small>Nhận và cộng tồn kho</small></span></button></div></section>
 						</div>
-					</section>
-				</div>
-				<div class="omni-home-row omni-home-row-bottom">
-					<section class="omni-home-card"><div class="omni-home-card-head"><div><h3>Đơn hàng cần chú ý</h3><p>Đơn từ các kênh bán</p></div><button class="omni-home-link" type="button" data-open-doctype="Sales Order">Tất cả đơn hàng →</button></div><div data-home-orders></div></section>
-					<section class="omni-home-card"><div class="omni-home-card-head"><div><h3>Kế hoạch chuyển hàng</h3><p>Theo dõi điều phối giữa kho và điểm bán</p></div><button class="omni-home-link" type="button" data-open-doctype="Transfer Plan">Mở kế hoạch →</button></div><div data-home-transfer-plans></div></section>
-				</div>
-				<footer class="omni-home-footer"><span>ClothShop · Bảng điều hành</span><button type="button" data-export-section="store_comparison">Xuất báo cáo</button></footer>
+						<div class="omni-home-row omni-home-row-bottom"><section class="omni-home-card"><div class="omni-home-card-head"><div><h3>Đơn hàng cần chú ý</h3><p>Đơn từ POS và kênh online</p></div><button class="omni-home-link" type="button" data-open-doctype="Sales Order">Tất cả đơn hàng →</button></div><div data-home-orders></div></section><section class="omni-home-card"><div class="omni-home-card-head"><div><h3>Kế hoạch chuyển hàng</h3><p>Theo dõi điều phối giữa kho và điểm bán</p></div><button class="omni-home-link" type="button" data-open-doctype="Transfer Plan">Mở kế hoạch →</button></div><div data-home-transfer-plans></div></section></div>
+						<footer class="omni-home-footer"><span>Giao diện quản trị ClothShop · Dữ liệu hệ thống</span><button type="button" data-export-section="store_comparison">Xuất báo cáo</button></footer>
 				<details class="omni-advanced">
 					<summary>Phân tích nâng cao &amp; công cụ vận hành</summary>
 					<div class="omni-advanced-content">
@@ -124,8 +106,10 @@ class OmniDashboard {
 						<section class="frappe-card omni-dashboard-panel omni-tab-panel" data-tab-content></section>
 					</div>
 				</details>
+					</main>
 			</div>
 		`);
+		this.$root.closest(".page-container").addClass("omni-dashboard-page");
 	}
 
 	bind_events() {
@@ -156,6 +140,11 @@ class OmniDashboard {
 		this.$root.on("click", "[data-home-route]", (e) => {
 			const route = $(e.currentTarget).attr("data-home-route");
 			if (route) frappe.set_route(route);
+		});
+
+		this.$root.on("click", "[data-dashboard-route]", (e) => {
+			const route = $(e.currentTarget).attr("data-dashboard-route");
+			if (route) frappe.set_route(...route.split("/"));
 		});
 
 		this.$root.on("click", "[data-home-order]", (e) => {
@@ -447,15 +436,15 @@ class OmniDashboard {
 		const lowStock = Number(today.low_stock_alerts || 0);
 		const lowStores = (today.by_store || []).filter((row) => Number(row.low_stock_count || 0) > 0).length;
 		const codCount = Number(today.cod_held_count || 0);
-		const pendingCount = Number(analytics.in_progress || 0);
+		const inProgress = Number(analytics.in_progress || 0);
 		this.$root.find("[data-home-period]").val(this.filters.preset || "last_7");
+		this.$root.find("[data-sidebar-order-count]").text(format_num(analytics.total || inProgress));
 		this.$root.find("[data-home-stats]").html(`
-			<article class="omni-home-stat"><div class="omni-home-stat-label">Doanh thu hôm nay<span class="omni-home-icon" aria-hidden="true"><i class="fa fa-money"></i></span></div><strong>${format_vnd(today.net_revenue)}</strong><small>POS ${format_vnd(today.pos_revenue)} · Online ${format_vnd(today.web_revenue)}</small></article>
-			<article class="omni-home-stat"><div class="omni-home-stat-label">Đơn cần xử lý<span class="omni-home-icon" aria-hidden="true"><i class="fa fa-list-ul"></i></span></div><strong>${format_num(pendingCount)}</strong><small>${format_num(analytics.in_progress || 0)} đơn đang xử lý</small></article>
-			<article class="omni-home-stat"><div class="omni-home-stat-label">Hàng cần bổ sung<span class="omni-home-icon" aria-hidden="true"><i class="fa fa-cubes"></i></span></div><strong>${format_num(lowStock)} mã hàng</strong><small>${format_num(lowStores)} điểm bán dưới định mức</small></article>
-			<article class="omni-home-stat"><div class="omni-home-stat-label">COD chờ đối soát<span class="omni-home-icon" aria-hidden="true"><i class="fa fa-truck"></i></span></div><strong>${format_num(codCount)} đơn</strong><small>Shipper đang giữ ${format_vnd(today.cod_held_amount)}</small></article>
+			<article class="omni-home-stat"><div class="omni-home-stat-label">Doanh thu hôm nay<span class="omni-home-icon"><i class="fa fa-money"></i></span></div><strong>${format_vnd(today.net_revenue)}</strong><small>POS ${format_vnd(today.pos_revenue)} · Online ${format_vnd(today.web_revenue)}</small></article>
+			<article class="omni-home-stat"><div class="omni-home-stat-label">Đơn cần xử lý<span class="omni-home-icon"><i class="fa fa-list-ul"></i></span></div><strong>${format_num(inProgress)}</strong><small>${format_num(analytics.by_status?.find((row) => row.status === "Chờ xác nhận")?.count || 0)} chờ xác nhận · ${format_num(inProgress)} đang xử lý</small></article>
+			<article class="omni-home-stat"><div class="omni-home-stat-label">Hàng cần bổ sung<span class="omni-home-icon"><i class="fa fa-cubes"></i></span></div><strong>${format_num(lowStock)} mã hàng</strong><small>${format_num(lowStores)} điểm bán dưới tồn kho tối thiểu</small></article>
+			<article class="omni-home-stat"><div class="omni-home-stat-label">COD chờ đối soát<span class="omni-home-icon"><i class="fa fa-truck"></i></span></div><strong>${format_num(codCount)} phiếu</strong><small>Shipper cần bàn giao tiền · ${format_vnd(today.cod_held_amount)}</small></article>
 		`);
-
 		const orders = this.homeData?.recent_orders || [];
 		this.$root.find("[data-home-orders]").html(!orders.length
 			? '<div class="omni-home-empty">Chưa có đơn hàng để hiển thị.</div>'
@@ -464,7 +453,6 @@ class OmniDashboard {
 				const tone = ORDER_STATUS_TONES[status] || "info";
 				return `<tr><td><button type="button" class="omni-order-link" data-home-order="${esc(order.name)}">${esc(order.name)}</button></td><td>${esc(order.customer_name || order.customer || "Khách lẻ")}</td><td>${Number(order.omni_is_online) === 1 ? "Cửa hàng online" : "POS / cửa hàng"}</td><td>${format_vnd(order.grand_total)}</td><td><span class="omni-badge is-${tone}">${esc(status)}</span></td></tr>`;
 			}).join("")}</tbody></table></div>`);
-
 		const plans = this.homeData?.transfer_plans || [];
 		const canViewPlans = Boolean(this.homeData?.can_view_transfer_plans);
 		this.$root.find("[data-home-transfer-plans]").html(!canViewPlans
