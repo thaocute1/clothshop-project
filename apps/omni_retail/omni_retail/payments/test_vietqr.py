@@ -251,6 +251,7 @@ class TestVietQR(FrappeTestCase):
 			patch("frappe.get_all", return_value=[]),
 			patch("omni_retail.orders.api.service.actor_kinds", return_value={"staff"}),
 			patch("omni_retail.orders.api.service.settings", return_value=settings),
+			patch("omni_retail.payments.payos.get_config", return_value=frappe._dict(enabled=False)),
 		):
 			result = get_order_tracking(order.name)
 

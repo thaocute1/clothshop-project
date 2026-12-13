@@ -31,7 +31,8 @@ _BOTH = (DELIVERY_HOME, DELIVERY_PICKUP)
 # (trạng thái hiện tại, trạng thái đích): (actor được phép, hình thức nhận hàng)
 TRANSITIONS = {
 	(PENDING, PROCESSING): ((ACTOR_STAFF,), _BOTH),
-	(PROCESSING, READY_SHIP): ((ACTOR_STAFF,), (DELIVERY_HOME,)),
+	# Shipper nhận đơn đã được xác nhận: hệ thống hoàn tất bước chuẩn bị giao.
+	(PROCESSING, READY_SHIP): ((ACTOR_STAFF, ACTOR_SYSTEM), (DELIVERY_HOME,)),
 	(PROCESSING, READY_PICKUP): ((ACTOR_STAFF,), (DELIVERY_PICKUP,)),
 	(READY_SHIP, SHIPPING): ((ACTOR_SHIPPER,), (DELIVERY_HOME,)),
 	(SHIPPING, DONE): ((ACTOR_SHIPPER,), (DELIVERY_HOME,)),

@@ -6,6 +6,7 @@
 	{% include "templates/includes/storefront_nav.html" %}
 	<header class="sf-page-heading"><p class="sf-eyebrow">CLOTHSHOP COLLECTION</p><h1>Danh mục sản phẩm</h1><p>Chọn dòng hàng, màu sắc và kích cỡ phù hợp với bạn.</p></header>
 	<form class="sf-filter-bar" method="get" action="/shop">
+		{% if pagination.per_page != 8 %}<input type="hidden" name="per_page" value="{{ pagination.per_page }}">{% endif %}
 		<label>Dòng hàng<select name="group"><option value="">Tất cả dòng hàng</option>{% for value in groups %}<option value="{{ value }}" {% if filters.group == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
 		<label>Kích cỡ<select name="size"><option value="">Tất cả</option>{% for value in sizes %}<option value="{{ value }}" {% if filters.size == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
 		<label>Màu sắc<select name="color"><option value="">Tất cả</option>{% for value in colors %}<option value="{{ value }}" {% if filters.color == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
@@ -14,7 +15,30 @@
 		<button class="sf-button sf-button-primary" type="submit">Lọc sản phẩm</button>
 		<a class="sf-clear-filter" href="/shop">Xóa bộ lọc</a>
 	</form>
-	<p class="sf-result-count">{{ products|length }} sản phẩm</p>
+	<div class="sf-result-bar">
+		<p class="sf-result-count">
+			{% if pagination.total %}
+				Hiển thị <strong>{{ pagination.start_idx }}–{{ pagination.end_idx }}</strong> trong <strong>{{ pagination.total }}</strong> sản phẩm
+			{% else %}
+				0 sản phẩm
+			{% endif %}
+		</p>
+		{% if pagination.total %}
+		<form class="sf-per-page-form" method="get" action="/shop">
+			{% if filters.group %}<input type="hidden" name="group" value="{{ filters.group }}">{% endif %}
+			{% if filters.size %}<input type="hidden" name="size" value="{{ filters.size }}">{% endif %}
+			{% if filters.color %}<input type="hidden" name="color" value="{{ filters.color }}">{% endif %}
+			{% if filters.min_price %}<input type="hidden" name="min_price" value="{{ filters.min_price }}">{% endif %}
+			{% if filters.max_price %}<input type="hidden" name="max_price" value="{{ filters.max_price }}">{% endif %}
+			<label for="sf-per-page">Mỗi trang</label>
+			<select id="sf-per-page" name="per_page" onchange="this.form.submit()">
+				{% for opt in pagination.per_page_options %}
+				<option value="{{ opt }}" {% if pagination.per_page == opt %}selected{% endif %}>{{ opt }} sản phẩm</option>
+				{% endfor %}
+			</select>
+		</form>
+		{% endif %}
+	</div>
 	{% if products %}
 	<div class="sf-product-grid">
 		{% for item in products %}
@@ -27,6 +51,33 @@
 		</a>
 		{% endfor %}
 	</div>
+	{% if pagination.total_pages > 1 %}
+	<nav class="sf-pagination" aria-label="Phân trang sản phẩm">
+		{% if pagination.has_prev %}
+			<a class="sf-page-link sf-page-nav" href="{{ pagination.prev_url }}">← Trước</a>
+		{% else %}
+			<span class="sf-page-link sf-page-nav is-disabled" aria-disabled="true">← Trước</span>
+		{% endif %}
+
+		<div class="sf-page-numbers">
+			{% for p in pagination.pages %}
+				{% if p.is_ellipsis %}
+					<span class="sf-page-ellipsis" aria-hidden="true">…</span>
+				{% elif p.is_current %}
+					<span class="sf-page-link is-active" aria-current="page">{{ p.number }}</span>
+				{% else %}
+					<a class="sf-page-link" href="{{ p.url }}">{{ p.number }}</a>
+				{% endif %}
+			{% endfor %}
+		</div>
+
+		{% if pagination.has_next %}
+			<a class="sf-page-link sf-page-nav" href="{{ pagination.next_url }}">Sau →</a>
+		{% else %}
+			<span class="sf-page-link sf-page-nav is-disabled" aria-disabled="true">Sau →</span>
+		{% endif %}
+	</nav>
+	{% endif %}
 	{% else %}<div class="sf-empty"><h2>Chưa tìm thấy sản phẩm phù hợp</h2><p>Hãy thử thay đổi bộ lọc hoặc xem toàn bộ bộ sưu tập.</p><a class="sf-button sf-button-secondary" href="/shop">Xóa bộ lọc</a></div>{% endif %}
 </main>
 {% endblock %}

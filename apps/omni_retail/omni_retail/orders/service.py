@@ -9,6 +9,8 @@ from omni_retail.constants import (
 	ACTOR_STAFF,
 	ACTOR_SYSTEM,
 	CANCELLED,
+	DELIVERY_HOME,
+	DISPATCH_WAITING,
 	DONE,
 	FAILED,
 	PAY_TRANSFER,
@@ -68,8 +70,23 @@ def actor_kinds(so, user=None, system=False):
 		kinds.add(ACTOR_STAFF)
 	if "System Manager" in roles:
 		kinds.add(ACTOR_SHIPPER)
-	if ROLE_SHIPPER in roles and (not so.get("omni_shipper") or so.omni_shipper == user):
-		kinds.add(ACTOR_SHIPPER)
+	if ROLE_SHIPPER in roles:
+		if "System Manager" in roles or roles.intersection(STAFF_ROLES):
+			if not so.get("omni_shipper") or so.omni_shipper == user:
+				kinds.add(ACTOR_SHIPPER)
+		else:
+			from omni_retail.omni_retail.doctype.pos_shipper.pos_shipper import get_shipper_profile
+
+			profile = get_shipper_profile(user)
+			same_shipper = not so.get("omni_shipper") or so.omni_shipper == user
+			if profile and cint(profile.is_active):
+				order_store = so.get("omni_assigned_store")
+				same_store = (not order_store) or (order_store == profile.retail_store)
+				if same_shipper and same_store:
+					kinds.add(ACTOR_SHIPPER)
+			elif so.get("omni_shipper") == user:
+				# Cho phép shipper hoàn tất đơn cũ đã lỡ gán trực tiếp trước khi thiết lập POS Shipper
+				kinds.add(ACTOR_SHIPPER)
 	if so.customer and customer_of_user(user) == so.customer:
 		kinds.add(ACTOR_CUSTOMER)
 	return kinds
@@ -127,7 +144,17 @@ def confirm_payment(sales_order, reference=None, system=False, source=None):
 		actor=actor,
 		actor_name=source or ("Hệ thống" if system else None),
 	)
-	return {"sales_order": so.name, "confirmed": True}
+	shipper_dispatch = None
+	if (
+		so.omni_delivery_method == DELIVERY_HOME
+		and so.get("omni_assigned_store")
+		and not so.get("omni_shipper")
+		and so.get("omni_shipper_dispatch_status") == DISPATCH_WAITING
+	):
+		from omni_retail.orders.dispatch import auto_dispatch_shipper_for_order
+
+		shipper_dispatch = auto_dispatch_shipper_for_order(so.name, system_auto=True)
+	return {"sales_order": so.name, "confirmed": True, "shipper_dispatch": shipper_dispatch}
 
 
 def notify_customer(so, status, note=None):

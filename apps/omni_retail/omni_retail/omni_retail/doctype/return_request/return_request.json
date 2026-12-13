@@ -1,0 +1,330 @@
+{
+ "actions": [],
+ "autoname": "format:RET-{YYYY}-{#####}",
+ "creation": "2026-12-11 10:25:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "sales_order",
+  "customer",
+  "customer_name",
+  "cb_top",
+  "request_type",
+  "status",
+  "posting_date",
+  "sb_return",
+  "return_method",
+  "return_store",
+  "return_warehouse",
+  "cb_reason",
+  "reason",
+  "customer_note",
+  "sb_refund",
+  "refund_method",
+  "refund_amount",
+  "cb_bank",
+  "bank_name",
+  "bank_account_no",
+  "bank_account_name",
+  "sb_process",
+  "reviewed_by",
+  "reviewed_on",
+  "review_note",
+  "return_shipper",
+  "shipper_picked_on",
+  "cb_proc2",
+  "received_by",
+  "received_on",
+  "refund_reference",
+  "refunded_on",
+  "sb_links",
+  "return_delivery_note",
+  "return_sales_invoice",
+  "refund_payment_entry"
+ ],
+ "fields": [
+  {
+   "fieldname": "sales_order",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Đơn hàng online",
+   "options": "Sales Order",
+   "reqd": 1
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Khách hàng",
+   "options": "Customer",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "customer.customer_name",
+   "fieldname": "customer_name",
+   "fieldtype": "Data",
+   "label": "Tên khách hàng",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_top",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Trả hàng hoàn tiền",
+   "fieldname": "request_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Loại yêu cầu",
+   "options": "Trả hàng hoàn tiền\nHủy đơn hàng",
+   "reqd": 1
+  },
+  {
+   "default": "Chờ duyệt",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Trạng thái",
+   "options": "Chờ duyệt\nChờ shipper lấy hàng hoàn\nShipper đang lấy hàng hoàn\nChờ nhận hàng hoàn\nChờ hoàn tiền\nĐã hoàn tiền\nĐã hủy đơn\nTừ chối",
+   "read_only": 1
+  },
+  {
+   "default": "Today",
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "label": "Ngày gửi yêu cầu",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_return",
+   "fieldtype": "Section Break",
+   "label": "Hình thức hoàn hàng (Online / BORIS)"
+  },
+  {
+   "default": "Trả tại chi nhánh (BORIS)",
+   "depends_on": "eval:doc.request_type=='Trả hàng hoàn tiền'",
+   "fieldname": "return_method",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Hình thức trả hàng",
+   "options": "\nTrả tại chi nhánh (BORIS)\nGửi vận chuyển về kho"
+  },
+  {
+   "depends_on": "eval:doc.request_type=='Trả hàng hoàn tiền' && doc.return_method=='Trả tại chi nhánh (BORIS)'",
+   "fieldname": "return_store",
+   "fieldtype": "Link",
+   "label": "Chi nhánh nhận hàng hoàn (BORIS)",
+   "options": "Retail Store"
+  },
+  {
+   "depends_on": "eval:doc.request_type=='Trả hàng hoàn tiền'",
+   "fieldname": "return_warehouse",
+   "fieldtype": "Link",
+   "label": "Kho nhập lại hàng hoàn",
+   "options": "Warehouse",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_reason",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Sai kích cỡ / không vừa",
+   "fieldname": "reason",
+   "fieldtype": "Select",
+   "label": "Lý do",
+   "options": "Sai kích cỡ / không vừa\nSản phẩm lỗi / hư hỏng\nKhông đúng mô tả\nĐổi ý không muốn mua nữa\nKhác",
+   "reqd": 1
+  },
+  {
+   "fieldname": "customer_note",
+   "fieldtype": "Small Text",
+   "label": "Ghi chú của khách hàng"
+  },
+  {
+   "fieldname": "sb_refund",
+   "fieldtype": "Section Break",
+   "label": "Thông tin hoàn tiền"
+  },
+  {
+   "default": "Chuyển khoản ngân hàng",
+   "fieldname": "refund_method",
+   "fieldtype": "Select",
+   "label": "Hình thức hoàn tiền",
+   "options": "Chuyển khoản ngân hàng\nTiền mặt tại chi nhánh\nKhông cần hoàn tiền"
+  },
+  {
+   "fieldname": "refund_amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Số tiền hoàn",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_bank",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.refund_method=='Chuyển khoản ngân hàng'",
+   "fieldname": "bank_name",
+   "fieldtype": "Data",
+   "label": "Ngân hàng nhận hoàn tiền"
+  },
+  {
+   "depends_on": "eval:doc.refund_method=='Chuyển khoản ngân hàng'",
+   "fieldname": "bank_account_no",
+   "fieldtype": "Data",
+   "label": "Số tài khoản"
+  },
+  {
+   "depends_on": "eval:doc.refund_method=='Chuyển khoản ngân hàng'",
+   "fieldname": "bank_account_name",
+   "fieldtype": "Data",
+   "label": "Tên chủ tài khoản"
+  },
+  {
+   "fieldname": "sb_process",
+   "fieldtype": "Section Break",
+   "label": "Xử lý nội bộ (Quản lý & Chi nhánh)"
+  },
+  {
+   "fieldname": "reviewed_by",
+   "fieldtype": "Link",
+   "label": "Người duyệt",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reviewed_on",
+   "fieldtype": "Datetime",
+   "label": "Thời điểm duyệt",
+   "read_only": 1
+  },
+  {
+   "fieldname": "review_note",
+   "fieldtype": "Small Text",
+   "label": "Ghi chú duyệt / lý do từ chối"
+  },
+  {
+   "fieldname": "return_shipper",
+   "fieldtype": "Link",
+   "label": "Shipper lấy hàng hoàn",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "shipper_picked_on",
+   "fieldtype": "Datetime",
+   "label": "Thời điểm shipper bàn giao về kho",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_proc2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "received_by",
+   "fieldtype": "Link",
+   "label": "Người nhận hàng hoàn",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "received_on",
+   "fieldtype": "Datetime",
+   "label": "Thời điểm nhận hàng hoàn",
+   "read_only": 1
+  },
+  {
+   "fieldname": "refund_reference",
+   "fieldtype": "Data",
+   "label": "Mã giao dịch hoàn tiền",
+   "read_only": 1
+  },
+  {
+   "fieldname": "refunded_on",
+   "fieldtype": "Datetime",
+   "label": "Thời điểm hoàn tiền",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_links",
+   "fieldtype": "Section Break",
+   "label": "Chứng từ liên kết"
+  },
+  {
+   "fieldname": "return_delivery_note",
+   "fieldtype": "Link",
+   "label": "Phiếu nhập hàng hoàn (DN Return)",
+   "options": "Delivery Note",
+   "read_only": 1
+  },
+  {
+   "fieldname": "return_sales_invoice",
+   "fieldtype": "Link",
+   "label": "Hóa đơn ghi giảm (Credit Note)",
+   "options": "Sales Invoice",
+   "read_only": 1
+  },
+  {
+   "fieldname": "refund_payment_entry",
+   "fieldtype": "Link",
+   "label": "Phiếu chi hoàn tiền (Payment Entry)",
+   "options": "Payment Entry",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-11 10:25:00.000000",
+ "modified_by": "Administrator",
+ "module": "Omni Retail",
+ "name": "Return Request",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Quản lý điểm bán lẻ",
+   "write": 1
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Nhân viên bán hàng",
+   "write": 1
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Quản lý kho",
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "sales_order",
+ "track_changes": 1
+}

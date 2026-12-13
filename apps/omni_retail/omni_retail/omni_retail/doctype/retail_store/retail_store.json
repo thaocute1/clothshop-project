@@ -14,7 +14,13 @@
   "is_active",
   "allow_pickup",
   "phone",
-  "address"
+  "city",
+  "district",
+  "address",
+  "sb_geo",
+  "latitude",
+  "cb_geo",
+  "longitude"
  ],
  "fields": [
   {
@@ -70,9 +76,43 @@
    "label": "Điện thoại"
   },
   {
+   "fieldname": "city",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Tỉnh / Thành phố"
+  },
+  {
+   "fieldname": "district",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Quận / Huyện"
+  },
+  {
    "fieldname": "address",
    "fieldtype": "Small Text",
    "label": "Địa chỉ"
+  },
+  {
+   "fieldname": "sb_geo",
+   "fieldtype": "Section Break",
+   "label": "Tọa độ địa lý (Điều phối đơn hàng)"
+  },
+  {
+   "fieldname": "latitude",
+   "fieldtype": "Float",
+   "label": "Vĩ độ (Latitude)",
+   "precision": "6"
+  },
+  {
+   "fieldname": "cb_geo",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "longitude",
+   "fieldtype": "Float",
+   "label": "Kinh độ (Longitude)",
+   "precision": "6"
   }
  ],
  "links": [],

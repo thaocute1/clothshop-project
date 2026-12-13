@@ -230,7 +230,7 @@ GUIDES = {
 		"id": "dashboard",
 		"title": "Xem Bảng điều hành tổng hợp (Omni Dashboard)",
 		"short_label": "Báo cáo Omni Dashboard",
-		"scope": "any",
+		"scope": "manager",
 		"keywords": ["dashboard", "bao cao", "doanh thu", "bang dieu hanh", "thong ke"],
 		"live_tool": "get_today_sales_summary",
 		"reply": (
@@ -414,7 +414,12 @@ def build_system_prompt(roles, route="", user_name=""):
 				"- **Điều chuyển kho chi nhánh (`Transfer Plan`):** Chạy đề xuất chuyển hàng từ `Kho trung tâm` về các chi nhánh (`Quận 1`, `Cầu Giấy`, `Hải Châu`) → kiểm tra số lượng → Submit sẽ tự tạo và ghi sổ `Stock Entry` (`Material Transfer`).",
 			]
 		)
-	sections.append(
-		"- **Tồn kho & Báo cáo:** Xem tồn kho từng chi nhánh tại báo cáo `Stock Balance`, xem tổng quan doanh thu Web/POS tại `Omni Dashboard` (`/app/omni-dashboard`)."
-	)
+	if caps["manager"]:
+		sections.append(
+			"- **Tồn kho & Báo cáo:** Xem tồn kho từng chi nhánh tại báo cáo `Stock Balance` (`/app/query-report/Stock Balance`), xem tổng quan doanh thu Web/POS tại `Omni Dashboard` (`/app/omni-dashboard`)."
+		)
+	else:
+		sections.append(
+			"- **Tồn kho & Báo cáo:** Xem tồn kho từng chi nhánh tại báo cáo `Stock Balance` (`/app/query-report/Stock Balance`) và sổ kho tại `Stock Ledger` (`/app/query-report/Stock Ledger`)."
+		)
 	return "\n".join(sections)

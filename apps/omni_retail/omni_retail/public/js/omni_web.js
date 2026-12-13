@@ -1,6 +1,26 @@
 // omni_retail – mở rộng Webshop: (1) checkout chọn hình thức nhận hàng/thanh toán, (2) theo dõi đơn online
 (function () {
 	if (!window.frappe || !frappe.ready) return;
+	document.addEventListener("click", function (event) {
+		const button = event.target.closest("[data-omni-logout]");
+		if (!button || button.disabled) return;
+		button.disabled = true;
+		button.textContent = "Đang đăng xuất…";
+		frappe.call({
+			method: "logout",
+			type: "POST",
+			callback: function () {
+				window.location.replace("/login");
+			},
+			error: function () {
+				frappe.msgprint("Không thể đăng xuất. Vui lòng thử lại.");
+			},
+			always: function () {
+				button.disabled = false;
+				button.textContent = "Đăng xuất";
+			},
+		});
+	});
 	const TRANSFER = "Chuyển khoản";
 	const esc = (s) => $("<div>").text(s == null ? "" : s).html();
 
@@ -64,12 +84,13 @@
 			.filter(Boolean)
 			.join(" · ");
 		const paymentQr =
-			t.payment_method === TRANSFER && !t.payment_confirmed && t.vietqr_url
+			t.payment_method === TRANSFER && !t.payment_confirmed && (t.vietqr_url || t.payos_checkout_url)
 				? `<div class="omni-note" style="text-align:center">
-					<b>Quét mã VietQR để thanh toán</b><br>
-					<img src="${esc(t.vietqr_url)}" alt="Mã VietQR cho đơn ${esc(t.name)}" style="display:block;width:100%;max-width:300px;height:auto;margin:12px auto">
+					<b>Quét mã QR PayOS để thanh toán</b><br>
+					${t.vietqr_url ? `<img src="${esc(t.vietqr_url)}" alt="Mã QR PayOS cho đơn ${esc(t.name)}" style="display:block;width:100%;max-width:260px;height:auto;margin:12px auto">` : ""}
 					<div>Số tiền: <b>${Math.round(Number(t.payment_amount) || 0).toLocaleString("vi-VN", { maximumFractionDigits: 0 })} đ</b></div>
 					<div>Nội dung chuyển khoản: <code>${esc(t.payment_content || t.name)}</code></div>
+					${t.payos_checkout_url ? `<div style="margin-top:10px"><a class="btn btn-sm btn-primary" href="${esc(t.payos_checkout_url)}" target="_blank" rel="noopener">Mở cổng thanh toán PayOS →</a></div>` : ""}
 				</div>`
 				: "";
 		return `<div class="omni-track">
@@ -81,7 +102,7 @@
 			<div class="omni-track-meta">${meta}</div>
 			${paymentQr}
 			${t.bank_transfer_info ? `<div class="omni-checkout" style="border:0;margin:0;padding:0"><div class="omni-note"><b>Thông tin chuyển khoản:</b> ${esc(t.bank_transfer_info)}</div></div>` : ""}
-			${t.payment_setup_required ? '<div class="omni-warn">Thông tin VietQR chưa được cấu hình. Vui lòng liên hệ cửa hàng trước khi thanh toán.</div>' : ""}
+			${t.payment_setup_required ? '<div class="omni-warn">Thông tin chuyển khoản chưa được cấu hình. Vui lòng liên hệ cửa hàng trước khi thanh toán.</div>' : ""}
 			<ul>${logs}</ul>
 		</div>`;
 	}

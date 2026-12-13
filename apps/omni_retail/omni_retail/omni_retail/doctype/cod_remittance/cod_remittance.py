@@ -32,14 +32,21 @@ class CODRemittance(Document):
 			)
 
 	def on_cancel(self):
-		for row in self.items:
-			payment_entry_name = row.get("payment_entry")
-			if payment_entry_name:
-				payment_entry = frappe.get_doc("Payment Entry", payment_entry_name)
-				if payment_entry.docstatus == 1:
-					payment_entry.flags.ignore_permissions = True
-					payment_entry.cancel()
-			_clear_sales_order_remittance(row.sales_order, self.name)
+		prev_user = getattr(frappe.session, "user", None)
+		if prev_user and prev_user != "Administrator":
+			frappe.set_user("Administrator")
+		try:
+			for row in self.items:
+				payment_entry_name = row.get("payment_entry")
+				if payment_entry_name:
+					payment_entry = frappe.get_doc("Payment Entry", payment_entry_name)
+					if payment_entry.docstatus == 1:
+						payment_entry.flags.ignore_permissions = True
+						payment_entry.cancel()
+				_clear_sales_order_remittance(row.sales_order, self.name)
+		finally:
+			if prev_user and prev_user != "Administrator":
+				frappe.set_user(prev_user)
 
 	def on_trash(self):
 		if self.docstatus == 0:
@@ -155,39 +162,46 @@ def _create_cash_payment_entry(sales_invoice, amount, company, remittance_name, 
 	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
 	from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_bank_cash_account
 
-	payment_entry = get_payment_entry("Sales Invoice", sales_invoice, bank_amount=flt(amount))
-	if not payment_entry.references:
-		frappe.throw(f"Không thể tạo phiếu thu cho hóa đơn {sales_invoice}: hóa đơn không còn dư nợ.")
+	prev_user = getattr(frappe.session, "user", None)
+	if prev_user and prev_user != "Administrator":
+		frappe.set_user("Administrator")
+	try:
+		payment_entry = get_payment_entry("Sales Invoice", sales_invoice, bank_amount=flt(amount))
+		if not payment_entry.references:
+			frappe.throw(f"Không thể tạo phiếu thu cho hóa đơn {sales_invoice}: hóa đơn không còn dư nợ.")
 
-	payment_entry.payment_type = "Receive"
-	payment_entry.mode_of_payment = "Cash"
-	payment_entry.paid_amount = flt(amount)
-	payment_entry.received_amount = flt(amount)
-	payment_entry.reference_no = remittance_name
-	payment_entry.reference_date = posting_date or nowdate()
+		payment_entry.payment_type = "Receive"
+		payment_entry.mode_of_payment = "Cash"
+		payment_entry.paid_amount = flt(amount)
+		payment_entry.received_amount = flt(amount)
+		payment_entry.reference_no = remittance_name
+		payment_entry.reference_date = posting_date or nowdate()
 
-	matching_reference = next(
-		(
-			reference
-			for reference in payment_entry.references
-			if reference.reference_doctype == "Sales Invoice" and reference.reference_name == sales_invoice
-		),
-		None,
-	)
-	if not matching_reference:
-		frappe.throw(f"Phiếu thu không tham chiếu đúng hóa đơn {sales_invoice}.")
-	matching_reference.allocated_amount = flt(amount)
-
-	account = (get_bank_cash_account("Cash", company) or {}).get("account")
-	if not account:
-		frappe.throw(
-			f"Chưa cấu hình tài khoản tiền mặt cho Mode of Payment 'Cash' ở công ty {company}."
+		matching_reference = next(
+			(
+				reference
+				for reference in payment_entry.references
+				if reference.reference_doctype == "Sales Invoice" and reference.reference_name == sales_invoice
+			),
+			None,
 		)
-	payment_entry.paid_to = account
-	payment_entry.flags.ignore_permissions = True
-	payment_entry.insert()
-	payment_entry.submit()
-	return payment_entry
+		if not matching_reference:
+			frappe.throw(f"Phiếu thu không tham chiếu đúng hóa đơn {sales_invoice}.")
+		matching_reference.allocated_amount = flt(amount)
+
+		account = (get_bank_cash_account("Cash", company) or {}).get("account")
+		if not account:
+			frappe.throw(
+				f"Chưa cấu hình tài khoản tiền mặt cho Mode of Payment 'Cash' ở công ty {company}."
+			)
+		payment_entry.paid_to = account
+		payment_entry.flags.ignore_permissions = True
+		payment_entry.insert()
+		payment_entry.submit()
+		return payment_entry
+	finally:
+		if prev_user and prev_user != "Administrator":
+			frappe.set_user(prev_user)
 
 
 def _clear_sales_order_remittance(sales_order, remittance_name):

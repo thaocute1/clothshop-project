@@ -26,11 +26,25 @@
 	gap: 8px 14px;
 }
 
-.sf-store-nav a {
+.sf-store-nav a,
+.sf-store-nav .sf-logout {
 	color: var(--brand-primary);
 	font-size: 11px;
 	font-weight: 600;
 	text-decoration: none;
+}
+
+.sf-store-nav .sf-logout {
+	padding: 0;
+	border: 0;
+	background: transparent;
+	font-family: inherit;
+	cursor: pointer;
+}
+
+.sf-store-nav .sf-logout:disabled {
+	opacity: .6;
+	cursor: wait;
 }
 
 .sf-store-nav .sf-wordmark {
@@ -828,4 +842,227 @@ body:has(.sf-page) .navbar {
 	.sf-section-heading h2 { font-size: 21px; }
 	.sf-product-detail-copy h1 { font-size: 25px; }
 	.sf-filter-bar { grid-template-columns: 1fr 1fr; padding: 10px; }
+}
+
+
+/* Return / Cancel / BORIS flow on /track */
+.sf-track-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin: 14px 0;
+}
+
+.sf-rr-box {
+	margin: 14px 0;
+	padding: 14px 16px;
+	border-radius: 12px;
+	border: 1px solid #e2ddd3;
+	background: #fbf9f5;
+}
+
+.sf-rr-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 8px;
+}
+
+.sf-rr-meta {
+	margin: 4px 0;
+	font-size: 13.5px;
+	color: #3c4a57;
+}
+
+.sf-rr-guide {
+	margin: 8px 0 0;
+	font-size: 13.5px;
+	color: #1f2d3a;
+}
+
+.sf-rr-callout {
+	margin-top: 10px;
+	padding: 12px 14px;
+	border-radius: 10px;
+	border-left: 4px solid var(--brand-accent, #d65b45);
+	background: #fff7f4;
+	font-size: 13.5px;
+	line-height: 1.55;
+	color: #243746;
+}
+
+.sf-rr-form {
+	margin: 14px 0;
+	padding: 18px;
+	border-radius: 14px;
+	border: 1px solid #e2ddd3;
+	background: #ffffff;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.sf-rr-form h3 {
+	margin: 0;
+	font-size: 17px;
+	color: var(--brand-primary, #243746);
+}
+
+.sf-rr-label {
+	display: block;
+	font-size: 13px;
+	font-weight: 700;
+	color: #243746;
+	margin-bottom: 6px;
+}
+
+.sf-rr-radios {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 10px;
+	margin-bottom: 10px;
+}
+
+.sf-rr-radio-card {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 11px 12px;
+	border-radius: 10px;
+	border: 1.5px solid #e2ddd3;
+	background: #faf8f4;
+	cursor: pointer;
+}
+
+.sf-rr-radio-card:has(input:checked) {
+	border-color: var(--brand-primary, #243746);
+	background: #f0f4f8;
+}
+
+.sf-rr-radio-card span {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-size: 13px;
+}
+
+.sf-rr-radio-card small {
+	color: #6b7682;
+	font-size: 12px;
+}
+
+.sf-rr-bank-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	gap: 10px;
+}
+
+.sf-rr-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-top: 4px;
+}
+
+/* Catalog result bar & pagination */
+.sf-result-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px 16px;
+	margin: 18px 0 12px;
+}
+
+.sf-result-bar .sf-result-count {
+	margin: 0;
+}
+
+.sf-per-page-form {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	color: #69747c;
+	font-size: 13px;
+}
+
+.sf-per-page-form label {
+	margin: 0;
+	font-weight: 600;
+}
+
+.sf-per-page-form select {
+	min-height: 36px;
+	padding: 5px 10px;
+	border: 1px solid #dfe3e5;
+	border-radius: 7px;
+	background: #fff;
+	color: var(--brand-primary, #243746);
+	font: inherit;
+	font-size: 13px;
+	cursor: pointer;
+}
+
+.sf-pagination {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	margin-top: 28px;
+	padding-top: 20px;
+	border-top: 1px solid #ece8e2;
+}
+
+.sf-page-numbers {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.sf-page-link {
+	display: inline-flex;
+	min-width: 40px;
+	min-height: 40px;
+	align-items: center;
+	justify-content: center;
+	padding: 0 12px;
+	border: 1px solid #e2ddd5;
+	border-radius: 8px;
+	background: #fff;
+	color: var(--brand-primary, #243746);
+	font-size: 13.5px;
+	font-weight: 600;
+	text-decoration: none;
+	transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+a.sf-page-link:hover,
+a.sf-page-link:focus {
+	border-color: var(--brand-primary, #243746);
+	background: #f5f3ef;
+	color: var(--brand-primary, #243746);
+}
+
+.sf-page-link.is-active {
+	border-color: var(--brand-primary, #243746);
+	background: var(--brand-primary, #243746);
+	color: #fff;
+}
+
+.sf-page-link.is-disabled {
+	opacity: .45;
+	cursor: not-allowed;
+	pointer-events: none;
+}
+
+.sf-page-ellipsis {
+	display: inline-flex;
+	min-width: 28px;
+	align-items: center;
+	justify-content: center;
+	color: #7c8790;
+	font-size: 14px;
 }

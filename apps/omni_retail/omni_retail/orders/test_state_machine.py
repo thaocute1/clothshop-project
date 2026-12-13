@@ -52,6 +52,7 @@ class TestOrderStateMachine(FrappeTestCase):
 		)
 		for current, target, actor in steps:
 			self.assertTrue(check_transition(current, target, DELIVERY_HOME, [actor]))
+		self.assertTrue(check_transition(PROCESSING, READY_SHIP, DELIVERY_HOME, [ACTOR_SYSTEM]))
 
 	def test_failed_delivery_can_retry_or_cancel(self):
 		self.assertTrue(check_transition(SHIPPING, FAILED, DELIVERY_HOME, [ACTOR_SHIPPER]))

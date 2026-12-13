@@ -9,6 +9,8 @@ from omni_retail.constants import (
 	CANCELLED,
 	DELIVERY_HOME,
 	DELIVERY_PICKUP,
+	DISPATCH_ASSIGNED,
+	DISPATCH_WAITING,
 	DONE,
 	FAILED,
 	PAY_COD,
@@ -44,12 +46,15 @@ def run_transition_actions(so, target, actor, reason=None):
 		updates["omni_ready_at"] = now_datetime()
 		if target == READY_SHIP:
 			updates["omni_shipper"] = None
+			if so.get("omni_assigned_store"):
+				updates["omni_shipper_dispatch_status"] = DISPATCH_WAITING
 
 	elif target == SHIPPING:
 		with as_system():
 			delivery_note = _make_delivery_note(so)
 		updates["omni_delivery_note"] = delivery_note.name
 		updates["omni_shipper"] = actor
+		updates["omni_shipper_dispatch_status"] = DISPATCH_ASSIGNED
 		updates["omni_delivery_attempts"] = cint(so.omni_delivery_attempts) + 1
 
 	elif target == FAILED:
@@ -179,6 +184,12 @@ def _return_delivery(so):
 	from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_return
 
 	return_note = make_sales_return(open_notes[-1])
+	# Hỗ trợ BORIS: nếu khách trả hàng tại chi nhánh, nhập lại tồn kho vào đúng kho chi nhánh đó
+	target_warehouse = getattr(frappe.flags, "omni_return_warehouse", None)
+	if target_warehouse:
+		return_note.set_warehouse = target_warehouse
+		for row in return_note.items:
+			row.warehouse = target_warehouse
 	return_note.flags.ignore_permissions = True
 	return_note.insert()
 	return_note.submit()

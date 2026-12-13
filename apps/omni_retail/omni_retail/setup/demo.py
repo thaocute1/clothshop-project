@@ -1079,6 +1079,19 @@ def complete_demo_data_today():
 		if not frappe.db.get_value("User", cashier, "enabled"):
 			frappe.throw(f"Tài khoản {cashier} chưa được bật.")
 		store = frappe.get_doc("Retail Store", "ClothShop Quận 1")
+		pos_store = store
+		open_pos_entries = frappe.get_all(
+			"POS Opening Entry",
+			filters={"user": cashier, "docstatus": 1, "status": "Open"},
+			fields=["pos_profile"],
+			order_by="creation desc",
+			limit_page_length=2,
+		)
+		if open_pos_entries:
+			store_name = frappe.db.get_value("Retail Store", {"pos_profile": open_pos_entries[0].pos_profile}, "name")
+			if not store_name:
+				frappe.throw(f"No Retail Store is linked to open POS Profile {open_pos_entries[0].pos_profile}.")
+			pos_store = frappe.get_doc("Retail Store", store_name)
 		item_result = _demo_item_names_and_images()
 		stock_before = _demo_stock_rows(item_code)
 		store_qty_before = next(
@@ -1118,13 +1131,13 @@ def complete_demo_data_today():
 			if pos_invoice.docstatus != 1 or pos_invoice.owner != cashier:
 				frappe.throw(f"Hóa đơn POS demo {pos_invoice.name} chưa submit hoặc sai thu ngân.")
 		else:
-			opening = _ensure_demo_pos_opening_entry(cashier, store)
+			opening = _ensure_demo_pos_opening_entry(cashier, pos_store)
 			from omni_retail.demo.seed import _make_pos_invoice
 
 			frappe.set_user(cashier)
 			try:
 				pos_invoice_name = _make_pos_invoice(
-					store,
+					pos_store,
 					today,
 					pos_marker,
 					[item_code],
@@ -1180,65 +1193,18 @@ def complete_demo_data_today():
 			closing.submit()
 			closing_name = closing.name
 
+		transfer_pos_invoice, transfer_closing = _ensure_demo_pos_sale_and_close(
+			store, cashier, "AKH02-M-DO", today
+		)
 		online_order, online_invoice = _create_or_get_demo_online_order(
 			store, item_code, rate, today, online_marker, cashier
 		)
+		shipper_order, routing_order = _ensure_demo_dispatch_orders(
+			store, cashier, today, central_warehouse, item_code, rate
+		)
+		stock_entry = _ensure_demo_low_stock_for_transfer(store, central_warehouse, "AKH02-M-DO", today)
 
-		existing_plan = None
-		for plan_name in frappe.get_all(
-			"Transfer Plan", filters={"posting_date": today, "docstatus": ["!=", 2]}, pluck="name"
-		):
-			plan = frappe.get_doc("Transfer Plan", plan_name)
-			if any(
-				row.item_code == item_code
-				and row.from_warehouse == central_warehouse
-				and row.to_warehouse == store.warehouse
-				for row in plan.items
-			):
-				existing_plan = plan
-				break
-		if existing_plan:
-			plan = existing_plan
-		else:
-			stock_after_sales = _demo_stock_rows(item_code)
-			store_qty = next(
-				(flt(row.actual_qty) for row in stock_after_sales if row.warehouse == store.warehouse), 0
-			)
-			central_bin = next(
-				(row for row in stock_after_sales if row.warehouse == central_warehouse),
-				None,
-			)
-			central_available = (
-				flt(central_bin.actual_qty) - flt(central_bin.reserved_qty) if central_bin else 0
-			)
-			transfer_qty = min(1.0, central_available)
-			if transfer_qty <= 0:
-				frappe.throw(f"Không còn tồn khả dụng tại {central_warehouse} để tạo Transfer Plan.")
-			settings = frappe.get_single("Omni Retail Settings")
-			history_days = max(int(settings.history_weeks or 78) * 7, 1)
-			plan = frappe.get_doc(
-				{
-					"doctype": "Transfer Plan",
-					"posting_date": today,
-					"central_warehouse": central_warehouse,
-					"company": masters.company(),
-					"coverage_days": int(settings.cover_days or 30),
-					"history_from": add_days(today, -history_days + 1),
-					"history_to": today,
-					"items": [
-						{
-							"item_code": item_code,
-							"from_warehouse": central_warehouse,
-							"to_warehouse": store.warehouse,
-							"current_qty": store_qty,
-							"target_qty": store_qty + transfer_qty,
-							"suggested_qty": transfer_qty,
-							"transfer_qty": transfer_qty,
-						}
-					],
-				}
-			)
-			plan.insert(ignore_permissions=True)
+		plan = _ensure_demo_transfer_plan(today)
 
 		frappe.db.commit()
 		frappe.clear_cache()
@@ -1253,6 +1219,11 @@ def complete_demo_data_today():
 			"pos_invoice": pos_invoice.name,
 			"pos_invoice_owner": pos_invoice.owner,
 			"pos_closing_entry": closing_name,
+			"transfer_pos_invoice": transfer_pos_invoice,
+			"transfer_pos_closing_entry": transfer_closing,
+			"transfer_stock_entry": stock_entry,
+			"shipper_ready_order": shipper_order,
+			"routing_pending_order": routing_order,
 			"transfer_plan": plan.name,
 			"transfer_plan_docstatus": plan.docstatus,
 			"transfer_plan_items": [
@@ -1273,3 +1244,159 @@ def complete_demo_data_today():
 	finally:
 		frappe.set_user(previous_user)
 		frappe.flags.mute_emails = previous_mute_emails
+
+
+def _ensure_demo_pos_sale_and_close(store, cashier, item_code, today):
+	marker = f"OMNI-DEMO-TRANSFER-POS-{today.replace('-', '')}"
+	invoice_name = frappe.db.get_value("POS Invoice", {"po_no": marker}, "name")
+	if invoice_name:
+		invoice = frappe.get_doc("POS Invoice", invoice_name)
+		if invoice.docstatus != 1 or invoice.owner != cashier:
+			frappe.throw(f"POS demo {invoice.name} is not submitted under {cashier}.")
+	else:
+		store_qty = flt(frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": store.warehouse}, "actual_qty"))
+		if store_qty < 1:
+			frappe.throw(f"Not enough stock for demo POS sale: {item_code} at {store.warehouse}.")
+		price_list = masters.selling_price_list()
+		rate = flt(frappe.db.get_value("Item Price", {"item_code": item_code, "price_list": price_list}, "price_list_rate"))
+		if rate <= 0:
+			frappe.throw(f"No valid selling price for {item_code} in {price_list}.")
+		opening = _ensure_demo_pos_opening_entry(cashier, store)
+		from omni_retail.demo.seed import _make_pos_invoice
+
+		previous_user = frappe.session.user
+		frappe.set_user(cashier)
+		try:
+			invoice_name = _make_pos_invoice(
+				store, today, marker, [item_code], {item_code: rate}, 0,
+				invoice_lines=[(item_code, 1)], posting_time=nowtime(),
+			)
+		finally:
+			frappe.set_user(previous_user)
+		invoice = frappe.get_doc("POS Invoice", invoice_name)
+
+	closing_name = None
+	for row in frappe.get_all(
+		"POS Closing Entry", filters={"pos_profile": invoice.pos_profile, "docstatus": 1},
+		fields=["name"], order_by="creation desc", limit_page_length=100,
+	):
+		closing = frappe.get_doc("POS Closing Entry", row.name)
+		if any(line.pos_invoice == invoice.name for line in closing.pos_transactions):
+			closing_name = closing.name
+			break
+	if not closing_name:
+		openings = frappe.get_all(
+			"POS Opening Entry",
+			filters={"user": cashier, "pos_profile": invoice.pos_profile, "docstatus": 1, "status": "Open"},
+			fields=["name"], order_by="creation desc", limit_page_length=2,
+		)
+		if len(openings) != 1:
+			frappe.throw(f"Expected one open POS shift for {cashier}, found {len(openings)}.")
+		from erpnext.accounts.doctype.pos_closing_entry.pos_closing_entry import make_closing_entry_from_opening
+
+		closing = make_closing_entry_from_opening(frappe.get_doc("POS Opening Entry", openings[0].name))
+		if not any(line.pos_invoice == invoice.name for line in closing.pos_transactions):
+			frappe.throw(f"POS shift does not contain demo invoice {invoice.name}.")
+		closing.insert(ignore_permissions=True)
+		closing.submit()
+		closing_name = closing.name
+	return invoice.name, closing_name
+
+
+def _ensure_demo_dispatch_orders(store, cashier, today, central_warehouse, item_code, rate):
+	from omni_retail.orders import state_machine
+
+	marker_date = today.replace("-", "")
+	results = {}
+	for suffix, target_status in (("SHIPPER", READY_SHIP), ("ROUTING", PENDING)):
+		marker = f"OMNI-DEMO-TODAY-{suffix}-{marker_date}"
+		order_name = frappe.db.get_value("Sales Order", {"po_no": marker}, "name")
+		if order_name:
+			order = frappe.get_doc("Sales Order", order_name)
+		else:
+			address_title = f"{marker} Address"
+			address_name = frappe.db.get_value("Address", {"address_title": address_title}, "name")
+			if not address_name:
+				address_fields = frappe.get_meta("Address")
+				address_data = {
+					"doctype": "Address", "address_title": address_title, "address_type": "Shipping",
+					"address_line1": "10 Dong Khoi Street", "county": "District 1",
+					"city": "Ho Chi Minh City", "state": "Ho Chi Minh City", "country": "Vietnam",
+					"is_shipping_address": 1,
+					"links": [{"link_doctype": "Customer", "link_name": "Nguyễn Văn An"}],
+				}
+				if address_fields.has_field("latitude"):
+					address_data["latitude"] = 10.7731
+				if address_fields.has_field("longitude"):
+					address_data["longitude"] = 106.7030
+				address_name = frappe.get_doc(address_data).insert(ignore_permissions=True).name
+			order = frappe.get_doc(
+				{
+					"doctype": "Sales Order", "customer": "Nguyễn Văn An", "company": masters.company(),
+					"order_type": "Shopping Cart", "transaction_date": today, "delivery_date": today,
+					"selling_price_list": masters.selling_price_list(), "currency": frappe.get_cached_value("Company", masters.company(), "default_currency"),
+					"conversion_rate": 1, "ignore_pricing_rule": 1, "set_warehouse": central_warehouse,
+					"customer_address": address_name, "shipping_address_name": address_name,
+					"po_no": marker, "omni_is_online": 1, "omni_delivery_method": DELIVERY_HOME,
+					"omni_payment_method": PAY_COD, "omni_status": PENDING,
+					"items": [{"item_code": item_code, "qty": 1, "rate": rate, "price_list_rate": rate,
+						"warehouse": central_warehouse, "delivery_date": today}],
+				}
+			)
+			order.insert(ignore_permissions=True)
+			order.submit()
+		if target_status == READY_SHIP and order.omni_status == PENDING:
+			state_machine.transition(order.name, PROCESSING, actor=frappe.session.user, reason="Demo shipper queue")
+			state_machine.transition(order.name, READY_SHIP, actor=frappe.session.user, reason="Demo order ready for shipper")
+		elif target_status == PENDING and order.omni_status != PENDING:
+			frappe.throw(f"Demo routing order {order.name} is not pending.")
+		order.reload()
+		results[suffix.lower()] = order.name
+	return results["shipper"], results["routing"]
+
+
+def _ensure_demo_low_stock_for_transfer(store, central_warehouse, item_code, today):
+	marker = f"OMNI-DEMO-LOW-STOCK-{today}"
+	existing = frappe.db.get_value("Stock Entry", {"remarks": marker, "docstatus": 1}, "name")
+	if existing:
+		return existing
+	qty = flt(frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": store.warehouse}, "actual_qty"))
+	reserved = flt(frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": store.warehouse}, "reserved_qty"))
+	move_qty = qty - 1
+	if move_qty <= 0:
+		return None
+	if qty - reserved < move_qty:
+		frappe.throw(f"Insufficient unreserved stock to prepare the transfer demo for {item_code}.")
+	entry = frappe.get_doc(
+		{
+			"doctype": "Stock Entry", "stock_entry_type": "Material Transfer", "company": masters.company(),
+			"posting_date": today, "remarks": marker,
+			"items": [{"item_code": item_code, "qty": move_qty, "s_warehouse": store.warehouse,
+				"t_warehouse": central_warehouse, "use_serial_batch_fields": 1}],
+		}
+	)
+	entry.insert(ignore_permissions=True)
+	entry.submit()
+	return entry.name
+
+
+def _ensure_demo_transfer_plan(today):
+	for plan_name in frappe.get_all("Transfer Plan", filters={"posting_date": today, "docstatus": ["!=", 2]}, pluck="name"):
+		plan = frappe.get_doc("Transfer Plan", plan_name)
+		if any(row.item_code == "AKH02-M-DO" and row.transfer_qty > 0 for row in plan.items):
+			return plan
+	settings = frappe.get_single("Omni Retail Settings")
+	previous_history_weeks = settings.history_weeks
+	try:
+		# Demo sample sales are intentionally concentrated in this week. Use a seven-day
+		# history window for this plan only, then restore the site's production setting.
+		settings.history_weeks = 1
+		settings.save(ignore_permissions=True)
+		from omni_retail.omni_retail.doctype.transfer_plan.transfer_plan import create_transfer_plan
+
+		plan_name = create_transfer_plan()
+	finally:
+		settings.reload()
+		settings.history_weeks = previous_history_weeks
+		settings.save(ignore_permissions=True)
+	return frappe.get_doc("Transfer Plan", plan_name)

@@ -18,10 +18,12 @@ class TestTransferPlan(FrappeTestCase):
 				name="TP-RETAIL-STORE",
 				store_name="Test Store",
 				warehouse="TP-STORE",
+				latitude=0,
+				longitude=1,
 			)
 		]
 		bins = [
-			frappe._dict(item_code="TP-ITEM", warehouse="TP-CENTRAL", actual_qty=10),
+			frappe._dict(item_code="TP-ITEM", warehouse="TP-CENTRAL", actual_qty=6),
 			frappe._dict(item_code="TP-ITEM", warehouse="TP-STORE", actual_qty=5),
 		]
 		plan_doc = MagicMock()
@@ -39,12 +41,14 @@ class TestTransferPlan(FrappeTestCase):
 					cover_days=7,
 				),
 			),
-			patch("frappe.get_all", side_effect=[stores, bins]) as get_all,
+			patch("frappe.get_all", side_effect=[stores, bins, [frappe._dict(name="TP-ITEM", omni_min_stock=5)]]) as get_all,
 			patch(
 				"omni_retail.omni_retail.doctype.transfer_plan.transfer_plan.data.store_sales_by_warehouse",
 				return_value={("TP-ITEM", "TP-STORE"): 28},
 			) as store_sales,
 			patch("frappe.defaults.get_global_default", return_value="TP-COMPANY"),
+			patch("frappe.db.get_value", return_value=frappe._dict(latitude=0, longitude=0)),
+			patch("omni_retail.omni_retail.doctype.transfer_plan.transfer_plan.batch_balances", return_value={}),
 			patch("frappe.get_doc", side_effect=[plan_doc, stock_entry]) as get_doc,
 		):
 			plan_name = create_transfer_plan()
@@ -67,9 +71,13 @@ class TestTransferPlan(FrappeTestCase):
 					"from_warehouse": "TP-CENTRAL",
 					"to_warehouse": "TP-STORE",
 					"current_qty": 5,
-					"target_qty": 14,
-					"suggested_qty": 9,
-					"transfer_qty": 9,
+					"target_qty": 19,
+					"suggested_qty": 14,
+					"transfer_qty": 6,
+					"batch_no": None,
+					"distance_km": 111.19,
+					"priority_score": 0.7184,
+					"allocation_reason": "Thiếu 14.0 so với định mức 19.0; bán 2.000/ngày; cách kho tổng 111.2 km.",
 				}
 			],
 		)
@@ -82,16 +90,18 @@ class TestTransferPlan(FrappeTestCase):
 			[
 				{
 					"item_code": "TP-ITEM",
-					"qty": 9,
+					"qty": 6,
 					"s_warehouse": "TP-CENTRAL",
 					"t_warehouse": "TP-STORE",
+					"batch_no": None,
+					"use_serial_batch_fields": 0,
 				}
 			],
 		)
 		stock_entry.insert.assert_called_once_with()
 		stock_entry.submit.assert_called_once_with()
 		self.assertEqual(submitted_plan.stock_entry, stock_entry.name)
-		self.assertEqual(get_all.call_count, 2)
+		self.assertEqual(get_all.call_count, 3)
 
 	def test_submit_creates_and_submits_material_transfer_stock_entry(self):
 		doc = frappe.new_doc("Transfer Plan")
@@ -124,6 +134,8 @@ class TestTransferPlan(FrappeTestCase):
 					"qty": 4,
 					"s_warehouse": "TP-CENTRAL",
 					"t_warehouse": "TP-STORE",
+				"batch_no": None,
+				"use_serial_batch_fields": 0,
 				}
 			],
 		)
@@ -156,6 +168,63 @@ class TestTransferPlan(FrappeTestCase):
 		)
 
 		self.assertEqual(len(rows), 1)
-		self.assertEqual(rows[0]["target_qty"], 14)
-		self.assertEqual(rows[0]["suggested_qty"], 9)
+		self.assertEqual(rows[0]["target_qty"], 19)
+		self.assertEqual(rows[0]["suggested_qty"], 14)
 		self.assertEqual(rows[0]["transfer_qty"], 6)
+
+	def test_gps_distance_priority_and_batch_cap(self):
+		stores = [
+			frappe._dict(warehouse="NEAR", latitude=0, longitude=1),
+			frappe._dict(warehouse="FAR", latitude=0, longitude=2),
+		]
+		rows = build_transfer_rows(
+			stores=stores,
+			sales={("SKU", "NEAR"): 0, ("SKU", "FAR"): 0},
+			store_stock={("SKU", "NEAR"): 0, ("SKU", "FAR"): 0},
+			central_stock={"SKU": 6},
+			central_warehouse="CENTRAL",
+			coverage_days=30,
+			history_days=30,
+			batches={"SKU": [{"batch_no": "LOT-1", "qty": 4}, {"batch_no": "LOT-2", "qty": 8}]},
+			central_location=(0, 0),
+			min_stock_by_item={"SKU": 5},
+		)
+		self.assertAlmostEqual(rows[0]["distance_km"], 111.19, places=2)
+		self.assertEqual(rows[0]["to_warehouse"], "NEAR")
+		self.assertEqual({row["to_warehouse"] for row in rows}, {"NEAR", "FAR"})
+		self.assertEqual(sum(row["transfer_qty"] for row in rows), 6)
+		self.assertEqual([row["batch_no"] for row in rows], ["LOT-1", "LOT-2", "LOT-2"])
+
+	def test_sync_with_purchase_plan_applies_ai_factors_and_distributes_proportionately(self):
+		stores = [
+			frappe._dict(warehouse="CN1", latitude=0, longitude=1),
+			frappe._dict(warehouse="CN2", latitude=0, longitude=2),
+		]
+		# Bán 1 cái/ngày ở mỗi CN, nhưng Purchase Plan có mùa vụ 1.5x, AI 2.0x và đã duyệt mua 100 cái
+		rows = build_transfer_rows(
+			stores=stores,
+			sales={("SKU-AI", "CN1"): 30, ("SKU-AI", "CN2"): 30},
+			store_stock={("SKU-AI", "CN1"): 10, ("SKU-AI", "CN2"): 10},
+			central_stock={"SKU-AI": 100},
+			central_warehouse="CENTRAL",
+			coverage_days=30,
+			history_days=30,
+			central_location=(0, 0),
+			min_stock_by_item={"SKU-AI": 5},
+			plan_items={
+				"SKU-AI": {
+					"seasonal_factor": 1.5,
+					"ai_factor": 2.0,
+					"ai_forecast": 180,
+					"approved_qty": 100,
+				}
+			},
+			plan_name="KHMH-2026-00001",
+			central_reserve_ratio=0.15,
+			distribute_to_match_plan=True,
+		)
+		self.assertEqual(len(rows), 2)
+		self.assertEqual(sum(r["transfer_qty"] for r in rows), 100)
+		self.assertIn("Đồng bộ KHMH-2026-00001", rows[0]["allocation_reason"])
+		# Định mức mỗi CN = 1.0 * 1.5 * 2.0 * 30 + 5 = 95
+		self.assertAlmostEqual(rows[0]["target_qty"], 95.0)

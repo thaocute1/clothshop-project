@@ -7,6 +7,7 @@ from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.utils import cint, getdate
 
 from omni_retail.constants import (
+	ALL_DISPATCH_STATUSES,
 	ALL_STATUSES,
 	CANCELLED,
 	DELIVERY_HOME,
@@ -47,8 +48,14 @@ def after_install():
 def after_migrate():
 	ensure_base()
 	ensure_vietqr_settings()
+	ensure_permissions()
 	ensure_pos_access()
+	ensure_stock_report_access()
+	ensure_store_geo_data()
+	ensure_central_warehouse_geo_data()
+	ensure_return_request_shortcut()
 	ensure_dashboard_workspace_shortcut()
+	ensure_pos_shipper_shortcut()
 	ensure_sales_order_kanban()
 
 
@@ -120,6 +127,7 @@ def setup_all():
 	ensure_role_profiles()
 	ensure_permissions()
 	ensure_pos_access()
+	ensure_stock_report_access()
 	ensure_workspaces()
 	ensure_dashboard_workspace_shortcut()
 	ensure_email_account()
@@ -153,15 +161,26 @@ def ensure_custom_fields():
 				options="\n".join(["", DELIVERY_HOME, DELIVERY_PICKUP]), insert_after="omni_status", depends_on=online, in_standard_filter=1),
 			dict(fieldname="omni_pickup_store", label="Nhận tại điểm bán", fieldtype="Link", options="Retail Store",
 				insert_after="omni_delivery_method", depends_on=f"eval:doc.omni_delivery_method=='{DELIVERY_PICKUP}'", in_standard_filter=1),
+			dict(fieldname="omni_assigned_store", label="Chi nhánh điều phối xử lý", fieldtype="Link", options="Retail Store",
+				insert_after="omni_pickup_store", depends_on=online, in_list_view=1, in_standard_filter=1, **ro),
+			dict(fieldname="omni_routing_reason", label="Lý do điều phối chi nhánh", fieldtype="Small Text",
+				insert_after="omni_assigned_store", depends_on=online, **ro),
 			dict(fieldname="omni_cb1", fieldtype="Column Break", insert_after="omni_pickup_store"),
 			dict(fieldname="omni_payment_method", label="Hình thức thanh toán", fieldtype="Select",
 				options="\n".join(["", PAY_COD, PAY_TRANSFER]), insert_after="omni_cb1", depends_on=online),
 			dict(fieldname="omni_payment_confirmed", label="Đã nhận thanh toán", fieldtype="Check", insert_after="omni_payment_method", depends_on=online, **ro),
-			dict(fieldname="omni_refund_required", label="Cần hoàn tiền cho khách", fieldtype="Check", insert_after="omni_payment_confirmed", depends_on=online, **ro),
+			dict(fieldname="omni_payos_order_code", label="Mã giao dịch payOS (orderCode)", fieldtype="Data", insert_after="omni_payment_confirmed", depends_on=online, **ro),
+			dict(fieldname="omni_payos_checkout_url", label="Link thanh toán payOS", fieldtype="Data", insert_after="omni_payos_order_code", depends_on=online, **ro),
+			dict(fieldname="omni_payos_qr_code", label="Dữ liệu QR payOS", fieldtype="Small Text", insert_after="omni_payos_checkout_url", depends_on=online, hidden=1, **ro),
+			dict(fieldname="omni_refund_required", label="Cần hoàn tiền cho khách", fieldtype="Check", insert_after="omni_payos_qr_code", depends_on=online, **ro),
 			dict(fieldname="omni_handled_by", label="Nhân viên tiếp nhận", fieldtype="Link", options="User", insert_after="omni_refund_required", depends_on=online, **ro),
 			dict(fieldname="omni_cb2", fieldtype="Column Break", insert_after="omni_handled_by"),
 			dict(fieldname="omni_shipper", label="Shipper", fieldtype="Link", options="User", insert_after="omni_cb2", depends_on=online, **ro),
-			dict(fieldname="omni_delivery_attempts", label="Số lần giao", fieldtype="Int", insert_after="omni_shipper", depends_on=online, **ro),
+			dict(fieldname="omni_shipper_dispatch_status", label="Trạng thái điều phối Shipper", fieldtype="Select",
+				options="\n" + "\n".join(ALL_DISPATCH_STATUSES), insert_after="omni_shipper", depends_on=online, in_standard_filter=1, **ro),
+			dict(fieldname="omni_shipper_dispatch_note", label="Ghi chú điều phối Shipper", fieldtype="Small Text",
+				insert_after="omni_shipper_dispatch_status", depends_on=online, **ro),
+			dict(fieldname="omni_delivery_attempts", label="Số lần giao", fieldtype="Int", insert_after="omni_shipper_dispatch_note", depends_on=online, **ro),
 			dict(fieldname="omni_delivery_failures", label="Số lần giao thất bại", fieldtype="Int",
 				insert_after="omni_delivery_attempts", depends_on=online, **ro),
 			dict(fieldname="omni_ready_at", label="Sẵn sàng lúc", fieldtype="Datetime", insert_after="omni_delivery_failures", depends_on=online, **ro),
@@ -177,7 +196,7 @@ def ensure_custom_fields():
 			dict(fieldname="omni_cod_remittance", label="Đối soát COD", fieldtype="Link", options="COD Remittance",
 				insert_after="omni_return_sales_invoice", depends_on=online, **ro),
 			dict(fieldname="omni_cod_remitted", label="Đã nộp COD", fieldtype="Check",
-				insert_after="omni_cod_remittance", default=0, depends_on=online, **ro),
+				insert_after="omni_cod_remittance", default="0", depends_on=online, **ro),
 		],
 		"Quotation": [
 			dict(fieldname="omni_delivery_method", label="Hình thức nhận hàng", fieldtype="Select",
@@ -190,9 +209,25 @@ def ensure_custom_fields():
 		"Supplier": [
 			dict(fieldname="omni_order_email", label="Email nhận đơn đặt hàng", fieldtype="Data", options="Email", insert_after="supplier_name"),
 		],
+		"Item": [
+			dict(fieldname="omni_moq_step", label="Bội số đóng gói mua hàng", fieldtype="Float", insert_after="min_order_qty", default="5"),
+			dict(fieldname="omni_min_stock", label="Tồn kho an toàn tối thiểu", fieldtype="Float", insert_after="omni_moq_step", default="5"),
+		],
+		"Warehouse": [
+			dict(fieldname="latitude", label="Vĩ độ", fieldtype="Float", insert_after="warehouse_name", precision="6"),
+			dict(fieldname="longitude", label="Kinh độ", fieldtype="Float", insert_after="latitude", precision="6"),
+		],
 		"Purchase Order": [
 			dict(fieldname="omni_purchase_plan", label="Kế hoạch mua hàng (AI)", fieldtype="Link", options="Purchase Plan",
 				insert_after="supplier", read_only=1, no_copy=1, in_standard_filter=1),
+		],
+		"POS Invoice": [
+			dict(fieldname="omni_applied_promo_label", label="Ưu đãi đang áp dụng", fieldtype="Data",
+				insert_after="coupon_code", read_only=1, no_copy=1),
+			dict(fieldname="omni_applied_coupon_code", label="Mã Coupon áp dụng", fieldtype="Data",
+				insert_after="omni_applied_promo_label", read_only=1, no_copy=1),
+			dict(fieldname="omni_promo_discount_amount", label="Tiền tiết kiệm từ ưu đãi", fieldtype="Currency",
+				insert_after="omni_applied_coupon_code", read_only=1, no_copy=1),
 		],
 	}
 	create_custom_fields(fields, update=True)
@@ -312,6 +347,7 @@ def ensure_settings(central):
 		"pickup_expiry_days": 5,
 		"return_window_days": 7,
 		"max_delivery_attempts": 3,
+		"default_shipper_max_orders": 5,
 		"ai_enabled": 1,
 		"ai_model": frappe.conf.get("openrouter_model") or "deepseek/deepseek-chat",
 		"ai_base_url": "https://openrouter.ai/api/v1",
@@ -529,13 +565,19 @@ def ensure_permissions():
 			"Delivery Note", "Payment Entry", "Batch", "Warehouse", "Item Price", "Price List", "Company",
 			"Sales Taxes and Charges Template"):
 		_grant(dt, ROLE_SALES_STAFF, read)
-	for dt in ("POS Profile", "Mode of Payment", "Company", "Sales Taxes and Charges Template"):
+	for dt in ("POS Profile", "Mode of Payment", "Company", "Sales Taxes and Charges Template", "Price List"):
 		_grant(dt, ROLE_STORE_MANAGER, read)
+	_grant("Item Price", ROLE_STORE_MANAGER, ("read", "write", "create", "print", "report"))
 	# khuyến mãi do quản lý điểm bán phụ trách
 	for dt in ("Pricing Rule", "Promotional Scheme", "Coupon Code", "Loyalty Program"):
 		_grant(dt, ROLE_STORE_MANAGER, ("read", "write", "create", "delete", "print", "report"))
 	_grant("Material Request", ROLE_STORE_MANAGER, entry)
 	_grant("Material Request", ROLE_SALES_STAFF, read)
+	# quản lý kho: quản lý bảng giá mua, thêm mới NCC và đọc chứng từ tham chiếu đối soát COD / hoàn hàng
+	for dt in ("Item Price", "Supplier"):
+		_grant(dt, ROLE_WAREHOUSE_MANAGER, ("read", "write", "create", "print", "report"))
+	for dt in ("Sales Invoice", "Payment Entry", "Mode of Payment", "Price List", "Company", "Account"):
+		_grant(dt, ROLE_WAREHOUSE_MANAGER, read)
 	# khách trên Webshop: chỉ đọc hồ sơ của chính mình (giới hạn trong omni_retail/permissions.py)
 	if frappe.db.exists("Role", "Customer"):
 		_grant("Customer", "Customer", ("read",))
@@ -571,6 +613,49 @@ def ensure_pos_access():
 			_grant(dt, role, read)
 
 
+def ensure_stock_report_access():
+	"""Tắt chế độ Prepared Report trên Stock Balance để hiển thị tồn kho realtime ngay khi mở,
+	đồng thời mở quyền xem báo cáo Tồn kho cho cả 3 vai trò vận hành trên Desk."""
+	if frappe.db.exists("Report", "Stock Balance"):
+		frappe.db.set_value(
+			"Report",
+			"Stock Balance",
+			{"prepared_report": 0, "disable_prepared_report_automation": 1},
+			update_modified=False,
+		)
+		existing_roles = set(
+			frappe.get_all(
+				"Has Role",
+				filters={"parenttype": "Report", "parent": "Stock Balance"},
+				pluck="role",
+			)
+		)
+		idx = len(existing_roles)
+		for role in (ROLE_WAREHOUSE_MANAGER, ROLE_STORE_MANAGER, ROLE_SALES_STAFF):
+			if frappe.db.exists("Role", role) and role not in existing_roles:
+				idx += 1
+				frappe.get_doc(
+					{
+						"doctype": "Has Role",
+						"parent": "Stock Balance",
+						"parenttype": "Report",
+						"parentfield": "roles",
+						"idx": idx,
+						"role": role,
+					}
+				).db_insert()
+	for dt in ("Stock Ledger Entry", "Bin", "Item"):
+		_grant(dt, ROLE_SALES_STAFF, ("read", "report"))
+	# Đảm bảo tất cả liên kết Report trên Workspace trỏ vào /app/query-report/<Report> thay vì Report Builder rỗng
+	frappe.db.sql(
+		"""
+		UPDATE `tabWorkspace Link`
+		SET is_query_report = 1
+		WHERE parent IN ('Điểm bán lẻ', 'Kho & Mua hàng') AND link_type = 'Report'
+		"""
+	)
+
+
 def _workspace(name, icon, roles, shortcuts, cards):
 	"""shortcuts: [(label, type, link_to, extra)]; cards: [(card label, [(label, link_type, link_to)])]"""
 	content = [{"id": frappe.generate_hash(length=10), "type": "header", "data": {"text": f'<span class="h4"><b>{name}</b></span>', "col": 12}}]
@@ -589,7 +674,15 @@ def _workspace(name, icon, roles, shortcuts, cards):
 			continue
 		link_rows.append({"type": "Card Break", "label": card, "link_count": len(links)})
 		for label, link_type, link_to in links:
-			link_rows.append({"type": "Link", "label": label, "link_type": link_type, "link_to": link_to})
+			link_rows.append(
+				{
+					"type": "Link",
+					"label": label,
+					"link_type": link_type,
+					"link_to": link_to,
+					"is_query_report": 1 if link_type == "Report" else 0,
+				}
+			)
 		content.append({"id": frappe.generate_hash(length=10), "type": "card", "data": {"card_name": card, "col": 4}})
 
 	exists = frappe.db.exists("Workspace", name)
@@ -660,9 +753,97 @@ def ensure_workspaces():
 	)
 
 
+def ensure_store_geo_data():
+	"""Cập nhật khu vực & tọa độ mẫu cho 3 chi nhánh hiện có nếu còn trống."""
+	defaults = {
+		"ClothShop Quận 1": {"city": "TP. Hồ Chí Minh", "district": "Quận 1", "latitude": 10.7731, "longitude": 106.7030},
+		"ClothShop Hải Châu": {"city": "Đà Nẵng", "district": "Quận Hải Châu", "latitude": 16.0604, "longitude": 108.2213},
+		"ClothShop Cầu Giấy": {"city": "Hà Nội", "district": "Quận Cầu Giấy", "latitude": 21.0368, "longitude": 105.7826},
+	}
+	for store_name, vals in defaults.items():
+		if not frappe.db.exists("Retail Store", store_name):
+			continue
+		cur = frappe.db.get_value("Retail Store", store_name, list(vals.keys()), as_dict=True) or {}
+		updates = {k: v for k, v in vals.items() if not cur.get(k)}
+		if updates:
+			frappe.db.set_value("Retail Store", store_name, updates, update_modified=False)
+
+
+def ensure_central_warehouse_geo_data():
+	central = frappe.db.get_single_value("Omni Retail Settings", "central_warehouse")
+	if not central or not frappe.db.exists("Warehouse", central):
+		return
+	warehouse = frappe.get_doc("Warehouse", central)
+	updates = {}
+	if not warehouse.get("latitude"):
+		updates["latitude"] = 10.7769
+	if not warehouse.get("longitude"):
+		updates["longitude"] = 106.7009
+	if updates:
+		frappe.db.set_value("Warehouse", central, updates, update_modified=False)
+
+
+def ensure_return_request_shortcut():
+	"""Thêm lối tắt Yêu cầu trả hàng / hoàn tiền (BORIS) vào Workspace Điểm bán lẻ."""
+	if not frappe.db.exists("DocType", "Return Request"):
+		return
+	label = "Yêu cầu trả hàng / hoàn tiền"
+	for name in ("Điểm bán lẻ",):
+		if not frappe.db.exists("Workspace", name):
+			continue
+		workspace = frappe.get_doc("Workspace", name)
+		if any(row.type == "DocType" and row.link_to == "Return Request" for row in workspace.shortcuts):
+			continue
+		workspace.append(
+			"shortcuts",
+			{
+				"label": label,
+				"type": "DocType",
+				"link_to": "Return Request",
+				"color": "Orange",
+				"stats_filter": json.dumps({"status": ["in", ["Chờ duyệt", "Chờ shipper lấy hàng hoàn", "Shipper đang lấy hàng hoàn", "Chờ nhận hàng hoàn", "Chờ hoàn tiền"]]}, ensure_ascii=False),
+			},
+		)
+		content = json.loads(workspace.content or "[]")
+		index = next(
+			(i for i, block in enumerate(content) if block.get("type") == "spacer"),
+			len(content),
+		)
+		content.insert(
+			index,
+			{
+				"id": frappe.generate_hash(length=10),
+				"type": "shortcut",
+				"data": {"shortcut_name": label, "col": 3},
+			},
+		)
+		workspace.content = json.dumps(content, ensure_ascii=False)
+		workspace.flags.ignore_links = True
+		workspace.save(ignore_permissions=True)
+
+
 def ensure_dashboard_workspace_shortcut():
 	label = "Bảng điều hành"
-	for name in ("Điểm bán lẻ", "Kho & Mua hàng"):
+	# Bảng điều hành (omni-dashboard) chỉ cấp quyền cho Quản lý điểm bán lẻ & System Manager;
+	# gỡ lối tắt khỏi Workspace Kho & Mua hàng nếu còn sót để Quản lý kho không bấm vào trang bị chặn.
+	if frappe.db.exists("Workspace", "Kho & Mua hàng"):
+		wh_ws = frappe.get_doc("Workspace", "Kho & Mua hàng")
+		kept_shortcuts = [
+			row for row in wh_ws.shortcuts if not (row.type == "Page" and row.link_to == "omni-dashboard")
+		]
+		wh_content = json.loads(wh_ws.content or "[]")
+		kept_content = [
+			block
+			for block in wh_content
+			if not (block.get("type") == "shortcut" and (block.get("data") or {}).get("shortcut_name") == label)
+		]
+		if len(kept_shortcuts) != len(wh_ws.shortcuts) or len(kept_content) != len(wh_content):
+			wh_ws.set("shortcuts", kept_shortcuts)
+			wh_ws.content = json.dumps(kept_content, ensure_ascii=False)
+			wh_ws.flags.ignore_links = True
+			wh_ws.save(ignore_permissions=True)
+
+	for name in ("Điểm bán lẻ",):
 		if not frappe.db.exists("Workspace", name):
 			continue
 
@@ -676,6 +857,45 @@ def ensure_dashboard_workspace_shortcut():
 		workspace.append(
 			"shortcuts",
 			{"label": label, "type": "Page", "link_to": "omni-dashboard", "color": "Grey"},
+		)
+		content = json.loads(workspace.content or "[]")
+		index = next(
+			(i for i, block in enumerate(content) if block.get("type") == "spacer"),
+			len(content),
+		)
+		content.insert(
+			index,
+			{
+				"id": frappe.generate_hash(length=10),
+				"type": "shortcut",
+				"data": {"shortcut_name": label, "col": 3},
+			},
+		)
+		workspace.content = json.dumps(content, ensure_ascii=False)
+		workspace.flags.ignore_links = True
+		workspace.save(ignore_permissions=True)
+
+
+def ensure_pos_shipper_shortcut():
+	"""Thêm lối tắt quản lý Shipper theo chi nhánh POS vào Workspace Điểm bán lẻ."""
+	if not frappe.db.exists("DocType", "POS Shipper"):
+		return
+	label = "Shipper theo POS"
+	for name in ("Điểm bán lẻ",):
+		if not frappe.db.exists("Workspace", name):
+			continue
+		workspace = frappe.get_doc("Workspace", name)
+		if any(row.type == "DocType" and row.link_to == "POS Shipper" for row in workspace.shortcuts):
+			continue
+		workspace.append(
+			"shortcuts",
+			{
+				"label": label,
+				"type": "DocType",
+				"link_to": "POS Shipper",
+				"color": "Blue",
+				"stats_filter": json.dumps({"is_active": 1}, ensure_ascii=False),
+			},
 		)
 		content = json.loads(workspace.content or "[]")
 		index = next(

@@ -38,16 +38,28 @@ def weekly_sales(weeks, today=None):
 
 
 def store_sales_by_warehouse(from_date, to_date):
-	"""Bán ra theo SKU/kho từ POS Invoice đã submit."""
+	"""Bán ra theo SKU/kho từ POS và Sales Invoice online đã submit."""
 	rows = frappe.db.sql(
 		"""
-		select pii.item_code, pii.warehouse, sum(pii.stock_qty) as qty
-		from `tabPOS Invoice Item` pii
-		join `tabPOS Invoice` pi on pi.name = pii.parent
-		where pi.docstatus = 1
-			and pi.posting_date >= %(from_date)s and pi.posting_date <= %(to_date)s
-			and ifnull(pii.warehouse, '') != ''
-		group by pii.item_code, pii.warehouse
+		SELECT item_code, warehouse, SUM(qty) AS qty
+		FROM (
+			SELECT pii.item_code, pii.warehouse, pii.stock_qty AS qty
+			FROM `tabPOS Invoice Item` pii
+			INNER JOIN `tabPOS Invoice` pi ON pi.name = pii.parent
+			WHERE pi.docstatus = 1 AND pi.posting_date >= %(from_date)s AND pi.posting_date <= %(to_date)s
+				AND IFNULL(pii.warehouse, '') != ''
+			UNION ALL
+			SELECT sii.item_code, COALESCE(NULLIF(rs.warehouse, ''), sii.warehouse) AS warehouse,
+				CASE WHEN si.is_return = 1 THEN -ABS(sii.stock_qty) ELSE sii.stock_qty END AS qty
+			FROM `tabSales Invoice Item` sii
+			INNER JOIN `tabSales Invoice` si ON si.name = sii.parent
+			INNER JOIN `tabSales Order` so ON so.name = sii.sales_order
+			LEFT JOIN `tabRetail Store` rs ON rs.name = so.omni_assigned_store
+			WHERE si.docstatus = 1 AND so.docstatus = 1 AND so.omni_is_online = 1
+				AND si.posting_date >= %(from_date)s AND si.posting_date <= %(to_date)s
+				AND IFNULL(COALESCE(NULLIF(rs.warehouse, ''), sii.warehouse), '') != ''
+		) sales
+		GROUP BY item_code, warehouse
 		""",
 		{"from_date": from_date, "to_date": to_date},
 		as_dict=True,
@@ -84,7 +96,7 @@ def actual_sales_by_item(from_date, to_date):
 def stock_levels():
 	"""{item_code: {"stock": tồn thực toàn hệ thống, "on_order": đang về theo PO}}"""
 	rows = frappe.db.sql(
-		"select item_code, sum(actual_qty) as stock, sum(ordered_qty) as on_order from `tabBin` group by item_code",
+		"select item_code, sum(greatest(actual_qty - reserved_qty, 0)) as stock, sum(ordered_qty) as on_order from `tabBin` group by item_code",
 		as_dict=True,
 	)
 	return {r.item_code: {"stock": flt(r.stock), "on_order": flt(r.on_order)} for r in rows}
@@ -97,7 +109,7 @@ def purchasable_items():
 		filters={"disabled": 0, "is_stock_item": 1, "has_variants": 0, "is_purchase_item": 1},
 		fields=[
 			"name", "item_name", "item_group", "variant_of", "lead_time_days",
-			"min_order_qty", "last_purchase_rate", "valuation_rate",
+			"min_order_qty", "omni_moq_step", "omni_min_stock", "last_purchase_rate", "valuation_rate",
 		],
 	)
 	default_supplier = {}
@@ -133,6 +145,8 @@ def purchasable_items():
 			template=it.variant_of or it.name,
 			lead_time_days=cint(it.lead_time_days),
 			min_order_qty=flt(it.min_order_qty),
+			moq_step=flt(it.omni_moq_step) or 5,
+			min_stock=flt(it.omni_min_stock) if it.omni_min_stock is not None else 5,
 			supplier=supplier,
 			rate=rate,
 		)

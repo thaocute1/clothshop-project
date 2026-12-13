@@ -1,11 +1,13 @@
 {
+	"id": "/shipper",
 	"name": "ClothShop Shipper",
 	"short_name": "Shipper",
-	"description": "Ứng dụng giao hàng ClothShop",
+	"description": "Ứng dụng giao hàng & lấy hàng hoàn ClothShop",
 	"lang": "vi",
 	"start_url": "/shipper",
-	"scope": "/shipper",
+	"scope": "/",
 	"display": "standalone",
+	"orientation": "portrait",
 	"background_color": "#fbf8f2",
 	"theme_color": "#243746",
 	"icons": [
