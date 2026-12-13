@@ -678,6 +678,87 @@
 			cartProto.make_customer_selector = function () {
 				origMakeCustomer.call(this);
 				this._omni_ensure_phone_bar();
+				this._omni_bind_cart_remove_event();
+			};
+		}
+
+		cartProto._omni_enhance_cart_row = function (item_data) {
+			if (!item_data || !item_data.name) return;
+			const $row = this.get_cart_item(item_data);
+			if (!$row || !$row.length) return;
+
+			// Chỉ hiển thị số lượng thuần (VD: "1" thay vì "1 Nos")
+			const qtyNum = flt(item_data.qty || 0);
+			const qtyText = Number.isInteger(qtyNum) ? String(qtyNum) : String(qtyNum);
+			$row.find(".item-qty span").text(qtyText);
+
+			// Thêm nút xóa nhanh từng sản phẩm khỏi giỏ hàng
+			if (!$row.find(".omni-cart-remove-btn").length) {
+				$row.append(
+					`<button type="button" class="omni-cart-remove-btn" data-row-name="${escapeHtml(
+						item_data.name
+					)}" title="Xóa khỏi giỏ hàng" aria-label="Xóa khỏi giỏ hàng">&times;</button>`
+				);
+			}
+		};
+
+		cartProto._omni_enhance_existing_cart_items = function () {
+			const frm = this.events && this.events.get_frm ? this.events.get_frm() : window.cur_pos && cur_pos.frm;
+			if (!frm || !frm.doc || !Array.isArray(frm.doc.items)) return;
+			frm.doc.items.forEach((row) => this._omni_enhance_cart_row(row));
+		};
+
+		cartProto._omni_bind_cart_remove_event = function () {
+			if (!this.$component || !this.$component.length) return;
+			const me = this;
+			this.$component.off("click.omniRemove", ".omni-cart-remove-btn");
+			this.$component.on("click.omniRemove", ".omni-cart-remove-btn", async function (e) {
+				e.preventDefault();
+				e.stopPropagation();
+
+				const rowName =
+					$(this).attr("data-row-name") || $(this).closest(".cart-item-wrapper").attr("data-row-name");
+				if (!rowName) return;
+
+				const frm = me.events && me.events.get_frm ? me.events.get_frm() : window.cur_pos && cur_pos.frm;
+				if (!frm || !frm.doc || !Array.isArray(frm.doc.items)) return;
+
+				const row = frm.doc.items.find((i) => i.name === rowName);
+				if (!row) return;
+
+				frappe.dom.freeze();
+				try {
+					await frappe.model.set_value(row.doctype, row.name, "qty", 0);
+					frappe.model.clear_doc(row.doctype, row.name);
+					if (window.cur_pos && typeof cur_pos.update_cart_html === "function") {
+						cur_pos.update_cart_html(row, true);
+					} else {
+						me.update_item_html(row, true);
+						me.update_totals_section(frm);
+					}
+					if (
+						window.cur_pos &&
+						cur_pos.item_details &&
+						cur_pos.item_details.name === row.name &&
+						typeof cur_pos.item_details.toggle_item_details_section === "function"
+					) {
+						cur_pos.item_details.toggle_item_details_section(null);
+					}
+				} catch (err) {
+					console.error(err);
+				} finally {
+					frappe.dom.unfreeze();
+				}
+			});
+		};
+
+		const origRenderCartItem = cartProto.render_cart_item;
+		if (typeof origRenderCartItem === "function") {
+			cartProto.render_cart_item = function (item_data, $item_to_update) {
+				const res = origRenderCartItem.call(this, item_data, $item_to_update);
+				this._omni_bind_cart_remove_event();
+				this._omni_enhance_cart_row(item_data);
+				return res;
 			};
 		}
 
@@ -769,41 +850,93 @@
 				clearInterval(this._omni_payos_timer);
 				this._omni_payos_timer = null;
 			}
+			this._omni_polling_inflight = false;
 			this._omni_watching_order_code = null;
 			this._omni_watching_invoice = null;
 		};
 
-		proto._omni_auto_submit_paid_invoice = function () {
+		proto._omni_auto_submit_paid_invoice = async function (orderCode) {
 			const frm = this.events && this.events.get_frm ? this.events.get_frm() : null;
 			if (!frm || !frm.doc || cint(frm.doc.docstatus) !== 0) return;
 			if (typeof this.validate_reqd_invoice_fields === "function" && !this.validate_reqd_invoice_fields()) {
+				if (orderCode) delete this._omni_completed_codes[String(orderCode)];
 				return;
 			}
+
+			const $submitBtn = this.$component ? this.$component.find(".omni-pay-submit-btn") : $();
+			const restoreBtn = () => {
+				if ($submitBtn.length) {
+					$submitBtn.prop("disabled", false).text("Hoàn tất đơn hàng");
+				}
+			};
+			if ($submitBtn.length) {
+				$submitBtn.prop("disabled", true).text("Đang hoàn tất đơn hàng...");
+			}
+
+			// Đảm bảo dòng Chuyển khoản có đủ số tiền trước khi Submit
+			const payments = frm.doc.payments || [];
+			const transferRow = payments.find((p) => isTransferPaymentRow(p));
+			const loyaltyAmt = cint(frm.doc.redeem_loyalty_points) ? flt(frm.doc.loyalty_amount) : 0;
+			const targetAmt = Math.max(0, getGrandTotal(frm.doc) - loyaltyAmt);
+			if (transferRow && Math.round(flt(transferRow.amount)) !== Math.round(targetAmt)) {
+				this._omni_switching = true;
+				try {
+					for (const p of payments) {
+						const val = p.name === transferRow.name ? targetAmt : 0;
+						await frappe.model.set_value(p.doctype, p.name, "amount", val);
+					}
+					if (frm.cscript && typeof frm.cscript.calculate_outstanding_amount === "function") {
+						frm.cscript.calculate_outstanding_amount();
+					}
+				} finally {
+					this._omni_switching = false;
+				}
+			}
+
+			const onFail = () => {
+				if (orderCode) delete this._omni_completed_codes[String(orderCode)];
+				restoreBtn();
+			};
 
 			// Tự động Submit thẳng không bật hộp thoại hỏi "Có / Không" khi PayOS đã xác nhận PAID
 			frappe.validated = true;
 			frm.script_manager.trigger("before_submit").then(() => {
-				if (!frappe.validated) return;
-				frm.save("Submit", (r) => {
-					if (r && !r.exc) {
-						if (frappe.utils && typeof frappe.utils.play_sound === "function") {
-							frappe.utils.play_sound("submit");
+				if (!frappe.validated) {
+					onFail();
+					return;
+				}
+				frm.save(
+					"Submit",
+					(r) => {
+						restoreBtn();
+						if (r && !r.exc) {
+							if (frappe.utils && typeof frappe.utils.play_sound === "function") {
+								frappe.utils.play_sound("submit");
+							}
+							frm.script_manager.trigger("on_submit");
+							if (window.cur_pos && cur_pos.order_summary) {
+								cur_pos.toggle_components(false);
+								cur_pos.order_summary.toggle_component(true);
+								cur_pos.order_summary.load_summary_of(frm.doc, true);
+							}
+							const invName =
+								(frm.doc && frm.doc.name) ||
+								(r.docs && r.docs[0] && r.docs[0].name) ||
+								"";
+							frappe.show_alert(
+								{
+									indicator: "green",
+									message: `✓ Đã tự động hoàn tất hóa đơn ${invName}!`,
+								},
+								5
+							);
+						} else {
+							onFail();
 						}
-						frm.script_manager.trigger("on_submit");
-						if (window.cur_pos && cur_pos.order_summary) {
-							cur_pos.toggle_components(false);
-							cur_pos.order_summary.toggle_component(true);
-							cur_pos.order_summary.load_summary_of(frm.doc, true);
-						}
-						frappe.show_alert(
-							{
-								indicator: "green",
-								message: `✓ Đã tự động hoàn tất hóa đơn ${(r.doc && r.doc.name) || frm.doc.name}!`,
-							},
-							5
-						);
-					}
-				});
+					},
+					null,
+					onFail
+				);
 			});
 		};
 
@@ -857,7 +990,7 @@
 
 			setTimeout(() => {
 				if (this.$component && this.$component.is(":visible")) {
-					this._omni_auto_submit_paid_invoice();
+					this._omni_auto_submit_paid_invoice(code);
 				}
 			}, 300);
 		};
@@ -877,13 +1010,11 @@
 				$checkBtn.prop("disabled", true).text("Đang kiểm tra...");
 			}
 
-			frappe
-				.call({
-					method: "omni_retail.pos.check_pos_payos_status",
-					freeze: false,
-					args: { order_code: code },
-				})
-				.then((r) => {
+			frappe.call({
+				method: "omni_retail.pos.check_pos_payos_status",
+				freeze: false,
+				args: { order_code: code },
+				callback: (r) => {
 					const res = (r && r.message) || {};
 					if (res.paid) {
 						this._omni_on_payos_paid(code, res.amount);
@@ -896,18 +1027,19 @@
 							3
 						);
 					}
-				})
-				.finally(() => {
+				},
+				always: () => {
 					this._omni_polling_inflight = false;
 					if (manual && $checkBtn.length) {
 						$checkBtn.prop("disabled", false).text("Kiểm tra ngay");
 					}
-				});
+				},
+			});
 		};
 
 		proto._omni_start_payos_watch = function (orderCode, invoiceName) {
 			this._omni_stop_payos_watch();
-			const code = String(orderCode || "").strip ? String(orderCode || "").trim() : String(orderCode || "");
+			const code = String(orderCode || "").trim();
 			if (!code || this._omni_completed_codes[code]) return;
 
 			this._omni_watching_order_code = code;
@@ -924,7 +1056,7 @@
 
 			this._omni_payos_timer = setInterval(() => {
 				this._omni_check_payos_once(false);
-			}, 3000);
+			}, 2000);
 		};
 
 		proto._omni_ensure_shell = function () {
@@ -1748,6 +1880,8 @@
 
 				if (isPayos) {
 					if (data.paid) {
+						this._omni_watching_order_code = String(data.order_code || "").trim();
+						this._omni_watching_invoice = doc.name || null;
 						this._omni_on_payos_paid(data.order_code, data.amount);
 					} else {
 						this._omni_start_payos_watch(data.order_code, doc.name);
@@ -1862,9 +1996,17 @@
 					cur_pos.item_selector._omni_load_promo_strip();
 					cur_pos.item_selector.load_items_data();
 				}
-				// Nếu Cart đã được tạo trước khi patch chạy, gắn ngay thanh tìm khách theo SĐT
-				if (window.cur_pos && cur_pos.cart && typeof cur_pos.cart._omni_ensure_phone_bar === "function") {
-					cur_pos.cart._omni_ensure_phone_bar();
+				// Nếu Cart đã được tạo trước khi patch chạy, gắn ngay thanh tìm khách theo SĐT & nút xóa giỏ hàng
+				if (window.cur_pos && cur_pos.cart) {
+					if (typeof cur_pos.cart._omni_ensure_phone_bar === "function") {
+						cur_pos.cart._omni_ensure_phone_bar();
+					}
+					if (typeof cur_pos.cart._omni_bind_cart_remove_event === "function") {
+						cur_pos.cart._omni_bind_cart_remove_event();
+					}
+					if (typeof cur_pos.cart._omni_enhance_existing_cart_items === "function") {
+						cur_pos.cart._omni_enhance_existing_cart_items();
+					}
 				}
 				// Nếu Payment đã được tạo trước khi patch chạy, khởi tạo luôn giao diện form mới
 				if (window.cur_pos && cur_pos.payment && !cur_pos.payment._omni_rebound) {
