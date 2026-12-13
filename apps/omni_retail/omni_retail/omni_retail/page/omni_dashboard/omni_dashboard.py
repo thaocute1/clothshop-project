@@ -340,3 +340,64 @@ def get_dashboard_data():
 			},
 		},
 	}
+
+
+@frappe.whitelist()
+def get_dashboard_home_data():
+	"""Return permission-checked records used by the dashboard landing view."""
+	_require_dashboard_access()
+	recent_orders = frappe.get_list(
+		"Sales Order",
+		filters={"docstatus": 1},
+		fields=["name", "customer", "customer_name", "grand_total", "omni_status", "omni_is_online", "status"],
+		order_by="modified desc",
+		page_length=5,
+	)
+
+	can_view_transfer_plans = frappe.has_permission("Transfer Plan", "read")
+	transfer_plans = []
+	if can_view_transfer_plans:
+		transfer_plans = frappe.get_list(
+			"Transfer Plan",
+			filters={"docstatus": ["!=", 2]},
+			fields=["name", "central_warehouse", "posting_date", "modified", "stock_entry", "docstatus"],
+			order_by="modified desc",
+			page_length=4,
+		)
+		plan_names = [plan.name for plan in transfer_plans]
+		if plan_names:
+			items = frappe.get_all(
+				"Transfer Plan Item",
+				filters={"parent": ["in", plan_names], "parenttype": "Transfer Plan", "parentfield": "items"},
+				fields=["parent", "from_warehouse", "to_warehouse", "item_code"],
+			)
+			warehouse_names = {
+				warehouse
+				for row in items
+				for warehouse in (row.from_warehouse, row.to_warehouse)
+				if warehouse
+			}
+			warehouse_labels = {
+				row.name: row.warehouse_name or row.name
+				for row in frappe.get_all(
+					"Warehouse", filters={"name": ["in", list(warehouse_names)]}, fields=["name", "warehouse_name"]
+				)
+			} if warehouse_names else {}
+			items_by_plan = {}
+			for row in items:
+				group = items_by_plan.setdefault(row.parent, {"item_codes": set(), "routes": []})
+				group["item_codes"].add(row.item_code)
+				route = f"{warehouse_labels.get(row.from_warehouse, row.from_warehouse)} → {warehouse_labels.get(row.to_warehouse, row.to_warehouse)}"
+				if route not in group["routes"]:
+					group["routes"].append(route)
+			for plan in transfer_plans:
+				group = items_by_plan.get(plan.name, {})
+				plan.item_count = len(group.get("item_codes", set()))
+				plan.route_label = ", ".join(group.get("routes", [])[:2]) or plan.central_warehouse
+				plan.modified_label = str(plan.posting_date or plan.modified or "")
+
+	return {
+		"recent_orders": recent_orders,
+		"transfer_plans": transfer_plans,
+		"can_view_transfer_plans": bool(can_view_transfer_plans),
+	}
