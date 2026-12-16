@@ -145,13 +145,16 @@
 				return;
 			}
 			frappe.call({
-				method: "webshop.webshop.shopping_cart.cart.apply_coupon_code",
+				method: "omni_retail.orders.checkout.apply_web_coupon",
 				type: "POST",
-				args: { applied_code: code, applied_referral_sales_partner: "" },
+				args: { coupon_code: code },
 				btn: this,
-			}).then(() => {
-				$("#sf-coupon-message").text("Đã áp dụng mã ưu đãi.");
+			}).then((r) => {
+				const res = (r && r.message) || {};
+				$("#sf-coupon-message").text(res.description ? `Đã áp dụng mã ưu đãi (${res.description}).` : "Đã áp dụng mã ưu đãi.");
 				loadCheckout();
+			}).catch((err) => {
+				$("#sf-coupon-message").text((err && err.message) || "Mã ưu đãi không hợp lệ.");
 			});
 		});
 		$("#sf-place-order").on("click", function () {
@@ -232,7 +235,7 @@
 			} else {
 				guide = `<div class="sf-rr-callout">
 					<b>Hướng dẫn gửi hoàn hàng về Kho trung tâm:</b><br>
-					Vui lòng đóng gói sản phẩm kèm mã yêu cầu <code>${esc(rr.name)}</code> gửi về <b>Kho trung tâm ClothShop</b>. Sau khi kho nhận hàng, quản lý sẽ chuyển khoản hoàn tiền cho bạn.
+					Vui lòng đóng gói sản phẩm kèm mã yêu cầu <code>${esc(rr.name)}</code> gửi về <b>Kho trung tâm MODAURA</b>. Sau khi kho nhận hàng, quản lý sẽ chuyển khoản hoàn tiền cho bạn.
 				</div>`;
 			}
 		} else if (rr.status === "Chờ hoàn tiền") {
@@ -280,7 +283,7 @@
 					<div class="sf-rr-radios">
 						<label class="sf-rr-radio-card">
 							<input type="radio" name="sf-rr-method" value="Trả tại chi nhánh (BORIS)" checked>
-							<span><b>Trả trực tiếp tại chi nhánh (BORIS)</b><small>Đem sản phẩm đến chi nhánh ClothShop gần nhất, kiểm tra &amp; nhận hoàn tiền nhanh</small></span>
+							<span><b>Trả trực tiếp tại chi nhánh (BORIS)</b><small>Đem sản phẩm đến chi nhánh MODAURA gần nhất, kiểm tra &amp; nhận hoàn tiền nhanh</small></span>
 						</label>
 						<label class="sf-rr-radio-card">
 							<input type="radio" name="sf-rr-method" value="Gửi vận chuyển về kho">

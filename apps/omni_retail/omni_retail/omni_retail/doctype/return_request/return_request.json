@@ -19,6 +19,8 @@
   "cb_reason",
   "reason",
   "customer_note",
+  "sb_items",
+  "items",
   "sb_refund",
   "refund_method",
   "refund_amount",
@@ -143,6 +145,19 @@
    "fieldname": "customer_note",
    "fieldtype": "Small Text",
    "label": "Ghi chú của khách hàng"
+  },
+  {
+   "depends_on": "eval:doc.request_type=='Trả hàng hoàn tiền'",
+   "fieldname": "sb_items",
+   "fieldtype": "Section Break",
+   "label": "Sản phẩm trả lại"
+  },
+  {
+   "depends_on": "eval:doc.request_type=='Trả hàng hoàn tiền'",
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Chi tiết sản phẩm hoàn trả",
+   "options": "Return Request Item"
   },
   {
    "fieldname": "sb_refund",
@@ -308,6 +323,7 @@
    "write": 1
   },
   {
+   "create": 1,
    "print": 1,
    "read": 1,
    "report": 1,

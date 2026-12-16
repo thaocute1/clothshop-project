@@ -24,6 +24,20 @@ def needs_login_redirect(path, user):
 	return any(path == prefix or path.startswith(prefix + "/") for prefix in LOGIN_REQUIRED_PREFIXES)
 
 
+def desk_redirect_target(path, user, roles):
+	"""Chặn user vận hành (quanly, kho, banhang, shipper) trượt vào Desk /app; giữ nguyên /app cho IT / System Manager."""
+	if user in ("Guest", "Administrator"):
+		return None
+	if "System Manager" in set(roles or ()):
+		return None
+	clean = (path or "").strip("/")
+	if clean != "app" and not clean.startswith("app/"):
+		return None
+	from omni_retail.permissions import resolve_home_page_for_roles
+
+	return resolve_home_page_for_roles(user, roles)
+
+
 class GuestLoginRedirect(RedirectPage):
 	def __init__(self, path=None, http_status_code=None):
 		super().__init__(path, 302)
@@ -33,4 +47,23 @@ class GuestLoginRedirect(RedirectPage):
 
 	def render(self):
 		frappe.flags.redirect_location = "/login?redirect-to=" + quote("/" + _request_path())
+		return super().render()
+
+
+class OperationalDeskRedirect(RedirectPage):
+	def __init__(self, path=None, http_status_code=None):
+		super().__init__(path, 302)
+
+	def can_render(self):
+		user = frappe.session.user
+		if user in ("Guest", "Administrator"):
+			return False
+		target = desk_redirect_target(_request_path(), user, frappe.get_roles(user))
+		if target:
+			self._target_url = target
+			return True
+		return False
+
+	def render(self):
+		frappe.flags.redirect_location = getattr(self, "_target_url", "/")
 		return super().render()

@@ -4,7 +4,7 @@ import frappe
 from frappe.model.document import Document
 from frappe.utils import add_days, cint, flt, now_datetime, nowdate
 
-from omni_retail.constants import ROLE_WAREHOUSE_MANAGER
+from omni_retail.constants import ROLE_STORE_MANAGER, ROLE_WAREHOUSE_MANAGER
 
 
 class PurchasePlan(Document):
@@ -22,9 +22,9 @@ class PurchasePlan(Document):
 		self.total_amount = total
 
 	def _require_manager(self):
-		roles = frappe.get_roles()
-		if ROLE_WAREHOUSE_MANAGER not in roles and "System Manager" not in roles:
-			frappe.throw("Chỉ Quản lý kho mới được duyệt kế hoạch mua hàng.", frappe.PermissionError)
+		roles = set(frappe.get_roles())
+		if frappe.session.user != "Administrator" and not roles.intersection({ROLE_STORE_MANAGER, ROLE_WAREHOUSE_MANAGER, "System Manager"}):
+			frappe.throw("Chỉ Chủ cửa hàng / Quản lý kho mới được duyệt kế hoạch mua hàng.", frappe.PermissionError)
 
 	def _po_names(self):
 		return [n for n in (self.purchase_orders or "").split("\n") if n.strip()]

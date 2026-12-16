@@ -33,6 +33,7 @@ web_include_css = [
 	"/assets/omni_retail/css/storefront.css",
 ]
 app_include_js = [
+	"/assets/omni_retail/js/desk_guard.js",
 	"/assets/omni_retail/js/omni_dashboard_cache.js?v=2",
 	"/assets/omni_retail/js/omni_sidebar.js?v=1",
 	"/assets/omni_retail/js/omni_assistant.js",
@@ -46,14 +47,24 @@ app_include_css = [
 	"/assets/omni_retail/css/omni_pos.css?v=4",
 ]
 
-# Trang chủ: Website Settings.home_page = "index"; riêng tài khoản shipper thuần vào /shipper
+# Trang chủ: Website Settings.home_page = "index"; điều hướng tự động theo Role khi đăng nhập
 get_website_user_home_page = "omni_retail.permissions.website_home_page"
+on_session_creation = "omni_retail.permissions.on_session_creation"
+before_request = [
+	"omni_retail.permissions.enforce_login_home_page",
+	"omni_retail.permissions.enforce_operational_desk_lock",
+]
 website_redirects = [
 	{"source": "/all-products", "target": "/shop"},
 	{"source": "/cart", "target": "/checkout"},
+	{"source": "/ops", "target": "/boss"},
 ]
-# Khách vãng lai vào /orders, /me... được chuyển tới đăng nhập thay vì trang 403
-page_renderer = ["omni_retail.guest_redirect.GuestLoginRedirect"]
+# Khách vãng lai vào /orders, /me... được chuyển tới đăng nhập thay vì trang 403;
+# vai trò vận hành (quanly, kho, banhang, shipper) không trượt về Desk /app
+page_renderer = [
+	"omni_retail.guest_redirect.GuestLoginRedirect",
+	"omni_retail.guest_redirect.OperationalDeskRedirect",
+]
 
 fixtures = [
 	{"dt": "Custom Field", "filters": [["fieldname", "like", "omni_%"]]},
@@ -70,6 +81,9 @@ doc_events = {
 	},
 	"Purchase Receipt": {
 		"before_submit": "omni_retail.stock.batch_utils.assign_batches_before_purchase_receipt_submit",
+	},
+	"Customer": {
+		"before_save": "omni_retail.customers.flag_customer_before_save",
 	},
 }
 

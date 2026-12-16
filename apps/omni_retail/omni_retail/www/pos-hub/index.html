@@ -1,0 +1,941 @@
+{% extends "omni_retail/templates/portal_base.html" %}
+
+{% block portal_header_actions %}
+<span id="hub-shift-badge" class="px-3 py-1.5 rounded-full text-sm font-bold bg-slate-100 text-[#0F172A]">Đang kiểm tra ca...</span>
+<select id="hub-profile-select" class="hidden min-h-[44px] px-3 text-base border border-slate-300 rounded-xl bg-white text-[#0F172A]"></select>
+<button type="button" id="btn-open-shift" class="hidden cs-btn cs-btn-sm cs-btn-success">
+	<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
+	<span>Mở ca làm việc</span>
+</button>
+<button type="button" id="btn-close-shift" class="cs-btn cs-btn-sm cs-btn-accent">
+	<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8V7m0 9v1m9-5a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+	<span>Chốt ca POS</span>
+</button>
+{% endblock %}
+
+{% block portal_content %}
+<div class="space-y-4">
+	<!-- 3 TAB NGHIỆP VỤ POS -->
+	<div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+		<button type="button" class="pos-tab-btn cs-btn cs-btn-primary justify-between px-4" data-tab="quick_pos">
+			<span class="flex items-center gap-2">
+				<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+				<span>Bán hàng POS</span>
+			</span>
+		</button>
+		<button type="button" class="pos-tab-btn cs-btn cs-btn-outline justify-between px-4" data-tab="bopis">
+			<span class="flex items-center gap-2">
+				<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
+				<span>Bàn giao BOPIS</span>
+			</span>
+			<span id="bopis-count-badge" class="px-2.5 py-0.5 rounded-full text-sm bg-slate-200 text-[#0F172A]">0</span>
+		</button>
+		<button type="button" class="pos-tab-btn cs-btn cs-btn-outline justify-between px-4" data-tab="boris">
+			<span class="flex items-center gap-2">
+				<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+				<span>Đổi trả BORIS</span>
+			</span>
+		</button>
+	</div>
+
+	<!-- TAB 1: BÁN HÀNG TẠI QUẦY -->
+	<section id="panel-quick_pos" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+		<!-- Danh sách sản phẩm kèm ảnh to rõ -->
+		<div class="lg:col-span-7 xl:col-span-8 cs-card p-4 space-y-4">
+			<div class="flex flex-wrap items-center gap-3">
+				<input id="pos-search" type="text" placeholder="Quét mã vạch, nhập SKU hoặc tên sản phẩm..."
+					class="flex-1 min-w-[240px] min-h-[48px] px-4 text-base border border-slate-300 rounded-xl bg-white focus:outline-none focus:border-[#1E3A5F]">
+				<select id="pos-item-group" class="min-h-[48px] px-4 text-base border border-slate-300 rounded-xl bg-white">
+					<option value="">Tất cả loại hàng</option>
+				</select>
+				<button type="button" id="btn-pos-reload" class="cs-btn cs-btn-sm cs-btn-outline">Làm mới</button>
+			</div>
+
+			<div id="pos-catalog-grid" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 max-h-[calc(100vh-270px)] overflow-y-auto pr-1">
+				<div class="col-span-full py-12 text-center text-[#475569]">Đang tải danh sách sản phẩm...</div>
+			</div>
+		</div>
+
+		<!-- Giỏ hàng & Thanh toán bên phải -->
+		<div class="lg:col-span-5 xl:col-span-4 cs-card p-4 flex flex-col gap-4">
+			<div class="flex items-center justify-between border-b border-slate-200 pb-3">
+				<h2 class="text-[20px] font-extrabold text-[#0F172A] m-0">Giỏ hàng</h2>
+				<button type="button" id="btn-clear-cart" class="text-base font-bold text-[#B91C1C] hover:underline">Làm trống</button>
+			</div>
+
+			<!-- Tìm khách thành viên -->
+			<div class="bg-slate-50 rounded-xl p-3 border border-slate-200 space-y-2">
+				<div class="flex items-center gap-2">
+					<input id="pos-cust-phone" type="text" placeholder="Số điện thoại khách hàng..."
+						class="flex-1 min-h-[44px] px-3 text-base border border-slate-300 rounded-xl bg-white">
+					<button type="button" id="btn-lookup-cust" class="cs-btn cs-btn-sm cs-btn-primary">Tìm</button>
+				</div>
+				<div id="pos-cust-display" class="text-base text-[#475569]">
+					Khách hàng: <b class="text-[#0F172A]">Khách lẻ</b>
+				</div>
+			</div>
+
+			<!-- Danh sách món trong giỏ -->
+			<div id="pos-cart-list" class="flex-1 min-h-[180px] max-h-[280px] overflow-y-auto divide-y divide-slate-200">
+				<div class="py-10 text-center text-[#475569]">Giỏ hàng trống.</div>
+			</div>
+
+			<!-- Tổng tiền & Mã ưu đãi & 2 nút thanh toán nổi bật -->
+			<div class="border-t border-slate-200 pt-3 space-y-3">
+				<div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+					<div class="flex items-center justify-between gap-2">
+						<span class="text-sm font-bold text-[#475569]">Mã giảm giá / Voucher</span>
+						<div id="pos-quick-coupons" class="flex flex-wrap gap-1 justify-end"></div>
+					</div>
+					<div class="flex gap-2">
+						<input id="pos-coupon-input" type="text" placeholder="Nhập mã ưu đãi..."
+							class="flex-1 min-h-[42px] px-3 text-sm font-bold uppercase border border-slate-300 rounded-xl bg-white">
+						<button type="button" id="btn-pos-apply-coupon" class="cs-btn cs-btn-sm cs-btn-outline">Áp dụng</button>
+						<button type="button" id="btn-pos-clear-coupon" class="hidden cs-btn cs-btn-sm cs-btn-outline text-[#B91C1C]">Gỡ</button>
+					</div>
+					<div id="pos-coupon-status" class="text-xs font-semibold text-[#15803D] hidden"></div>
+				</div>
+
+				<div class="flex justify-between items-center text-base text-[#475569]">
+					<span>Tổng số lượng:</span>
+					<b id="pos-total-qty" class="text-[#0F172A] cs-num">0</b>
+				</div>
+				<div class="flex justify-between items-center text-base text-[#475569]">
+					<span>Tạm tính:</span>
+					<b id="pos-subtotal" class="text-[#0F172A] cs-num">0 đ</b>
+				</div>
+				<div id="pos-discount-row" class="hidden flex justify-between items-center text-base text-[#15803D]">
+					<span>Giảm giá ưu đãi:</span>
+					<b id="pos-discount-amt" class="cs-num">-0 đ</b>
+				</div>
+				<div class="flex justify-between items-center text-[24px] font-extrabold text-[#1E3A5F]">
+					<span>Tổng thanh toán:</span>
+					<span id="pos-grand-total" class="cs-num">0 đ</span>
+				</div>
+
+				<div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+					<div class="flex items-center justify-between gap-2">
+						<label class="text-base font-semibold text-[#475569]">Tiền khách đưa:</label>
+						<input id="pos-cash-given" type="number" min="0" step="1000" placeholder="0"
+							class="w-40 min-h-[44px] px-3 text-right text-lg font-extrabold border border-slate-300 rounded-xl bg-white cs-num">
+					</div>
+					<div class="flex items-center justify-between text-base">
+						<span class="text-[#475569]">Tiền trả lại:</span>
+						<b id="pos-cash-change" class="text-[#15803D] text-lg cs-num">0 đ</b>
+					</div>
+				</div>
+
+				<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+					<button type="button" id="btn-pay-cash" class="cs-btn cs-btn-success min-h-[54px] text-base">
+						<svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+						<span>Thu tiền mặt</span>
+					</button>
+					<button type="button" id="btn-pay-qr" class="cs-btn cs-btn-primary min-h-[54px] text-base">
+						<svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+						<span>Hiện mã QR PayOS</span>
+					</button>
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<!-- TAB 2: KHÁCH LẤY HÀNG ĐẶT TRƯỚC -->
+	<section id="panel-bopis" class="hidden cs-card p-5 space-y-4">
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<div>
+				<h2 class="text-[22px] font-extrabold text-[#0F172A] m-0">Bàn giao đơn nhận tại cửa hàng (BOPIS)</h2>
+				<p class="text-base text-[#475569] m-0 mt-0.5">Tra cứu theo mã đơn hàng hoặc 4 số cuối số điện thoại</p>
+			</div>
+			<div class="flex flex-wrap items-center gap-3">
+				<input id="bopis-search" type="text" placeholder="Nhập 4 số cuối SĐT hoặc mã đơn..."
+					class="w-72 min-h-[48px] px-4 text-base border border-slate-300 rounded-xl">
+				<label class="text-base text-[#475569] flex items-center gap-2 cursor-pointer">
+					<input id="bopis-all-stores" type="checkbox" class="w-5 h-5 rounded"> Xem tất cả chi nhánh
+				</label>
+				<button type="button" id="btn-bopis-search" class="cs-btn cs-btn-primary">Tìm đơn</button>
+			</div>
+		</div>
+		<div id="bopis-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+	</section>
+
+	<!-- TAB 3: KHÁCH TRẢ HÀNG -->
+	<section id="panel-boris" class="hidden cs-card p-5 space-y-4">
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<div>
+				<h2 class="text-[22px] font-extrabold text-[#0F172A] m-0">Đổi trả &amp; Hoàn tiền tại quầy (BORIS)</h2>
+				<p class="text-base text-[#475569] m-0 mt-0.5">Áp dụng cho đơn hoàn tất trong 7 ngày</p>
+			</div>
+			<div class="flex flex-wrap items-center gap-3">
+				<input id="boris-search" type="text" placeholder="Nhập 4 số cuối SĐT hoặc mã đơn..."
+					class="w-72 min-h-[48px] px-4 text-base border border-slate-300 rounded-xl">
+				<button type="button" id="btn-boris-search" class="cs-btn cs-btn-primary">Tìm đơn</button>
+			</div>
+		</div>
+		<div id="boris-list" class="space-y-4"></div>
+	</section>
+</div>
+
+<!-- Modal Mã QR PayOS -->
+<div id="modal-payos" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+	<div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+		<div class="flex justify-between items-center">
+			<h3 class="text-[20px] font-extrabold text-[#0F172A] m-0">Thanh toán QR PayOS</h3>
+			<button type="button" id="btn-payos-cancel" class="text-slate-400 hover:text-[#0F172A] font-bold text-2xl">&times;</button>
+		</div>
+		<div id="payos-qr-body" class="text-center space-y-2 py-2"></div>
+		<div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200">
+			<button type="button" id="btn-payos-check" class="cs-btn cs-btn-outline">Kiểm tra giao dịch</button>
+			<button type="button" id="btn-payos-manual-confirm" class="cs-btn cs-btn-success">Ghi nhận đã thu</button>
+		</div>
+	</div>
+</div>
+
+<!-- Modal Chốt ca cuối ngày -->
+<div id="modal-close-shift" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+	<div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+		<div class="flex justify-between items-center border-b border-slate-200 pb-3">
+			<h3 class="text-[20px] font-extrabold text-[#0F172A] m-0">Chốt ca &amp; Kiểm đếm quỹ tiền mặt</h3>
+			<button type="button" id="btn-close-modal-x" class="text-slate-400 hover:text-[#0F172A] font-bold text-2xl">&times;</button>
+		</div>
+		<div id="close-shift-body" class="space-y-3 text-base"></div>
+		<div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200">
+			<button type="button" id="btn-close-shift-cancel" class="cs-btn cs-btn-outline">Hủy</button>
+			<button type="button" id="btn-close-shift-submit" class="cs-btn cs-btn-accent">Hoàn tất chốt ca</button>
+		</div>
+	</div>
+</div>
+
+<!-- Modal Mở ca -->
+<div id="modal-open-shift" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+	<div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+		<h3 class="text-[20px] font-extrabold text-[#0F172A] m-0">Mở ca bán hàng</h3>
+		<div>
+			<label class="block text-base font-bold text-[#0F172A] mb-2">Tiền lẻ đầu ca trong két (đ)</label>
+			<input id="open-shift-cash" type="number" min="0" step="10000" value="1000000"
+				class="w-full min-h-[48px] px-4 border border-slate-300 rounded-xl text-lg font-extrabold text-right cs-num">
+		</div>
+		<div class="grid grid-cols-2 gap-3">
+			<button type="button" id="btn-open-shift-cancel" class="cs-btn cs-btn-outline">Hủy</button>
+			<button type="button" id="btn-open-shift-submit" class="cs-btn cs-btn-success">Mở ca ngay</button>
+		</div>
+	</div>
+</div>
+{% endblock %}
+
+{% block portal_script %}
+<script>
+frappe.ready(function () {
+	const esc = (s) => frappe.utils.escape_html(s == null ? "" : String(s));
+	const money = (v) => `${new Intl.NumberFormat("vi-VN").format(Math.round(Number(v) || 0))} đ`;
+
+	const state = {
+		ctx: null,
+		posProfile: null,
+		catalog: [],
+		cart: [],
+		customer: null,
+		couponCode: "",
+		couponDiscount: 0,
+		couponDesc: "",
+		availableCoupons: [],
+		activeTab: "quick_pos",
+		payosTimer: null,
+		payosOrderCode: null,
+		closingSummary: null,
+	};
+
+	function toast(msg, indicator = "green") {
+		frappe.show_alert({ message: esc(msg), indicator });
+	}
+
+	function showErr(err) {
+		const msg = (err && err.message) || "Không thể hoàn tất thao tác. Vui lòng thử lại.";
+		frappe.msgprint({ title: "Thông báo", indicator: "red", message: esc(msg) });
+	}
+
+	function activateTab(tab) {
+		state.activeTab = tab;
+		$(".pos-tab-btn").each(function () {
+			const isMe = $(this).data("tab") === tab;
+			$(this).toggleClass("cs-btn-primary", isMe).toggleClass("cs-btn-outline", !isMe);
+		});
+		$("#panel-quick_pos, #panel-bopis, #panel-boris").addClass("hidden");
+		$(`#panel-${tab}`).removeClass("hidden");
+		$("[data-portal-nav]").removeClass("is-active");
+		$(`[data-portal-nav="${tab}"]`).addClass("is-active");
+		if (tab === "bopis") loadBopisOrders().catch(showErr);
+		if (tab === "boris") loadBorisOrders().catch(showErr);
+	}
+
+	async function loadContext(profileName = null) {
+		const r = await frappe.call({
+			method: "omni_retail.pos_hub.get_pos_hub_context",
+			args: profileName ? { pos_profile: profileName } : {},
+		});
+		const ctx = r.message || {};
+		state.ctx = ctx;
+		state.posProfile = ctx.pos_profile;
+		state.customer = ctx.default_customer || "Khách lẻ";
+
+		if (ctx.opening_entry) {
+			$("#hub-shift-badge")
+				.text("Ca đang mở")
+				.removeClass("bg-amber-100 text-amber-800")
+				.addClass("bg-emerald-100 text-[#15803D]");
+			$("#btn-open-shift").addClass("hidden");
+			$("#btn-close-shift").removeClass("hidden");
+		} else {
+			$("#hub-shift-badge")
+				.text("Chưa mở ca")
+				.removeClass("bg-emerald-100 text-[#15803D]")
+				.addClass("bg-amber-100 text-amber-800");
+			$("#btn-open-shift").removeClass("hidden");
+		}
+
+		const profiles = ctx.available_profiles || [];
+		if (profiles.length > 1) {
+			$("#hub-profile-select")
+				.removeClass("hidden")
+				.html(profiles.map((p) => `<option value="${esc(p.name)}" ${p.name === ctx.pos_profile ? "selected" : ""}>${esc(p.name)}</option>`).join(""));
+		}
+
+		const groups = ctx.item_groups || [];
+		$("#pos-item-group").html(
+			'<option value="">Tất cả loại hàng</option>' +
+			groups.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join("")
+		);
+
+		await Promise.all([loadCatalog(), loadBopisOrders(), loadPosPromotions()]);
+	}
+
+	async function loadPosPromotions() {
+		try {
+			const r = await frappe.call({ method: "omni_retail.pos_hub.get_pos_hub_promotions" });
+			state.availableCoupons = (r.message && r.message.coupons) || [];
+			$("#pos-quick-coupons").html(
+				state.availableCoupons.slice(0, 4).map((c) =>
+					`<button type="button" class="pos-coupon-pill px-2 py-0.5 text-xs font-bold rounded-full border border-slate-300 bg-white hover:bg-slate-100 text-[#1E3A5F]" data-code="${esc(c.coupon_code)}">${esc(c.coupon_code)} (${esc(c.short_label)})</button>`
+				).join("")
+			);
+		} catch (e) {}
+	}
+
+	async function loadCatalog(autoAddExact = false) {
+		const search = $("#pos-search").val() || "";
+		const itemGroup = $("#pos-item-group").val() || "";
+		const r = await frappe.call({
+			method: "omni_retail.pos_hub.get_pos_catalog",
+			args: { pos_profile: state.posProfile, search, item_group: itemGroup },
+		});
+		state.catalog = r.message || [];
+		if (autoAddExact) {
+			const exact = state.catalog.find((it) => it.exact_match);
+			if (exact) {
+				addToCart(exact);
+				$("#pos-search").val("");
+				return loadCatalog(false);
+			}
+		}
+		renderCatalog();
+	}
+
+	function renderCatalog() {
+		const $grid = $("#pos-catalog-grid");
+		if (!state.catalog.length) {
+			$grid.html('<div class="col-span-full py-12 text-center text-[#475569]">Không tìm thấy sản phẩm phù hợp.</div>');
+			return;
+		}
+		$grid.html(
+			state.catalog
+				.map((it) => {
+					const outOfStock = it.is_stock_item && it.available_qty <= 0;
+					const qtyBadge = outOfStock
+						? '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-[#B91C1C]">Hết hàng</span>'
+						: `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-[#15803D]">Còn ${it.available_qty}</span>`;
+					return `<button type="button" class="pos-add-item text-left border border-slate-200 rounded-2xl p-2.5 hover:border-[#1E3A5F] hover:shadow-md transition flex flex-col justify-between gap-2 bg-white ${outOfStock ? "opacity-55" : ""}" data-code="${esc(it.item_code)}">
+						<div>
+							<img src="${esc(it.image)}" alt="${esc(it.item_name)}" class="w-full h-36 object-cover rounded-xl bg-slate-100 mb-2">
+							<div class="text-base font-bold text-[#0F172A] leading-snug line-clamp-2">${esc(it.item_name)}</div>
+							<div class="text-xs text-[#475569] mt-0.5">${esc(it.item_code)}</div>
+						</div>
+						<div class="flex items-center justify-between gap-1 pt-1">
+							<span class="text-base font-extrabold text-[#D65B45] cs-num">${money(it.rate)}</span>
+							${qtyBadge}
+						</div>
+					</button>`;
+				})
+				.join("")
+		);
+	}
+
+	function addToCart(item) {
+		if (item.is_stock_item && item.available_qty <= 0) {
+			toast(`Sản phẩm ${item.item_name} tại cửa hàng đã hết.`, "orange");
+			return;
+		}
+		const existing = state.cart.find((c) => c.item_code === item.item_code);
+		if (existing) {
+			if (item.is_stock_item && existing.qty + 1 > item.available_qty) {
+				toast(`Chỉ còn ${item.available_qty} sản phẩm trong kho cửa hàng.`, "orange");
+				return;
+			}
+			existing.qty += 1;
+		} else {
+			state.cart.push({
+				item_code: item.item_code,
+				item_name: item.item_name,
+				rate: item.rate,
+				qty: 1,
+				available_qty: item.available_qty,
+				is_stock_item: item.is_stock_item,
+			});
+		}
+		renderCart();
+	}
+
+	function renderCart() {
+		const $list = $("#pos-cart-list");
+		if (!state.cart.length) {
+			$list.html('<div class="py-10 text-center text-[#475569]">Chưa chọn sản phẩm nào.</div>');
+			$("#pos-total-qty").text("0");
+			$("#pos-subtotal").text("0 đ");
+			$("#pos-discount-row").addClass("hidden");
+			$("#pos-grand-total").text("0 đ");
+			$("#pos-cash-change").text("0 đ");
+			return;
+		}
+		let totalQty = 0;
+		let totalAmt = 0;
+		$list.html(
+			state.cart
+				.map((c, idx) => {
+					totalQty += c.qty;
+					totalAmt += c.qty * c.rate;
+					return `<div class="py-3 flex items-center justify-between gap-2">
+						<div class="min-w-0 flex-1">
+							<div class="text-base font-bold text-[#0F172A] truncate">${esc(c.item_name)}</div>
+							<div class="text-sm text-[#475569] cs-num">${money(c.rate)} &times; ${c.qty} = <b class="text-[#0F172A]">${money(c.qty * c.rate)}</b></div>
+						</div>
+						<div class="flex items-center gap-1.5">
+							<button type="button" class="cart-dec w-10 h-10 rounded-xl border border-slate-300 bg-slate-50 text-lg font-extrabold" data-idx="${idx}">&minus;</button>
+							<span class="w-7 text-center text-base font-extrabold cs-num">${c.qty}</span>
+							<button type="button" class="cart-inc w-10 h-10 rounded-xl border border-slate-300 bg-slate-50 text-lg font-extrabold" data-idx="${idx}">+</button>
+							<button type="button" class="cart-del ml-1 w-9 h-10 text-[#B91C1C] text-xl font-extrabold" data-idx="${idx}">&times;</button>
+						</div>
+					</div>`;
+				})
+				.join("")
+		);
+		const disc = Math.min(totalAmt, Number(state.couponDiscount || 0));
+		const grand = Math.max(0, totalAmt - disc);
+		$("#pos-total-qty").text(totalQty);
+		$("#pos-subtotal").text(money(totalAmt));
+		if (disc > 0) {
+			$("#pos-discount-row").removeClass("hidden");
+			$("#pos-discount-amt").text(`-${money(disc)}`);
+		} else {
+			$("#pos-discount-row").addClass("hidden");
+		}
+		$("#pos-grand-total").text(money(grand));
+		const given = Number($("#pos-cash-given").val() || 0);
+		$("#pos-cash-change").text(money(Math.max(0, given - grand)));
+	}
+
+	function cartTotalAmount() {
+		const sub = state.cart.reduce((s, c) => s + c.qty * c.rate, 0);
+		return Math.max(0, sub - Math.min(sub, Number(state.couponDiscount || 0)));
+	}
+
+	async function applyPosCoupon(rawCode) {
+		const code = (rawCode || $("#pos-coupon-input").val() || "").trim().toUpperCase();
+		if (!code) return toast("Vui lòng nhập mã giảm giá.", "orange");
+		if (!state.cart.length) return toast("Vui lòng thêm sản phẩm vào giỏ trước.", "orange");
+		$("#pos-coupon-input").val(code);
+		const r = await frappe.call({
+			method: "omni_retail.pos_hub.preview_pos_coupon",
+			args: {
+				coupon_code: code,
+				items: JSON.stringify(state.cart.map((c) => ({ item_code: c.item_code, qty: c.qty, rate: c.rate }))),
+				customer: state.customer,
+			},
+		});
+		const res = r.message || {};
+		if (!res.ok) {
+			state.couponCode = "";
+			state.couponDiscount = 0;
+			state.couponDesc = "";
+			$("#pos-coupon-status").text(res.message || "Mã không hợp lệ").removeClass("hidden text-[#15803D]").addClass("text-[#B91C1C]");
+			$("#btn-pos-clear-coupon").addClass("hidden");
+			renderCart();
+			return;
+		}
+		state.couponCode = res.coupon_code;
+		state.couponDiscount = Number(res.discount_amount || 0);
+		state.couponDesc = res.description || "";
+		$("#pos-coupon-status").text(`Đã áp dụng ${res.coupon_code} (${res.description}: -${money(res.discount_amount)})`).removeClass("hidden text-[#B91C1C]").addClass("text-[#15803D]");
+		$("#btn-pos-clear-coupon").removeClass("hidden");
+		renderCart();
+	}
+
+	function clearPosCoupon() {
+		state.couponCode = "";
+		state.couponDiscount = 0;
+		state.couponDesc = "";
+		$("#pos-coupon-input").val("");
+		$("#pos-coupon-status").addClass("hidden").text("");
+		$("#btn-pos-clear-coupon").addClass("hidden");
+		renderCart();
+	}
+
+	async function finalizePosSale(paymentMode, payosOrderCode = null, payosReference = null) {
+		const total = cartTotalAmount();
+		const cashGiven = Number($("#pos-cash-given").val() || 0) || total;
+		const r = await frappe.call({
+			method: "omni_retail.pos_hub.create_and_submit_pos_invoice",
+			args: {
+				pos_profile: state.posProfile,
+				items: JSON.stringify(state.cart.map((c) => ({ item_code: c.item_code, qty: c.qty, rate: c.rate }))),
+				payment_mode: paymentMode,
+				cash_received: cashGiven,
+				customer: state.customer,
+				coupon_code: state.couponCode || undefined,
+				payos_order_code: payosOrderCode,
+				payos_reference: payosReference,
+				auto_open: 1,
+			},
+			freeze: true,
+			freeze_message: "Đang xuất hóa đơn cho khách...",
+		});
+		const res = r.message || {};
+		stopPayosPolling();
+		$("#modal-payos").addClass("hidden");
+		state.cart = [];
+		clearPosCoupon();
+		$("#pos-cash-given").val("");
+		renderCart();
+		toast(`Đã thanh toán thành công ${money(res.grand_total)}!`, "green");
+		await loadContext(state.posProfile);
+	}
+
+	function stopPayosPolling() {
+		if (state.payosTimer) {
+			clearInterval(state.payosTimer);
+			state.payosTimer = null;
+		}
+		state.payosOrderCode = null;
+	}
+
+	async function startPayosFlow() {
+		const amount = Math.round(cartTotalAmount());
+		const r = await frappe.call({
+			method: "omni_retail.pos.get_pos_transfer_qr",
+			args: { amount, invoice_name: `POSHUB-${Date.now()}`, customer_name: state.customer },
+			freeze: true,
+			freeze_message: "Đang tạo mã QR thanh toán...",
+		});
+		const data = r.message || {};
+		if (!data.configured || !data.qr_url) {
+			return frappe.msgprint(esc(data.message || "Chưa cấu hình thanh toán chuyển khoản."));
+		}
+		state.payosOrderCode = data.order_code || null;
+		$("#payos-qr-body").html(`
+			<img src="${esc(data.qr_url)}" class="w-60 h-60 mx-auto rounded-xl border border-slate-200 object-contain bg-white p-1">
+			<div class="text-2xl font-extrabold text-[#D65B45] cs-num">${money(data.amount)}</div>
+			<div class="text-sm text-[#475569]">${esc(data.bank_id || "")} · ${esc(data.account_no || "")} · ${esc(data.account_name || "")}</div>
+			${data.provider === "payos" ? '<div class="text-base text-[#15803D] font-bold animate-pulse">Đang chờ khách quét mã thanh toán...</div>' : ""}
+		`);
+		$("#modal-payos").removeClass("hidden");
+
+		if (data.paid) {
+			return finalizePosSale("Chuyển khoản", state.payosOrderCode, data.reference || `PAYOS-${state.payosOrderCode}`);
+		}
+		if (data.provider === "payos" && state.payosOrderCode) {
+			state.payosTimer = setInterval(checkPayosOnce, 3000);
+		}
+	}
+
+	async function checkPayosOnce() {
+		if (!state.payosOrderCode) return;
+		const r = await frappe.call({
+			method: "omni_retail.pos.check_pos_payos_status",
+			args: { order_code: state.payosOrderCode },
+		});
+		const res = r.message || {};
+		if (res.paid) {
+			await finalizePosSale("Chuyển khoản", state.payosOrderCode, res.reference);
+		}
+	}
+
+	if (frappe.realtime && frappe.realtime.on) {
+		frappe.realtime.on("omni_pos_payos_paid", (msg) => {
+			if (state.payosOrderCode && msg && String(msg.order_code) === String(state.payosOrderCode)) {
+				finalizePosSale("Chuyển khoản", state.payosOrderCode, msg.reference);
+			}
+		});
+	}
+
+	async function loadBopisOrders() {
+		const query = $("#bopis-search").val() || "";
+		const includeAll = $("#bopis-all-stores").is(":checked") ? 1 : 0;
+		const storeName = state.ctx && state.ctx.store ? state.ctx.store.name : null;
+		const r = await frappe.call({
+			method: "omni_retail.pos_hub.search_bopis_orders",
+			args: { query, store: storeName, include_all_stores: includeAll },
+		});
+		const rows = r.message || [];
+		$("#bopis-count-badge").text(rows.length);
+		const $list = $("#bopis-list");
+		if (!rows.length) {
+			$list.html('<div class="col-span-full py-10 text-center text-[#475569]">Không có đơn nào đang chờ khách đến lấy.</div>');
+			return;
+		}
+		$list.html(
+			rows
+				.map((o) => {
+					const itemsHtml = (o.items || []).map((i) => `<li>${esc(i.item_name)} &times; <b>${i.qty}</b></li>`).join("");
+					const payBadge = o.collect_amount > 0
+						? `<span class="px-3 py-1 rounded-full text-sm font-bold bg-amber-100 text-amber-800">Thu thêm tại quầy: ${money(o.collect_amount)}</span>`
+						: '<span class="px-3 py-1 rounded-full text-sm font-bold bg-emerald-100 text-[#15803D]">Khách đã trả tiền</span>';
+					return `<div class="border border-slate-200 rounded-2xl p-4 bg-slate-50/50 space-y-3">
+						<div class="flex flex-wrap items-start justify-between gap-2">
+							<div>
+								<div class="text-lg font-extrabold text-[#0F172A]">${esc(o.customer_name)}</div>
+								<div class="text-sm text-[#475569]">SĐT: <b>${esc(o.phone || "—")}</b> · Mã đơn: ${esc(o.name)}</div>
+							</div>
+							${payBadge}
+						</div>
+						<ul class="text-base text-[#0F172A] list-disc pl-5 space-y-1">${itemsHtml}</ul>
+						<div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200">
+							<span class="text-xl font-extrabold text-[#D65B45] cs-num">${money(o.grand_total)}</span>
+							<button type="button" class="btn-bopis-handover cs-btn cs-btn-sm cs-btn-success" data-order="${esc(o.name)}">
+								Hoàn tất bàn giao BOPIS
+							</button>
+						</div>
+					</div>`;
+				})
+				.join("")
+		);
+	}
+
+	async function loadBorisOrders() {
+		const query = $("#boris-search").val() || "";
+		const r = await frappe.call({
+			method: "omni_retail.pos_hub.search_boris_orders",
+			args: { query },
+		});
+		const rows = r.message || [];
+		const $list = $("#boris-list");
+		if (!rows.length) {
+			$list.html('<div class="py-10 text-center text-[#475569]">Không tìm thấy đơn hàng nào trong hạn đổi trả 7 ngày.</div>');
+			return;
+		}
+		$list.html(
+			rows
+				.map((o) => {
+					const itemRows = (o.items || [])
+						.map(
+							(it) => `<tr class="border-b border-slate-100">
+								<td class="py-2 pr-3 font-bold text-[#0F172A]">${esc(it.item_name)}<div class="text-sm font-normal text-[#475569]">${esc(it.item_code)}</div></td>
+								<td class="py-2 text-center cs-num">${it.purchased_qty}</td>
+								<td class="py-2 text-center text-[#475569] cs-num">${it.already_returned_qty}</td>
+								<td class="py-2 text-right cs-num">${money(it.rate)}</td>
+								<td class="py-2 text-right">
+									<input type="number" min="0" max="${it.returnable_qty}" step="1" value="0"
+										class="boris-qty-input w-20 min-h-[44px] px-2 text-right border border-slate-300 rounded-xl font-extrabold cs-num"
+										data-order="${esc(o.name)}" data-code="${esc(it.item_code)}" data-rate="${it.rate}">
+								</td>
+							</tr>`
+						)
+						.join("");
+					return `<div class="border border-slate-200 rounded-2xl p-4 bg-white space-y-3" data-boris-card="${esc(o.name)}">
+						<div class="flex flex-wrap items-center justify-between gap-2">
+							<div>
+								<div class="text-lg font-extrabold text-[#0F172A]">${esc(o.customer_name)} · ${esc(o.phone || "—")}</div>
+								<div class="text-sm text-[#475569]">Mã đơn: ${esc(o.name)}</div>
+							</div>
+							<div class="text-lg font-extrabold text-[#1E3A5F] cs-num">Tổng đơn: ${money(o.grand_total)}</div>
+						</div>
+						<div class="overflow-x-auto">
+							<table class="w-full text-base">
+								<thead>
+									<tr class="text-sm text-[#475569] border-b border-slate-200">
+										<th class="text-left py-2">Sản phẩm</th>
+										<th class="text-center py-2">Đã mua</th>
+										<th class="text-center py-2">Đã trả</th>
+										<th class="text-right py-2">Đơn giá</th>
+										<th class="text-right py-2">SL khách trả</th>
+									</tr>
+								</thead>
+								<tbody>${itemRows}</tbody>
+							</table>
+						</div>
+						<div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200">
+							<div class="flex flex-wrap items-center gap-3">
+								<select class="boris-reason min-h-[44px] px-3 text-base border border-slate-300 rounded-xl bg-white" data-order="${esc(o.name)}">
+									<option>Sai kích cỡ / không vừa</option>
+									<option>Sản phẩm lỗi / hư hỏng</option>
+									<option>Không đúng mô tả</option>
+									<option>Đổi ý không muốn mua nữa</option>
+									<option>Khác</option>
+								</select>
+								<span class="text-base text-[#475569]">Tiền hoàn cho khách: <b class="boris-refund-total text-[#D65B45] text-lg cs-num" data-order="${esc(o.name)}">0 đ</b></span>
+							</div>
+							<button type="button" class="btn-boris-submit cs-btn cs-btn-sm cs-btn-accent" data-order="${esc(o.name)}">
+								Nhận lại hàng &amp; Hoàn tiền mặt
+							</button>
+						</div>
+					</div>`;
+				})
+				.join("")
+		);
+	}
+
+	async function openCloseShiftModal() {
+		const r = await frappe.call({
+			method: "omni_retail.pos_hub.get_shift_closing_summary",
+			args: { pos_profile: state.posProfile },
+			freeze: true,
+			freeze_message: "Đang tổng hợp tiền trong ca...",
+		});
+		const s = r.message || {};
+		if (!s.has_open_shift) {
+			return frappe.msgprint("Hiện bạn chưa mở ca bán hàng nào.");
+		}
+		state.closingSummary = s;
+		$("#close-shift-body").html(`
+			<div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2">
+				<div class="flex justify-between"><span>Cửa hàng:</span><b>${esc(s.store_name)}</b></div>
+				<div class="flex justify-between"><span>Số đơn đã bán trong ca:</span><b class="cs-num">${s.invoice_count} đơn (${money(s.grand_total)})</b></div>
+			</div>
+			<div class="rounded-xl border border-slate-200 p-4 space-y-2">
+				<div class="flex justify-between"><span>+ Tiền lẻ đầu ca:</span><b class="cs-num">${money(s.opening_cash)}</b></div>
+				<div class="flex justify-between text-[#15803D]"><span>+ Thu tiền mặt bán hàng:</span><b class="cs-num">${money(s.pos_cash_sales)}</b></div>
+				<div class="flex justify-between text-[#B91C1C]"><span>&minus; Tiền mặt chi hoàn trả hàng:</span><b class="cs-num">${money(s.boris_cash_refunds)}</b></div>
+				<div class="flex justify-between pt-2 border-t border-slate-200 text-lg font-extrabold text-[#1E3A5F]">
+					<span>= Tiền lý thuyết trong két:</span>
+					<span class="cs-num">${money(s.expected_cash_in_drawer)}</span>
+				</div>
+				<div class="flex justify-between text-sm text-[#475569]"><span>Khách chuyển khoản / QR PayOS:</span><span class="cs-num">${money(s.pos_transfer_sales)}</span></div>
+			</div>
+			<div>
+				<label class="block text-base font-bold text-[#0F172A] mb-1.5">Số tiền mặt thực đếm trong két (đ)</label>
+				<input id="close-actual-cash" type="number" min="0" step="1000" value="${Math.round(s.expected_cash_in_drawer)}"
+					class="w-full min-h-[48px] px-4 border border-slate-300 rounded-xl text-xl font-extrabold text-right cs-num">
+				<div class="text-base text-right mt-1.5 text-[#475569]">Chênh lệch: <b id="close-diff-preview" class="cs-num">0 đ</b></div>
+			</div>
+		`);
+		$("#modal-close-shift").removeClass("hidden");
+	}
+
+	// Events
+	$(".pos-tab-btn").on("click", function () { activateTab($(this).data("tab")); });
+	$("[data-portal-nav]").on("click", function (e) {
+		const k = $(this).data("portal-nav");
+		if (["quick_pos", "bopis", "boris"].includes(k)) {
+			e.preventDefault();
+			activateTab(k);
+		} else if (k === "close-shift") {
+			e.preventDefault();
+			openCloseShiftModal().catch(showErr);
+		}
+	});
+
+	$("#hub-profile-select").on("change", function () {
+		state.cart = [];
+		renderCart();
+		loadContext($(this).val()).catch(showErr);
+	});
+
+	$("#pos-search").on("keydown", function (e) {
+		if (e.key === "Enter") {
+			e.preventDefault();
+			loadCatalog(true).catch(showErr);
+		}
+	});
+	$("#pos-item-group").on("change", () => loadCatalog(false).catch(showErr));
+	$("#btn-pos-reload").on("click", () => loadCatalog(false).catch(showErr));
+
+	$("#pos-catalog-grid").on("click", ".pos-add-item", function () {
+		const code = $(this).data("code");
+		const it = state.catalog.find((x) => x.item_code === code);
+		if (it) addToCart(it);
+	});
+
+	$("#pos-cart-list").on("click", ".cart-inc", function () {
+		const c = state.cart[Number($(this).data("idx"))];
+		if (!c) return;
+		if (c.is_stock_item && c.qty + 1 > c.available_qty) {
+			return toast(`Chỉ còn ${c.available_qty} sản phẩm.`, "orange");
+		}
+		c.qty += 1;
+		renderCart();
+	});
+	$("#pos-cart-list").on("click", ".cart-dec", function () {
+		const idx = Number($(this).data("idx"));
+		if (!state.cart[idx]) return;
+		if (state.cart[idx].qty > 1) state.cart[idx].qty -= 1;
+		else state.cart.splice(idx, 1);
+		renderCart();
+	});
+	$("#pos-cart-list").on("click", ".cart-del", function () {
+		state.cart.splice(Number($(this).data("idx")), 1);
+		renderCart();
+	});
+	$("#btn-clear-cart").on("click", () => { state.cart = []; renderCart(); });
+	$("#pos-cash-given").on("input", renderCart);
+
+	$("#btn-lookup-cust").on("click", async function () {
+		const phone = ($("#pos-cust-phone").val() || "").trim();
+		if (!phone) {
+			state.customer = state.ctx.default_customer || "Khách lẻ";
+			$("#pos-cust-display").html('Khách hàng: <b class="text-[#0F172A]">Khách lẻ</b>');
+			return;
+		}
+		const r = await frappe.call({
+			method: "omni_retail.pos.lookup_pos_customer_by_phone",
+			args: { mobile_no: phone },
+		});
+		const res = r.message || {};
+		if (res.found) {
+			state.customer = res.customer;
+			$("#pos-cust-display").html(`Khách hàng: <b class="text-[#15803D]">${esc(res.customer_name)}</b> (${esc(res.tier_name)} · ${res.loyalty_points} điểm)`);
+		} else {
+			toast("Không tìm thấy số điện thoại thành viên, tính theo Khách lẻ.", "orange");
+			state.customer = state.ctx.default_customer || "Khách lẻ";
+			$("#pos-cust-display").html('Khách hàng: <b class="text-[#0F172A]">Khách lẻ</b>');
+		}
+	});
+
+	$("#btn-pay-cash").on("click", () => {
+		if (!state.cart.length) return toast("Vui lòng chọn ít nhất 1 sản phẩm.", "orange");
+		finalizePosSale("Tiền mặt").catch(showErr);
+	});
+	$("#btn-pay-qr").on("click", () => {
+		if (!state.cart.length) return toast("Vui lòng chọn ít nhất 1 sản phẩm.", "orange");
+		startPayosFlow().catch(showErr);
+	});
+
+	$("#btn-payos-cancel").on("click", () => {
+		stopPayosPolling();
+		$("#modal-payos").addClass("hidden");
+	});
+	$("#btn-payos-check").on("click", () => checkPayosOnce().catch(showErr));
+	$("#btn-payos-manual-confirm").on("click", () => {
+		finalizePosSale("Chuyển khoản", state.payosOrderCode, state.payosOrderCode ? `PAYOS-${state.payosOrderCode}` : "MANUAL-CK").catch(showErr);
+	});
+
+	$("#btn-bopis-search").on("click", () => loadBopisOrders().catch(showErr));
+	$("#bopis-search").on("keydown", (e) => { if (e.key === "Enter") loadBopisOrders().catch(showErr); });
+	$("#bopis-all-stores").on("change", () => loadBopisOrders().catch(showErr));
+	$("#bopis-list").on("click", ".btn-bopis-handover", function () {
+		const soName = $(this).data("order");
+		frappe.confirm("Hoàn tất bàn giao đơn BOPIS cho khách hàng?", () => {
+			frappe.call({
+				method: "omni_retail.pos_hub.handover_bopis_order",
+				args: { sales_order: soName },
+				freeze: true,
+				freeze_message: "Đang cập nhật giao hàng...",
+			}).then(() => {
+				toast("Đã giao hàng cho khách thành công!", "green");
+				loadBopisOrders();
+				loadCatalog(false);
+			}).catch(showErr);
+		});
+	});
+
+	$("#btn-boris-search").on("click", () => loadBorisOrders().catch(showErr));
+	$("#boris-search").on("keydown", (e) => { if (e.key === "Enter") loadBorisOrders().catch(showErr); });
+	$("#boris-list").on("input", ".boris-qty-input", function () {
+		const soName = $(this).data("order");
+		let total = 0;
+		$(`[data-boris-card="${CSS.escape(soName)}"] .boris-qty-input`).each(function () {
+			total += Math.max(0, Number($(this).val() || 0)) * Number($(this).data("rate") || 0);
+		});
+		$(`.boris-refund-total[data-order="${CSS.escape(soName)}"]`).text(money(total));
+	});
+	$("#boris-list").on("click", ".btn-boris-submit", function () {
+		const soName = $(this).data("order");
+		const items = [];
+		$(`[data-boris-card="${CSS.escape(soName)}"] .boris-qty-input`).each(function () {
+			const qty = Number($(this).val() || 0);
+			if (qty > 0) items.push({ item_code: $(this).data("code"), return_qty: qty });
+		});
+		if (!items.length) return toast("Vui lòng nhập số lượng khách trả lại.", "orange");
+		const reason = $(`.boris-reason[data-order="${CSS.escape(soName)}"]`).val();
+		const storeName = state.ctx && state.ctx.store ? state.ctx.store.name : null;
+
+		frappe.confirm("Ghi nhận nhận lại hàng trả và hoàn tiền mặt từ quỹ POS?", () => {
+			frappe.call({
+				method: "omni_retail.pos_hub.process_pos_boris_return",
+				args: {
+					sales_order: soName,
+					items: JSON.stringify(items),
+					pos_profile: state.posProfile,
+					return_store: storeName,
+					reason,
+				},
+				freeze: true,
+				freeze_message: "Đang nhận lại hàng và chi tiền hoàn...",
+			}).then((r) => {
+				const rr = r.message || {};
+				toast(`Đã nhận hàng trả & hoàn ${money(rr.refund_amount)} cho khách!`, "green");
+				loadBorisOrders();
+				loadCatalog(false);
+			}).catch(showErr);
+		});
+	});
+
+	$("#btn-pos-apply-coupon").on("click", () => applyPosCoupon().catch(showErr));
+	$("#btn-pos-clear-coupon").on("click", () => clearPosCoupon());
+	$("#pos-quick-coupons").on("click", ".pos-coupon-pill", function () {
+		applyPosCoupon($(this).data("code")).catch(showErr);
+	});
+	$("#btn-open-shift").on("click", () => $("#modal-open-shift").removeClass("hidden"));
+	$("#btn-open-shift-cancel").on("click", () => $("#modal-open-shift").addClass("hidden"));
+	$("#btn-open-shift-submit").on("click", () => {
+		const openingCash = Number($("#open-shift-cash").val() || 0);
+		frappe.call({
+			method: "omni_retail.pos_hub.open_pos_shift",
+			args: { pos_profile: state.posProfile, opening_cash: openingCash },
+			freeze: true,
+			freeze_message: "Đang mở ca làm việc...",
+		}).then(() => {
+			$("#modal-open-shift").addClass("hidden");
+			toast("Đã mở ca làm việc thành công!", "green");
+			loadContext(state.posProfile);
+		}).catch(showErr);
+	});
+
+	$("#btn-close-shift").on("click", () => openCloseShiftModal().catch(showErr));
+	$("#btn-close-modal-x, #btn-close-shift-cancel").on("click", () => $("#modal-close-shift").addClass("hidden"));
+	$("#close-shift-body").on("input", "#close-actual-cash", function () {
+		const actual = Number($(this).val() || 0);
+		const expected = Number((state.closingSummary && state.closingSummary.expected_cash_in_drawer) || 0);
+		$("#close-diff-preview").text(money(actual - expected));
+	});
+	$("#btn-close-shift-submit").on("click", () => {
+		if (!state.closingSummary) return;
+		const actualCash = Number($("#close-actual-cash").val() || 0);
+		frappe.call({
+			method: "omni_retail.pos_hub.close_pos_shift",
+			args: { pos_opening_entry: state.closingSummary.pos_opening_entry, actual_cash: actualCash },
+			freeze: true,
+			freeze_message: "Đang chốt ca cuối ngày...",
+		}).then((r) => {
+			const res = r.message || {};
+			$("#modal-close-shift").addClass("hidden");
+			frappe.msgprint({
+				title: "Chốt ca thành công",
+				indicator: "green",
+				message: `Tổng tiền bán trong ca: <b>${money(res.grand_total)}</b><br>Tiền mặt thực đếm: <b>${money(res.actual_cash)}</b>`,
+			});
+			loadContext(state.posProfile);
+		}).catch(showErr);
+	});
+
+	const hashTab = (window.location.hash || "").replace("#", "");
+	if (["quick_pos", "bopis", "boris"].includes(hashTab)) activateTab(hashTab);
+	loadContext().catch(showErr);
+});
+</script>
+{% endblock %}

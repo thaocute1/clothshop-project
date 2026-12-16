@@ -48,7 +48,7 @@ class OmniDashboard {
 	constructor(wrapper) {
 		this.page = frappe.ui.make_app_page({
 			parent: wrapper,
-			title: __("Bảng điều hành quản trị ClothShop"),
+			title: __("Bảng điều hành quản trị MODAURA"),
 			single_column: true,
 		});
 		this.$root = $(wrapper).find(".layout-main");
@@ -58,6 +58,9 @@ class OmniDashboard {
 		this.codScope = "today";
 		this.topProductMode = "by_revenue";
 		this.invAlertFilter = "all";
+		this.opsFilter = "all";
+		this.selectedDispatchOrder = null;
+		this.dispatchDetailCache = {};
 		this.filters = {
 			preset: "last_7",
 			from_date: "",
@@ -79,7 +82,7 @@ class OmniDashboard {
 		this.$root.html(`
 			<div class="omni-dashboard">
 				<main class="omni-dashboard-main">
-						<div class="omni-dashboard-breadcrumb"><span>Clothshop</span><i class="fa fa-angle-right"></i><b>Tổng quan</b></div>
+						<div class="omni-dashboard-breadcrumb"><span>MODAURA</span><i class="fa fa-angle-right"></i><b>Tổng quan</b></div>
 						<header class="omni-home-heading"><div><span class="omni-home-eyebrow">TRANG CHỦ / TỔNG QUAN</span><h2>Tổng quan kinh doanh</h2><p>Theo dõi hoạt động cửa hàng, đơn online và luân chuyển hàng hóa trong ngày.</p></div>
 							<div class="omni-home-actions"><select data-home-period aria-label="Khoảng thời gian"><option value="today">Hôm nay</option><option value="last_7" selected>7 ngày</option><option value="week">Tuần này</option><option value="month">Tháng này</option><option value="last_30">30 ngày</option></select><button type="button" class="btn btn-primary" data-home-route="point-of-sale">＋ Tạo đơn hàng</button></div>
 						</header>
@@ -89,18 +92,23 @@ class OmniDashboard {
 							<section class="omni-home-card omni-home-quick"><div class="omni-home-card-head"><div><h3>Thao tác nhanh</h3><p>Nghiệp vụ thường dùng</p></div></div><div class="omni-home-quick-grid"><button type="button" data-home-route="point-of-sale"><span class="omni-home-icon"><i class="fa fa-shopping-cart"></i></span><span><b>Mở POS</b><small>Bán hàng tại quầy</small></span></button><button type="button" data-open-doctype="Transfer Plan"><span class="omni-home-icon"><i class="fa fa-exchange"></i></span><span><b>Kế hoạch chuyển hàng</b><small>Điều phối giữa điểm bán</small></span></button><button type="button" data-open-doctype="Purchase Plan"><span class="omni-home-icon"><i class="fa fa-shopping-bag"></i></span><span><b>Kế hoạch mua AI</b><small>Dự báo &amp; đề xuất nhập</small></span></button><button type="button" data-open-doctype="Lot Receipt"><span class="omni-home-icon"><i class="fa fa-cubes"></i></span><span><b>Nhập hàng theo lô</b><small>Nhận và cộng tồn kho</small></span></button></div></section>
 						</div>
 						<div class="omni-home-row omni-home-row-bottom"><section class="omni-home-card"><div class="omni-home-card-head"><div><h3>Đơn hàng cần chú ý</h3><p>Đơn từ POS và kênh online</p></div><button class="omni-home-link" type="button" data-open-doctype="Sales Order">Tất cả đơn hàng →</button></div><div data-home-orders></div></section><section class="omni-home-card"><div class="omni-home-card-head"><div><h3>Kế hoạch chuyển hàng</h3><p>Theo dõi điều phối giữa kho và điểm bán</p></div><button class="omni-home-link" type="button" data-open-doctype="Transfer Plan">Mở kế hoạch →</button></div><div data-home-transfer-plans></div></section></div>
-						<footer class="omni-home-footer"><span>Giao diện quản trị ClothShop · Dữ liệu hệ thống</span><button type="button" data-export-section="store_comparison">Xuất báo cáo</button></footer>
+						<footer class="omni-home-footer"><span>Giao diện quản trị MODAURA · Dữ liệu hệ thống</span><button type="button" data-export-section="store_comparison">Xuất báo cáo</button></footer>
 				<details class="omni-advanced">
 					<summary>Phân tích nâng cao &amp; công cụ vận hành</summary>
 					<div class="omni-advanced-content">
+						<div class="omni-store-pills" data-store-pills></div>
+						<div class="omni-today-stats" data-today-stats></div>
+						<div class="omni-table-wrap" data-today-table style="margin-top:12px;"></div>
 						<div class="omni-section-divider" id="omni-reconcile-section"><div><h3>Đối soát doanh thu, dòng tiền COD &amp; KPI quản trị</h3><span data-period-label class="omni-period-badge"></span></div>
 							<div class="omni-inline-controls"><button type="button" class="btn btn-xs btn-default" data-open-doctype="POS Closing Entry">Đóng ca POS</button><button type="button" class="btn btn-xs btn-default" data-open-doctype="COD Remittance">Phiếu COD</button><button type="button" class="btn btn-xs btn-primary" data-export-section="store_comparison">Xuất CSV / Excel</button></div></div>
 						<section class="frappe-card omni-filter-card">
 							<div class="omni-preset-bar" data-presets><button type="button" data-preset="today">Hôm nay</button><button type="button" data-preset="last_7" class="active">7 ngày</button><button type="button" data-preset="week">Tuần này</button><button type="button" data-preset="month">Tháng này</button><button type="button" data-preset="quarter">Quý này</button><button type="button" data-preset="year">Năm nay</button><button type="button" data-preset="last_30">30 ngày</button></div>
 							<div class="omni-filter-grid"><label><span>Từ ngày</span><input type="date" data-filter="from_date"></label><label><span>Đến ngày</span><input type="date" data-filter="to_date"></label><label><span>Điểm bán / Kho</span><select data-filter="store"><option value="">Toàn hệ thống</option></select></label><label><span>Nhóm sản phẩm</span><select data-filter="item_group"><option value="">Tất cả nhóm</option></select></label><label><span>Sản phẩm</span><select data-filter="item_code"><option value="">Tất cả sản phẩm</option></select></label><label><span>Phương thức TT</span><select data-filter="payment_method"><option value="">Tất cả</option></select></label><div class="omni-filter-actions"><button type="button" class="btn btn-sm btn-primary" data-apply-filters>Lọc</button><button type="button" class="btn btn-sm btn-default" data-reset-filters>Đặt lại</button></div></div>
 						</section>
-						<section class="frappe-card omni-cod-panel" data-cod-panel></section><div class="omni-kpi-grid" data-kpis></div>
-						<section class="frappe-card omni-dashboard-panel omni-dashboard-panel-wide"><div class="omni-dashboard-panel-heading"><div><h3>Xu hướng doanh thu, giá vốn &amp; lợi nhuận gộp</h3><p>Phân tích theo kỳ lọc, điểm bán và kênh bán.</p></div></div></section>
+						<section class="frappe-card omni-cod-panel" data-accrual-panel></section>
+						<section class="frappe-card omni-cod-panel" data-cod-panel></section>
+						<section class="frappe-card omni-cod-panel" data-daily-reconcile></section>
+						<div class="omni-kpi-grid" data-kpis></div>
 						<div class="omni-exec-grid"><section class="frappe-card omni-dashboard-panel" data-order-analytics></section><section class="frappe-card omni-dashboard-panel" data-top-products></section></div>
 						<div class="omni-tabs-bar" data-tabs><button type="button" class="active" data-tab="store_comparison">Doanh thu theo cửa hàng</button><button type="button" data-tab="product_analysis">Phân tích doanh thu SP</button><button type="button" data-tab="price_comparison">So sánh giá nhập &amp; bán</button><button type="button" data-tab="inventory">Tồn kho theo POS</button><button type="button" data-tab="operations">Điều phối đơn &amp; Shipper</button></div>
 						<section class="frappe-card omni-dashboard-panel omni-tab-panel" data-tab-content></section>
@@ -211,6 +219,22 @@ class OmniDashboard {
 		this.$root.on("click", "[data-cod-scope]", (e) => {
 			this.codScope = $(e.currentTarget).attr("data-cod-scope") || "today";
 			this.render_cod_cashflow();
+		});
+
+		this.$root.on("click", "[data-approve-cod]", (e) => {
+			const name = $(e.currentTarget).attr("data-approve-cod");
+			if (!name) return;
+			frappe.confirm(`Xác nhận duyệt phiếu nộp tiền COD <b>${esc(name)}</b> (tạo Payment Entry &amp; xóa công nợ COD)?`, () => {
+				frappe.call({
+					method: "omni_retail.omni_retail.page.omni_dashboard.revenue_analytics.approve_cod_remittance",
+					args: { name },
+					freeze: true,
+					freeze_message: `Đang duyệt phiếu ${name}...`,
+				}).then(() => {
+					frappe.show_alert({ message: `Đã duyệt phiếu ${name}.`, indicator: "green" });
+					this.load();
+				});
+			});
 		});
 
 		this.$root.on("click", "[data-chart-mode]", (e) => {
@@ -330,6 +354,69 @@ class OmniDashboard {
 			const name = $(e.currentTarget).attr("data-shipper-order");
 			if (window.omni_dispatch) window.omni_dispatch.openShipperDispatchDialog(name, () => this.load());
 		});
+
+		this.$root.on("click", "[data-ops-filter]", (e) => {
+			this.opsFilter = $(e.currentTarget).attr("data-ops-filter") || "all";
+			this.selectedDispatchOrder = null;
+			this.render_active_tab();
+		});
+
+		this.$root.on("click", "[data-select-dispatch]", (e) => {
+			const name = $(e.currentTarget).attr("data-select-dispatch");
+			if (!name) return;
+			this.selectedDispatchOrder = name;
+			this.$root.find("[data-select-dispatch]").removeClass("is-selected");
+			$(e.currentTarget).addClass("is-selected");
+			this.load_dispatch_detail(name);
+		});
+
+		this.$root.on("click", "[data-split-assign-store]", (e) => {
+			const $btn = $(e.currentTarget);
+			const soName = $btn.attr("data-order");
+			const storeName = $btn.attr("data-store");
+			const reason = $btn.attr("data-reason") || "";
+			if (!soName || !storeName) return;
+			frappe.call({
+				method: "omni_retail.orders.dispatch.assign_order_to_store",
+				args: {
+					sales_order_name: soName,
+					store_name: storeName,
+					auto_reserve: 1,
+					routing_reason: reason,
+				},
+				freeze: true,
+				freeze_message: `Đang chia đơn ${soName} về ${storeName}...`,
+			}).then(() => {
+				delete this.dispatchDetailCache[soName];
+				frappe.show_alert({ message: `Đã chia đơn ${soName} về ${storeName}.`, indicator: "green" });
+				this.load();
+			});
+		});
+
+		this.$root.on("click", "[data-split-assign-shipper]", (e) => {
+			const $btn = $(e.currentTarget);
+			const soName = $btn.attr("data-order");
+			const shipperUser = $btn.attr("data-shipper");
+			if (!soName || !shipperUser) return;
+			frappe.call({
+				method: "omni_retail.orders.dispatch.assign_shipper_to_order",
+				args: {
+					sales_order_name: soName,
+					shipper_user: shipperUser,
+					dispatch_immediately: 1,
+				},
+				freeze: true,
+				freeze_message: `Đang gán Shipper cho đơn ${soName}...`,
+			}).then((res) => {
+				const msg = res.message || {};
+				delete this.dispatchDetailCache[soName];
+				frappe.show_alert({
+					message: `Đã gán ${msg.shipper_name || shipperUser} giao đơn ${soName}.`,
+					indicator: "green",
+				});
+				this.load();
+			});
+		});
 	}
 
 	select_store(val) {
@@ -423,7 +510,9 @@ class OmniDashboard {
 
 	render_advanced_sections() {
 		this.render_today_summary();
+		this.render_accrual_summary();
 		this.render_cod_cashflow();
+		this.render_daily_reconciliation();
 		this.render_kpis();
 		this.render_order_analytics();
 		this.render_top_products();
@@ -567,6 +656,57 @@ class OmniDashboard {
 		`);
 	}
 
+	render_accrual_summary() {
+		const a = this.revData.accrual_summary || this.revData.kpis || {};
+		const period = this.revData.period || {};
+		const gross = Number(a.gross_revenue) || 0;
+		const deductions = Number(a.sales_deductions != null ? a.sales_deductions : a.return_value) || 0;
+		const net = Number(a.net_revenue) || 0;
+		const cogs = Number(a.cogs) || 0;
+		const profit = Number(a.gross_profit) || 0;
+		const margin = Number(a.profit_margin) || 0;
+
+		this.$root.find("[data-accrual-panel]").html(`
+			<div class="omni-dashboard-panel-heading" style="margin-bottom:10px;">
+				<div>
+					<h3>Khối 1 — Hiệu quả bán hàng (Kế toán dồn tích · ${frappe.datetime.str_to_user(period.from_date)} → ${frappe.datetime.str_to_user(period.to_date)})</h3>
+					<p>Phương trình chuẩn: <b>Doanh thu thuần = Doanh thu gộp − Giảm trừ/Hàng trả (Credit Note)</b> · <b>Lợi nhuận gộp = Doanh thu thuần − Giá vốn (COGS)</b></p>
+				</div>
+			</div>
+			<div class="omni-accrual-eq">
+				<div class="omni-eq-box">
+					<span>Doanh thu gộp</span>
+					<strong>${format_vnd(gross)}</strong>
+					<small>Tổng hóa đơn bán POS &amp; Online</small>
+				</div>
+				<div class="omni-eq-op">&minus;</div>
+				<div class="omni-eq-box is-deduct">
+					<span>Giảm trừ / Hàng trả (Credit Note)</span>
+					<strong>${format_vnd(deductions)}</strong>
+					<small>Hóa đơn ghi giảm (is_return=1)</small>
+				</div>
+				<div class="omni-eq-op">=</div>
+				<div class="omni-eq-box is-net">
+					<span>Doanh thu thuần</span>
+					<strong>${format_vnd(net)}</strong>
+					<small>Cơ sở tính lợi nhuận</small>
+				</div>
+				<div class="omni-eq-op">&minus;</div>
+				<div class="omni-eq-box">
+					<span>Giá vốn hàng bán (COGS)</span>
+					<strong>${format_vnd(cogs)}</strong>
+					<small>Theo SLE / Giá vốn bình quân</small>
+				</div>
+				<div class="omni-eq-op">=</div>
+				<div class="omni-eq-box is-profit">
+					<span>Lợi nhuận gộp (${margin.toFixed(1)}%)</span>
+					<strong>${format_vnd(profit)}</strong>
+					<small>Doanh thu thuần − COGS</small>
+				</div>
+			</div>
+		`);
+	}
+
 	render_cod_cashflow() {
 		const cfWrap = this.revData.cod_cashflow || {};
 		const cf = (this.codScope === "period" ? cfWrap.period : cfWrap.today) || {};
@@ -576,11 +716,20 @@ class OmniDashboard {
 				? `Hôm nay (${this.revData.today_summary ? frappe.datetime.str_to_user(this.revData.today_summary.date) : ""})`
 				: `Kỳ lọc (${frappe.datetime.str_to_user(period.from_date)} → ${frappe.datetime.str_to_user(period.to_date)})`;
 
+		const posCollected = Number(cf.pos_collected != null ? cf.pos_collected : cf.pos_cash_collected) || 0;
+		const payosOnline = Number(cf.payos_online_collected != null ? cf.payos_online_collected : 0) || 0;
+		const codRemitted = Number(cf.cod_remitted_confirmed) || 0;
+		const borisRefund = Number(cf.boris_refund_paid) || 0;
+		const codUnremitted = (Number(cf.cod_held_by_shipper) || 0) + (Number(cf.cod_pending_verification) || 0);
+		const onlineUnpaid = Number(cf.online_unpaid_receivable) || 0;
+		const receivableTotal = Number(cf.receivable_total != null ? cf.receivable_total : codUnremitted + onlineUnpaid) || 0;
+		const netCashFlow = Number(cf.net_cash_flow != null ? cf.net_cash_flow : posCollected + payosOnline + codRemitted - borisRefund) || 0;
+
 		this.$root.find("[data-cod-panel]").html(`
 			<div class="omni-dashboard-panel-heading" style="margin-bottom:10px;">
 				<div>
-					<h3>Đối soát dòng tiền &amp; COD (${esc(scopeLabel)})</h3>
-					<p>Tách bạch tiền công ty đã thực nhận với tiền COD shipper đang giữ hoặc chờ đối soát — không tính trùng</p>
+					<h3>Khối 2 — Dòng tiền &amp; Đối soát công nợ (${esc(scopeLabel)})</h3>
+					<p>Tách rõ dòng tiền thực thu vào quỹ, chi hoàn tiền BORIS và công nợ phải thu — không gộp nhầm với doanh thu dồn tích</p>
 				</div>
 				<div class="omni-seg-group">
 					<button type="button" class="${this.codScope === "today" ? "active" : ""}" data-cod-scope="today">Trong ngày hôm nay</button>
@@ -590,41 +739,126 @@ class OmniDashboard {
 			<div class="omni-cod-layout">
 				<div class="omni-cod-grid">
 					<div class="omni-cod-card is-received">
-						<span class="omni-cod-label">1. Tiền mặt thu tại quầy POS</span>
-						<strong>${format_vnd(cf.pos_cash_collected)}</strong>
-						<small>Đã trừ tiền thừa trả khách · Đã thu về quầy</small>
+						<span class="omni-cod-label">1. Thực thu POS</span>
+						<strong>${format_vnd(posCollected)}</strong>
+						<small>Tiền mặt: ${format_vnd(cf.pos_cash_collected)} · CK/PayOS POS: ${format_vnd(cf.pos_bank_collected)}</small>
 					</div>
 					<div class="omni-cod-card is-received">
-						<span class="omni-cod-label">2. Chuyển khoản đã xác nhận</span>
-						<strong>${format_vnd(cf.transfer_collected)}</strong>
-						<small>POS Bank/PayOS + Online đã xác nhận tiền vào</small>
+						<span class="omni-cod-label">2. Thực thu PayOS Online</span>
+						<strong>${format_vnd(payosOnline)}</strong>
+						<small>Đơn Online chuyển khoản đã xác nhận tiền vào</small>
 					</div>
 					<div class="omni-cod-card is-received">
-						<span class="omni-cod-label">3. Tiền COD đã nộp công ty</span>
-						<strong>${format_vnd(cf.cod_remitted_confirmed)}</strong>
-						<small>Phiếu COD Remittance đã duyệt (Đã xác nhận)</small>
+						<span class="omni-cod-label">3. Thực thu COD đã nộp</span>
+						<strong>${format_vnd(codRemitted)}</strong>
+						<small>Phiếu COD Remittance đã duyệt (docstatus = 1)</small>
+					</div>
+					<div class="omni-cod-card is-warn">
+						<span class="omni-cod-label">4. Chi hoàn tiền BORIS</span>
+						<strong>&minus;${format_vnd(borisRefund)}</strong>
+						<small>Tiền mặt: ${format_vnd(cf.boris_cash_refund_paid)} · CK: ${format_vnd(cf.boris_transfer_refund_paid)}</small>
+					</div>
+					<div class="omni-cod-card ${receivableTotal > 0 ? "is-pending" : ""}">
+						<span class="omni-cod-label">5. Công nợ phải thu</span>
+						<strong>${format_vnd(receivableTotal)}</strong>
+						<small>COD chưa nộp: ${format_vnd(codUnremitted)} (${format_num(cf.cod_held_count)} đơn giữ) · Online chưa TT: ${format_vnd(onlineUnpaid)}</small>
 					</div>
 					<div class="omni-cod-card is-info">
-						<span class="omni-cod-label">4. Tiền COD shipper đã thu khách</span>
-						<strong>${format_vnd(cf.cod_collected_by_shipper)}</strong>
-						<small>Tổng COD các đơn giao Thành công (chỉ theo dõi)</small>
-					</div>
-					<div class="omni-cod-card is-pending">
-						<span class="omni-cod-label">5. Tiền COD chờ đối soát</span>
-						<strong>${format_vnd(cf.cod_pending_verification)}</strong>
-						<small>Phiếu COD Remittance Nháp chờ kế toán xác nhận</small>
-					</div>
-					<div class="omni-cod-card ${cf.cod_held_by_shipper > 0 ? "is-warn" : ""}">
-						<span class="omni-cod-label">6. Tiền COD shipper đang giữ</span>
-						<strong>${format_vnd(cf.cod_held_by_shipper)}</strong>
-						<small>${format_num(cf.cod_held_count)} đơn chưa tạo phiếu nộp · Không tính vào thực nhận</small>
+						<span class="omni-cod-label">6. COD chờ duyệt / Đang giữ</span>
+						<strong>${format_vnd(cf.cod_pending_verification)} / ${format_vnd(cf.cod_held_by_shipper)}</strong>
+						<small>Phiếu nháp chờ duyệt / Shipper chưa lập phiếu nộp</small>
 					</div>
 				</div>
 				<div class="omni-cod-total">
-					<span>TỔNG TIỀN CÔNG TY THỰC NHẬN</span>
-					<strong>${format_vnd(cf.company_actual_received)}</strong>
-					<small>= (1) Tiền mặt POS + (2) Chuyển khoản + (3) COD đã nộp xác nhận</small>
-					<div class="omni-cod-note">Không cộng trùng (5) COD chờ đối soát và (6) COD shipper đang giữ</div>
+					<span>DÒNG TIỀN THUẦN THỰC NHẬN</span>
+					<strong>${format_vnd(netCashFlow)}</strong>
+					<small>= (1) Thực thu POS + (2) PayOS Online + (3) COD đã nộp &minus; (4) Chi hoàn BORIS</small>
+					<div class="omni-cod-note">Công nợ phải thu (${format_vnd(receivableTotal)}) được theo dõi riêng, không cộng vào thực nhận</div>
+				</div>
+			</div>
+		`);
+	}
+
+	render_daily_reconciliation() {
+		const rec = this.revData.daily_reconciliation || { date: "", pos_closings: [], cod_remittances: [] };
+		const posRows = rec.pos_closings || [];
+		const codRows = rec.cod_remittances || [];
+
+		this.$root.find("[data-daily-reconcile]").html(`
+			<div class="omni-dashboard-panel-heading" style="margin-bottom:10px;">
+				<div>
+					<h3>Đối soát tổng hợp trong ngày (${rec.date ? frappe.datetime.str_to_user(rec.date) : ""})</h3>
+					<p>Theo dõi đồng thời trạng thái chốt ca <b>POS Closing Entry</b> của 3 chi nhánh &amp; nộp tiền <b>COD Remittance</b> của Shipper</p>
+				</div>
+				<div class="omni-inline-controls">
+					<button type="button" class="btn btn-xs btn-default" data-open-doctype="POS Closing Entry">Mở POS Closing Entry</button>
+					<button type="button" class="btn btn-xs btn-default" data-open-doctype="COD Remittance">Mở COD Remittance</button>
+				</div>
+			</div>
+			<div class="omni-reconcile-grid">
+				<div>
+					<div class="omni-rank-section-title">A. Trạng thái POS Closing Entry theo 3 chi nhánh</div>
+					<div class="omni-table-wrap">
+						<table class="table table-bordered table-sm omni-table">
+							<thead>
+								<tr>
+									<th>Chi nhánh</th>
+									<th>Trạng thái ca</th>
+									<th class="r">Thu TM POS</th>
+									<th class="r">Chi BORIS</th>
+									<th class="r">Tiền lý thuyết / Thực</th>
+									<th>Chứng từ</th>
+								</tr>
+							</thead>
+							<tbody>
+								${posRows
+									.map(
+										(p) => `<tr>
+											<td><b>${esc(p.store_name)}</b><div class="omni-sub-code">${esc(p.pos_profile)}</div></td>
+											<td><span class="omni-badge is-${esc(p.tone)}">${esc(p.status_label)}</span></td>
+											<td class="r">${format_vnd(p.pos_cash_today)}</td>
+											<td class="r is-neg">${p.boris_cash_today > 0 ? `&minus;${format_vnd(p.boris_cash_today)}` : "0 đ"}</td>
+											<td class="r"><b>${format_vnd(p.expected_cash)}</b>${p.actual_cash != null ? `<div class="omni-sub-code">Thực: ${format_vnd(p.actual_cash)}</div>` : ""}</td>
+											<td>${p.closing_entry ? `<a href="/app/pos-closing-entry/${encodeURIComponent(p.closing_entry)}">${esc(p.closing_entry)}</a>` : p.opening_entry ? `<a href="/app/pos-opening-entry/${encodeURIComponent(p.opening_entry)}">${esc(p.opening_entry)}</a>` : "—"}</td>
+										</tr>`
+									)
+									.join("")}
+							</tbody>
+						</table>
+					</div>
+				</div>
+				<div>
+					<div class="omni-rank-section-title">B. Trạng thái COD Remittance của các Shipper</div>
+					<div class="omni-table-wrap">
+						<table class="table table-bordered table-sm omni-table">
+							<thead>
+								<tr>
+									<th>Shipper</th>
+									<th>Trạng thái</th>
+									<th class="r">Đang giữ</th>
+									<th class="r">Phiếu nộp</th>
+									<th class="r">Thao tác</th>
+								</tr>
+							</thead>
+							<tbody>
+								${
+									!codRows.length
+										? '<tr><td colspan="5" class="text-center text-muted">Chưa có tài khoản Shipper.</td></tr>'
+										: codRows
+												.map(
+													(c) => `<tr>
+														<td><b>${esc(c.shipper_name)}</b><div class="omni-sub-code">${esc(c.shipper)}</div></td>
+														<td><span class="omni-badge is-${esc(c.tone)}">${esc(c.status_label)}</span></td>
+														<td class="r">${format_vnd(c.held_amount)}<div class="omni-sub-code">${format_num(c.held_count)} đơn</div></td>
+														<td class="r">${c.remittance_name ? `<a href="/app/cod-remittance/${encodeURIComponent(c.remittance_name)}">${esc(c.remittance_name)}</a><div class="omni-sub-code">${format_vnd(c.actual_amount)}</div>` : "—"}</td>
+														<td class="r">${c.docstatus === 0 && c.remittance_name ? `<button type="button" class="btn btn-xs btn-primary" data-approve-cod="${esc(c.remittance_name)}">Duyệt phiếu</button>` : "—"}</td>
+													</tr>`
+												)
+												.join("")
+								}
+							</tbody>
+						</table>
+					</div>
 				</div>
 			</div>
 		`);
@@ -1276,8 +1510,26 @@ class OmniDashboard {
 	render_operations($panel) {
 		const dispatch = this.revData.dispatch || { can_dispatch: false, counts: {}, pending_orders: [], pos_shippers: [] };
 		const counts = dispatch.counts || {};
-		const pending = dispatch.pending_orders || [];
+		const allPending = dispatch.pending_orders || [];
 		const posShippers = dispatch.pos_shippers || [];
+
+		const filtered = allPending.filter((o) => {
+			if (this.opsFilter === "home") return o.omni_delivery_method === "Giao tại nhà";
+			if (this.opsFilter === "bopis") return o.omni_delivery_method === "Nhận tại điểm bán";
+			if (this.opsFilter === "manual") return Boolean(o.needs_manual || o.waiting_shipper);
+			return true;
+		});
+
+		if (filtered.length) {
+			const exists = filtered.some((o) => o.name === this.selectedDispatchOrder);
+			if (!exists) this.selectedDispatchOrder = filtered[0].name;
+		} else {
+			this.selectedDispatchOrder = null;
+		}
+
+		const homeCount = allPending.filter((o) => o.omni_delivery_method === "Giao tại nhà").length;
+		const bopisCount = allPending.filter((o) => o.omni_delivery_method === "Nhận tại điểm bán").length;
+		const manualCount = allPending.filter((o) => o.needs_manual || o.waiting_shipper).length;
 
 		$panel.html(`
 			<div class="omni-ops-grid">
@@ -1293,6 +1545,10 @@ class OmniDashboard {
 					<span>Đơn đang giao Shipper</span>
 					<strong>${format_num(counts.shipping)} đơn</strong>
 				</div>
+				<div class="omni-ops-card is-danger">
+					<span>Cần xử lý thủ công</span>
+					<strong>${format_num(counts.manual != null ? counts.manual : manualCount)} đơn</strong>
+				</div>
 				<div class="omni-ops-card">
 					<span>Shipper POS khả dụng</span>
 					<strong>${format_num(posShippers.filter((s) => s.is_eligible).length)} / ${format_num(posShippers.length)}</strong>
@@ -1300,8 +1556,8 @@ class OmniDashboard {
 			</div>
 			<div class="omni-dashboard-panel-heading" style="margin-top:16px;">
 				<div>
-					<h3>Hàng chờ điều phối chi nhánh &amp; Shipper (${format_num(pending.length)})</h3>
-					<p>Tự động phân chia theo tồn kho + khu vực, sau đó điều phối tiếp cho Shipper thuộc POS đó; đơn chưa có Shipper phù hợp sẽ nằm tại đây</p>
+					<h3>Điều phối đơn hàng Online &amp; Shipper (${format_num(allPending.length)})</h3>
+					<p>Chọn đơn ở cột trái để xem xếp hạng 3 chi nhánh theo tồn khả dụng &amp; khoảng cách GPS Haversine (km) và thao tác 1-click</p>
 				</div>
 				<div class="omni-inline-controls">
 					<button type="button" class="btn btn-sm btn-default" data-open-doctype="POS Closing Entry">POS Closing</button>
@@ -1309,49 +1565,57 @@ class OmniDashboard {
 					${dispatch.can_dispatch ? '<button type="button" class="btn btn-sm btn-primary" data-auto-route>Tự động chia đơn &amp; Shipper</button>' : ""}
 				</div>
 			</div>
-			${
-				!pending.length
-					? '<div class="omni-dashboard-empty" style="min-height:90px;">Tất cả đơn hàng Online đã được điều phối chi nhánh &amp; Shipper.</div>'
-					: `<div class="omni-table-wrap">
-						<table class="table table-bordered table-sm omni-table">
-							<thead>
-								<tr>
-									<th>Mã đơn</th>
-									<th>Khách hàng</th>
-									<th>Trạng thái</th>
-									<th class="r">Tổng tiền</th>
-									<th>Chi nhánh POS</th>
-									<th>Điều phối Shipper</th>
-									<th class="r">Thao tác</th>
-								</tr>
-							</thead>
-							<tbody>
-								${pending
-									.map((o) => {
-										const tone = ORDER_STATUS_TONES[o.omni_status] || "info";
-										const shipperCol = o.omni_shipper
-											? `<b>${esc(o.omni_shipper)}</b>`
-											: o.waiting_shipper
-												? `<span class="omni-badge is-warning">Chờ điều phối thủ công</span>${o.omni_shipper_dispatch_note ? `<div class="small text-muted" style="margin-top:2px;">${esc(o.omni_shipper_dispatch_note)}</div>` : ""}`
-												: '<span class="text-muted">Chưa giao</span>';
-										return `<tr>
-											<td><a href="/app/sales-order/${encodeURIComponent(o.name)}"><b>${esc(o.name)}</b></a></td>
-											<td>${esc(o.customer_name || "")}${o.city ? `<div class="small text-muted">${esc(o.city)}</div>` : ""}</td>
-											<td><span class="omni-badge is-${tone}">${esc(o.omni_status)}</span></td>
-											<td class="r"><b>${format_vnd(o.grand_total)}</b></td>
-											<td>${o.omni_assigned_store ? `<b>${esc(o.omni_assigned_store)}</b>` : '<span class="text-muted">Chưa chia</span>'}</td>
-											<td>${shipperCol}</td>
-											<td class="r" style="white-space:nowrap;">
-												<button type="button" class="btn btn-xs btn-default" data-route-order="${esc(o.name)}">Chia chi nhánh</button>
-												${o.omni_delivery_method === "Giao tại nhà" ? `<button type="button" class="btn btn-xs btn-primary" data-shipper-order="${esc(o.name)}">Giao Shipper</button>` : ""}
-											</td>
-										</tr>`;
-									})
-									.join("")}
-							</tbody>
-						</table>
-					</div>`
-			}
+			<div class="omni-split-ops">
+				<div class="omni-split-left">
+					<div class="omni-ops-filters">
+						<button type="button" class="omni-chip ${this.opsFilter === "all" ? "active" : ""}" data-ops-filter="all">Tất cả (${format_num(allPending.length)})</button>
+						<button type="button" class="omni-chip ${this.opsFilter === "home" ? "active" : ""}" data-ops-filter="home">Giao tận nhà (${format_num(homeCount)})</button>
+						<button type="button" class="omni-chip ${this.opsFilter === "bopis" ? "active" : ""}" data-ops-filter="bopis">BOPIS (${format_num(bopisCount)})</button>
+						<button type="button" class="omni-chip is-danger ${this.opsFilter === "manual" ? "active" : ""}" data-ops-filter="manual">Cần xử lý thủ công (${format_num(manualCount)})</button>
+					</div>
+					<div class="omni-split-list">
+						${
+							!filtered.length
+								? '<div class="omni-dashboard-empty" style="min-height:140px;">Không có đơn hàng nào trong nhóm lọc này.</div>'
+								: filtered
+										.map((o) => {
+											const tone = ORDER_STATUS_TONES[o.omni_status] || "info";
+											const selectedCls = o.name === this.selectedDispatchOrder ? "is-selected" : "";
+											const methodBadge =
+												o.omni_delivery_method === "Nhận tại điểm bán"
+													? '<span class="omni-badge is-primary">BOPIS</span>'
+													: '<span class="omni-badge is-info">Giao tận nhà</span>';
+											const storeLabel = o.omni_assigned_store || o.omni_pickup_store;
+											return `<div class="omni-dispatch-item ${selectedCls} ${(o.needs_manual || o.waiting_shipper) ? "is-manual" : ""}" data-select-dispatch="${esc(o.name)}">
+												<div class="omni-dispatch-top">
+													<b>${esc(o.name)}</b>
+													<span class="omni-badge is-${tone}">${esc(o.omni_status)}</span>
+												</div>
+												<div class="omni-dispatch-cust">
+													<span>${esc(o.customer_name || "")}${o.city ? ` · ${esc(o.city)}` : ""}</span>
+													<b>${format_vnd(o.grand_total)}</b>
+												</div>
+												<div class="omni-dispatch-meta">
+													${methodBadge}
+													<span>${storeLabel ? `CN: <b>${esc(storeLabel)}</b>` : '<span class="text-danger">Chưa chia chi nhánh</span>'}</span>
+													${o.omni_delivery_method === "Giao tại nhà" ? `<span>${o.omni_shipper ? `Shipper: <b>${esc(o.omni_shipper)}</b>` : o.waiting_shipper ? '<span class="omni-badge is-warning">Chờ điều phối Shipper</span>' : '<span class="text-muted">Chưa gán Shipper</span>'}</span>` : ""}
+												</div>
+												${o.needs_manual ? `<div class="omni-dispatch-alert">⚠ ${esc(o.omni_routing_reason)}</div>` : ""}
+												${o.waiting_shipper && o.omni_shipper_dispatch_note ? `<div class="omni-dispatch-alert">${esc(o.omni_shipper_dispatch_note)}</div>` : ""}
+											</div>`;
+										})
+										.join("")
+						}
+					</div>
+				</div>
+				<div class="omni-split-right" data-dispatch-detail>
+					${
+						this.selectedDispatchOrder
+							? '<div class="omni-dashboard-empty">Đang tải đề xuất điều phối chi nhánh...</div>'
+							: '<div class="omni-dashboard-empty">Chọn một đơn hàng ở cột trái để điều phối chi nhánh &amp; Shipper.</div>'
+					}
+				</div>
+			</div>
 			<div class="omni-dashboard-panel-heading" style="margin-top:20px;">
 				<div>
 					<h3>Quản lý Shipper theo từng chi nhánh POS (${format_num(posShippers.length)})</h3>
@@ -1409,6 +1673,151 @@ class OmniDashboard {
 					</div>`
 			}
 		`);
+
+		if (this.selectedDispatchOrder) {
+			this.load_dispatch_detail(this.selectedDispatchOrder);
+		}
+	}
+
+	load_dispatch_detail(orderName) {
+		const $detail = this.$root.find("[data-dispatch-detail]");
+		if (!$detail.length || !orderName) return;
+		const order = ((this.revData.dispatch && this.revData.dispatch.pending_orders) || []).find(
+			(o) => o.name === orderName
+		);
+		if (!order) return;
+
+		const renderDetail = (suggestion, shippers) => {
+			if (this.selectedDispatchOrder !== orderName) return;
+			const stores = (suggestion && suggestion.stores) || [];
+			const isHome = order.omni_delivery_method === "Giao tại nhà";
+
+			const storeCardsHtml = stores
+				.slice(0, 3)
+				.map((st, idx) => {
+					const isFull = st.stock_status === "full";
+					const badgeHtml = isFull
+						? '<span class="omni-badge is-success">Đủ hàng 100%</span>'
+						: `<span class="omni-badge is-danger">${esc(st.stock_label || "Thiếu hàng")}</span>`;
+					const itemsHtml = (st.items || [])
+						.map(
+							(it) => `<div class="omni-sku-row ${it.sufficient ? "is-ok" : "is-short"}">
+								<span>${esc(it.item_code)}</span>
+								<span>Cần <b>${format_num(it.required_qty)}</b> / Khả dụng <b>${format_num(it.available_qty)}</b></span>
+							</div>`
+						)
+						.join("");
+					return `<div class="omni-store-rank-card ${isFull ? "is-full" : "is-short"} ${st.is_recommended ? "is-best" : ""}">
+						<div class="omni-store-rank-head">
+							<div>
+								<span class="omni-rank-num">#${idx + 1}</span>
+								<b>${esc(st.display_name)}</b>
+								${st.is_recommended ? '<span class="omni-badge is-info" style="margin-left:4px;">Đề xuất tối ưu</span>' : ""}
+								${suggestion.current_store === st.store_name ? '<span class="omni-badge is-primary" style="margin-left:4px;">Đang gán</span>' : ""}
+							</div>
+							${badgeHtml}
+						</div>
+						<div class="omni-store-rank-meta">
+							<span>📍 ${esc(st.geo_label || st.city || "Chưa rõ")}${st.distance_km != null ? ` · <b>${st.distance_km} km</b>` : ""}</span>
+							<span>📦 Đang xử lý: <b>${format_num(st.active_orders)}</b> đơn</span>
+						</div>
+						<div class="omni-store-rank-items">${itemsHtml}</div>
+						<div class="omni-store-rank-actions">
+							<button type="button" class="btn btn-xs ${isFull ? "btn-primary" : "btn-default"}"
+								data-split-assign-store
+								data-order="${esc(orderName)}"
+								data-store="${esc(st.store_name)}"
+								data-reason="${esc(st.routing_reason || "")}">
+								Chia về chi nhánh
+							</button>
+						</div>
+					</div>`;
+				})
+				.join("");
+
+			const shipperSectionHtml = isHome
+				? `<div class="omni-shipper-assign-box">
+					<div class="omni-shipper-assign-head">
+						<b>Gán Shipper giao tận nhà</b>
+						<span>1-click đẩy thẳng sang tab «Đang giao» của Shipper</span>
+					</div>
+					${
+						!shippers || !shippers.length
+							? '<div class="text-muted small">Chưa có tài khoản Shipper hoạt động.</div>'
+							: `<div class="omni-shipper-list">
+								${shippers
+									.map(
+										(sp) => `<div class="omni-shipper-row">
+											<div>
+												<b>${esc(sp.full_name)}</b>
+												${sp.is_recommended ? ' <span class="omni-badge is-success">Rảnh nhất</span>' : ""}
+												<div class="small text-muted">${esc(sp.user)} · Đang giao <b>${format_num(sp.active_deliveries)}</b> đơn</div>
+											</div>
+											<button type="button" class="btn btn-xs ${sp.is_recommended ? "btn-primary" : "btn-default"}"
+												data-split-assign-shipper
+												data-order="${esc(orderName)}"
+												data-shipper="${esc(sp.user)}">
+												Gán Shipper
+											</button>
+										</div>`
+									)
+									.join("")}
+							</div>`
+					}
+				</div>`
+				: "";
+
+			$detail.html(`
+				<div class="omni-detail-header">
+					<div>
+						<h4>
+							<a href="/app/sales-order/${encodeURIComponent(order.name)}">${esc(order.name)}</a>
+							· ${esc(order.customer_name || "")}
+						</h4>
+						<div class="small text-muted">
+							📍 ${esc(suggestion.customer_address || order.city || "Chưa có địa chỉ giao hàng")}
+						</div>
+						${order.omni_routing_reason ? `<div class="small" style="margin-top:4px;color:${order.needs_manual ? "#b91c1c" : "#1d4f7a"};"><b>Lý do hiện tại:</b> ${esc(order.omni_routing_reason)}</div>` : ""}
+					</div>
+					<div class="omni-detail-total">
+						<span>Tổng đơn</span>
+						<strong>${format_vnd(order.grand_total)}</strong>
+					</div>
+				</div>
+				<div class="omni-rank-section-title">Xếp hạng 3 chi nhánh tối ưu (Tồn khả dụng &rarr; GPS Haversine &rarr; Tải đơn)</div>
+				<div class="omni-store-rank-grid">
+					${storeCardsHtml || '<div class="omni-dashboard-empty">Chưa có chi nhánh hoạt động.</div>'}
+				</div>
+				${shipperSectionHtml}
+			`);
+		};
+
+		const cached = this.dispatchDetailCache[orderName];
+		if (cached) {
+			renderDetail(cached.suggestion, cached.shippers);
+			return;
+		}
+
+		$detail.html('<div class="omni-dashboard-empty">Đang phân tích tồn kho &amp; khoảng cách GPS chi nhánh...</div>');
+		const calls = [
+			frappe.call({
+				method: "omni_retail.orders.dispatch.suggest_store_for_order",
+				args: { sales_order_name: orderName },
+			}),
+		];
+		if (order.omni_delivery_method === "Giao tại nhà") {
+			calls.push(frappe.call({ method: "omni_retail.orders.dispatch.list_shippers_with_load" }));
+		}
+		Promise.all(calls)
+			.then((results) => {
+				const suggestion = (results[0] && results[0].message) || {};
+				const shippers = results[1] ? results[1].message || [] : [];
+				this.dispatchDetailCache[orderName] = { suggestion, shippers };
+				renderDetail(suggestion, shippers);
+			})
+			.catch((err) => {
+				$detail.html(`<div class="omni-dashboard-empty text-danger">Không tải được gợi ý điều phối: ${esc((err && err.message) || "Lỗi kết nối")}</div>`);
+			});
 	}
 
 	open_stock_ledger_dialog(itemCode, warehouse) {

@@ -3,7 +3,7 @@
 import json
 
 import frappe
-from frappe.utils import cint
+from frappe.utils import cint, now_datetime
 
 from omni_retail.assistant.knowledge import (
 	GUIDES,
@@ -26,11 +26,11 @@ MAX_HISTORY_MESSAGES = 8
 def _require_desk_staff():
 	user = frappe.session.user
 	if not user or user == "Guest":
-		frappe.throw("Vui lòng đăng nhập để sử dụng Trợ lý ClothShop.", frappe.PermissionError)
+		frappe.throw("Vui lòng đăng nhập để sử dụng Trợ lý MODAURA.", frappe.PermissionError)
 	roles = frappe.get_roles(user)
 	caps = user_capabilities(roles)
 	if not caps["is_staff"]:
-		frappe.throw("Trợ lý này chỉ dành cho nhân viên nội bộ trên ERPNext Desk.", frappe.PermissionError)
+		frappe.throw("Trợ lý này chỉ dành cho nhân viên nội bộ MODAURA.", frappe.PermissionError)
 	return user, roles, caps
 
 
@@ -113,6 +113,8 @@ def chat(message="", guide_id="", route="", history=None):
 	user, roles, caps = _require_desk_staff()
 	_check_rate_limit(user)
 
+	as_of = now_datetime().strftime("%d/%m/%Y %H:%M")
+
 	# Nhánh 1: Người dùng bấm nút hướng dẫn chuẩn (0 tốn token LLM)
 	guide_id = str(guide_id or "").strip()
 	if guide_id:
@@ -133,6 +135,7 @@ def chat(message="", guide_id="", route="", history=None):
 			"actions": actions,
 			"tools_used": _tool_labels(tools_used),
 			"mode": "guide",
+			"as_of": as_of,
 		}
 
 	text = str(message or "").strip()
@@ -172,12 +175,16 @@ def chat(message="", guide_id="", route="", history=None):
 					"actions": actions,
 					"tools_used": _tool_labels(result.get("tools_used") or []),
 					"mode": "ai",
+					"as_of": as_of,
 				}
 		except Exception:
 			frappe.log_error(title="omni_retail: lỗi gọi AI Desk Assistant")
 
 	# Nhánh 3: Fallback thông minh (direct tool + rule-based guide)
-	return _fallback_response(text, roles, ai_configured=bool(cfg.ai_enabled and cfg.api_key), route=route)
+	res = _fallback_response(text, roles, ai_configured=bool(cfg.ai_enabled and cfg.api_key), route=route)
+	if isinstance(res, dict) and "as_of" not in res:
+		res["as_of"] = as_of
+	return res
 
 
 def _fallback_response(text, roles, ai_configured=False, route=""):

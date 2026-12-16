@@ -1,4 +1,32 @@
 frappe.ui.form.on("Return Request", {
+	sales_order(frm) {
+		if (!frm.doc.sales_order || frm.doc.request_type !== "Trả hàng hoàn tiền") return;
+		frappe.call({
+			method: "omni_retail.omni_retail.doctype.return_request.return_request.get_sales_order_returnable_items",
+			args: {
+				sales_order: frm.doc.sales_order,
+				exclude_return_request: frm.doc.name || "",
+			},
+		}).then((r) => {
+			const items = r.message || [];
+			frm.clear_table("items");
+			let total = 0;
+			items.forEach((it) => {
+				if ((it.returnable_qty || 0) <= 0) return;
+				const row = frm.add_child("items");
+				row.item_code = it.item_code;
+				row.item_name = it.item_name;
+				row.purchased_qty = it.purchased_qty;
+				row.return_qty = it.returnable_qty;
+				row.rate = it.rate;
+				row.amount = flt(it.returnable_qty) * flt(it.rate);
+				total += row.amount;
+			});
+			frm.refresh_field("items");
+			frm.set_value("refund_amount", total);
+		});
+	},
+
 	refresh(frm) {
 		if (frm.is_new()) return;
 
@@ -162,5 +190,15 @@ frappe.ui.form.on("Return Request", {
 				"Xử lý yêu cầu"
 			);
 		}
+	},
+});
+
+frappe.ui.form.on("Return Request Item", {
+	return_qty(frm, cdt, cdn) {
+		const row = locals[cdt][cdn];
+		const amt = flt(row.return_qty) * flt(row.rate);
+		frappe.model.set_value(cdt, cdn, "amount", amt);
+		const total = (frm.doc.items || []).reduce((acc, r) => acc + flt(r.return_qty) * flt(r.rate), 0);
+		frm.set_value("refund_amount", total);
 	},
 });

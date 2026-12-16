@@ -386,6 +386,15 @@ def shipper_board():
 		order_by="modified desc",
 		limit=15,
 	)
+	today_remittances = []
+	if frappe.db.exists("DocType", "COD Remittance"):
+		today_remittances = frappe.get_all(
+			"COD Remittance",
+			filters={"shipper": user, "posting_date": nowdate(), "docstatus": ["in", [0, 1]]},
+			fields=["name", "docstatus", "expected_amount", "actual_amount"],
+			order_by="modified desc",
+			limit=10,
+		)
 
 	max_orders = cint(profile.max_active_orders) if profile else 0
 	active_deliveries = len(mine)
@@ -404,13 +413,13 @@ def shipper_board():
 		"capacity_reached": bool(max_orders > 0 and active_deliveries >= max_orders),
 		"unassigned_store": bool(not is_admin and not (profile and profile.get("retail_store"))),
 	}
-
 	return {
 		"user": frappe.utils.get_fullname(user),
 		"summary": {
 			"today_orders": cint(today_orders),
 			"held_cod": flt(held_cod),
 			"cod_control": cod_control,
+			"today_remittances": today_remittances,
 			"store_info": store_info,
 		},
 		"available": [_order_card(n, include_details=False) for n in available],

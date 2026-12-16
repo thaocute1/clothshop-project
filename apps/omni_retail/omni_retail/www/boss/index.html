@@ -1,0 +1,130 @@
+{% extends "omni_retail/templates/portal_base.html" %}
+
+{% block portal_header_actions %}
+<button type="button" id="adm-ai-open-btn" class="cs-btn cs-btn-sm cs-btn-outline border-[#1E3A5F] text-[#1E3A5F]">
+	<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
+	<span>Trợ lý AI</span>
+</button>
+<button type="button" id="adm-export-xlsx-btn" class="cs-btn cs-btn-sm cs-btn-outline border-slate-300 text-[#15803D]">
+	<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+	<span>Xuất Excel</span>
+</button>
+<button type="button" id="adm-export-pdf-btn" class="cs-btn cs-btn-sm cs-btn-outline border-slate-300 text-[#B91C1C]">
+	<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+	<span>Xuất PDF</span>
+</button>
+<button type="button" id="adm-refresh-btn" class="cs-btn cs-btn-sm cs-btn-primary">
+	<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+	<span>Làm mới</span>
+</button>
+{% endblock %}
+
+{% block portal_content %}
+<div class="space-y-5" id="admin-console-root" data-is-admin="{{ 1 if portal_is_admin else 0 }}">
+	<!-- BỘ LỌC THỜI GIAN, CHI NHÁNH & KÊNH BÁN TOÀN CỤC -->
+	<section class="cs-card p-4 flex flex-wrap items-center justify-between gap-3">
+		<div class="flex flex-wrap items-center gap-2">
+			<span class="text-sm font-bold text-[#475569] mr-1">Kỳ báo cáo:</span>
+			<button type="button" data-preset="today" class="adm-preset-btn cs-btn cs-btn-sm cs-btn-outline">Hôm nay</button>
+			<button type="button" data-preset="last_7" class="adm-preset-btn cs-btn cs-btn-sm cs-btn-outline">7 ngày</button>
+			<button type="button" data-preset="month" class="adm-preset-btn cs-btn cs-btn-sm cs-btn-outline">Tháng này</button>
+			<button type="button" data-preset="last_30" class="adm-preset-btn cs-btn cs-btn-sm cs-btn-primary">30 ngày</button>
+			<button type="button" data-preset="quarter" class="adm-preset-btn cs-btn cs-btn-sm cs-btn-outline">Quý này</button>
+			<button type="button" data-preset="year" class="adm-preset-btn cs-btn cs-btn-sm cs-btn-outline">Năm nay</button>
+			<div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:ml-1">
+				<input type="date" id="adm-from-date" class="min-h-[42px] px-2 text-sm border border-slate-300 rounded-xl bg-white flex-1 sm:flex-none min-w-[120px]">
+				<span class="text-[#475569]">→</span>
+				<input type="date" id="adm-to-date" class="min-h-[42px] px-2 text-sm border border-slate-300 rounded-xl bg-white flex-1 sm:flex-none min-w-[120px]">
+				<button type="button" id="adm-apply-custom-date" class="cs-btn cs-btn-sm cs-btn-outline">Áp dụng</button>
+			</div>
+		</div>
+		<div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+			<label for="adm-store-filter" class="text-sm font-bold text-[#475569]">Chi nhánh:</label>
+			<select id="adm-store-filter" class="min-h-[44px] px-3 text-sm font-semibold border border-slate-300 rounded-xl bg-white text-[#0F172A]">
+				<option value="">Tất cả chi nhánh</option>
+			</select>
+			<label for="adm-channel-filter" class="text-sm font-bold text-[#475569] ml-1">Kênh:</label>
+			<select id="adm-channel-filter" class="min-h-[44px] px-3 text-sm font-semibold border border-slate-300 rounded-xl bg-white text-[#0F172A]">
+				<option value="all">Tất cả kênh</option>
+				<option value="pos">POS tại quầy</option>
+				<option value="online">Online</option>
+			</select>
+		</div>
+	</section>
+
+	<!-- 1. DASHBOARD TỔNG QUAN -->
+	<section id="panel-dashboard" class="adm-panel space-y-5"></section>
+
+	<!-- 2. KINH DOANH -->
+	<section id="panel-sales" class="adm-panel hidden space-y-5"></section>
+
+	<!-- 3. SẢN PHẨM -->
+	<section id="panel-products" class="adm-panel hidden space-y-5"></section>
+
+	<!-- 4. KHO VẬN -->
+	<section id="panel-inventory" class="adm-panel hidden space-y-5"></section>
+
+	<!-- 5. NHÀ CUNG CẤP -->
+	<section id="panel-suppliers" class="adm-panel hidden space-y-5"></section>
+
+	<!-- 6. AI ĐỀ XUẤT NHẬP HÀNG -->
+	<section id="panel-replenishment" class="adm-panel hidden space-y-5"></section>
+
+	<!-- 7. GIAO HÀNG & COD -->
+	<section id="panel-delivery" class="adm-panel hidden space-y-5"></section>
+
+	<!-- 8. TÀI CHÍNH -->
+	<section id="panel-finance" class="adm-panel hidden space-y-5"></section>
+
+	<!-- 9. CHI NHÁNH -->
+	<section id="panel-branches" class="adm-panel hidden space-y-5"></section>
+
+	<!-- 10. BÁO CÁO -->
+	<section id="panel-reports" class="adm-panel hidden space-y-5"></section>
+
+	{% if portal_is_admin %}
+	<!-- 11. NGƯỜI DÙNG & PHÂN QUYỀN -->
+	<section id="panel-users" class="adm-panel hidden space-y-5"></section>
+
+	<!-- 12. HỆ THỐNG -->
+	<section id="panel-system" class="adm-panel hidden space-y-5"></section>
+	{% endif %}
+</div>
+
+<!-- MODAL DRILL-DOWN CHI TIẾT KPI -->
+<div id="adm-drilldown-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+	<div class="bg-white rounded-2xl max-w-4xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+		<div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+			<div>
+				<h3 id="adm-drilldown-title" class="text-lg font-extrabold text-[#0F172A] m-0">Chi tiết dữ liệu</h3>
+				<div id="adm-drilldown-meta" class="text-xs text-[#475569] mt-0.5"></div>
+			</div>
+			<button type="button" id="adm-drilldown-close" class="w-9 h-9 rounded-xl border border-slate-200 text-xl font-bold text-[#475569] hover:bg-slate-100">&times;</button>
+		</div>
+		<div id="adm-drilldown-body" class="p-5 overflow-y-auto flex-1"></div>
+	</div>
+</div>
+
+<!-- DRAWER TRỢ LÝ CHAT AI MODAURA -->
+<div id="adm-ai-drawer" class="hidden fixed inset-y-0 right-0 z-50 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col">
+	<div class="px-5 py-4 bg-[#1E3A5F] text-white flex items-center justify-between gap-3">
+		<div>
+			<div class="text-base font-extrabold">Trợ lý AI Quản trị MODAURA</div>
+			<div id="adm-ai-subtitle" class="text-xs text-slate-200">Truy vấn dữ liệu thời gian thực (chỉ đọc)</div>
+		</div>
+		<button type="button" id="adm-ai-close" class="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 text-xl font-bold">&times;</button>
+	</div>
+	<div id="adm-ai-prompts" class="p-3 bg-slate-50 border-b border-slate-200 flex flex-wrap gap-1.5"></div>
+	<div id="adm-ai-messages" class="flex-1 overflow-y-auto p-4 space-y-3 bg-white text-sm"></div>
+	<form id="adm-ai-form" class="p-3 border-t border-slate-200 bg-slate-50 flex items-center gap-2">
+		<input id="adm-ai-input" type="text" placeholder="Hỏi doanh thu, chi nhánh, tồn kho, công nợ NCC..."
+			class="flex-1 min-h-[44px] px-3 text-sm border border-slate-300 rounded-xl bg-white text-[#0F172A]">
+		<button type="submit" id="adm-ai-send" class="cs-btn cs-btn-sm cs-btn-primary min-h-[44px] px-4">Gửi</button>
+	</form>
+</div>
+{% endblock %}
+
+{% block portal_script %}
+<script src="/assets/omni_retail/js/modaura_charts.js?v=1"></script>
+<script src="/assets/omni_retail/js/admin_dashboard.js?v=2"></script>
+{% endblock %}

@@ -157,7 +157,7 @@
 			root.id = "omni-bot-root";
 			root.className = "omni-bot-root";
 			root.innerHTML = `
-				<button type="button" class="omni-bot-fab" aria-label="Mở Trợ lý ClothShop" title="Trợ lý bán hàng & kho">
+				<button type="button" class="omni-bot-fab" aria-label="Mở Trợ lý MODAURA" title="Trợ lý bán hàng & kho">
 					<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
 						<path d="M8 10h.01"></path>
@@ -170,7 +170,7 @@
 				<section class="omni-bot-panel" aria-hidden="true">
 					<header class="omni-bot-header">
 						<div class="omni-bot-header-info">
-							<div class="omni-bot-title">Trợ lý ClothShop</div>
+							<div class="omni-bot-title">Trợ lý MODAURA</div>
 							<div class="omni-bot-subtitle">
 								<span class="omni-bot-dot ${this.ctx.ai_ready ? "is-ai" : ""}"></span>
 								<span>${escapeHtml(roleText)} · ${escapeHtml(statusLabel)}</span>
@@ -319,9 +319,9 @@
 			if (!this.messages.length) {
 				html.push(`
 					<div class="omni-bot-welcome">
-						<div class="omni-bot-welcome-title">Xin chào ${escapeHtml(this.ctx.user_name || "bạn")}!</div>
-						<p>Mình có thể hướng dẫn từng bước các thao tác <strong>bán hàng POS, xử lý đơn online, nhập hàng AI, chuyển kho</strong> và <strong>tra cứu trực tiếp dữ liệu</strong> trong hệ thống.</p>
-						<p class="omni-bot-welcome-hint">Chọn một gợi ý nhanh bên dưới hoặc nhập câu hỏi của bạn.</p>
+						<div class="omni-bot-welcome-title">Trợ lý nghiệp vụ MODAURA</div>
+						<p>Hỗ trợ tra cứu dữ liệu và hướng dẫn thao tác <strong>bán hàng POS, xử lý đơn online, nhập hàng, điều chuyển kho</strong>.</p>
+						<p class="omni-bot-welcome-hint">Chọn tác vụ gợi ý bên dưới hoặc nhập yêu cầu tra cứu.</p>
 					</div>
 				`);
 			}

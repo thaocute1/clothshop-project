@@ -17,6 +17,7 @@ from omni_retail.constants import (
 	PAY_TRANSFER,
 	PENDING,
 	PROCESSING,
+	READY_PICKUP,
 	READY_SHIP,
 	RETURNED,
 	ROLE_SHIPPER,
@@ -24,6 +25,8 @@ from omni_retail.constants import (
 	SHIPPING,
 )
 from omni_retail.orders import service, state_machine
+
+MANUAL_ROUTING_REASON = "Cần xử lý thủ công - Thiếu tồn chi nhánh"
 
 CITY_ALIASES = {
 	"hcm": "ho chi minh",
@@ -38,6 +41,73 @@ CITY_ALIASES = {
 	"dn": "da nang",
 	"tp da nang": "da nang",
 	"da nang": "da nang",
+	"hp": "hai phong",
+	"hai phong": "hai phong",
+	"can tho": "can tho",
+	"hue": "hue",
+	"thua thien hue": "hue",
+	"nha trang": "nha trang",
+	"khanh hoa": "nha trang",
+	"vung tau": "vung tau",
+	"ba ria vung tau": "vung tau",
+	"bien hoa": "bien hoa",
+	"dong nai": "bien hoa",
+	"binh duong": "binh duong",
+	"thu dau mot": "binh duong",
+}
+
+DEFAULT_CITY_COORDS = {
+	"ho chi minh": (10.7731, 106.7030),
+	"da nang": (16.0604, 108.2213),
+	"ha noi": (21.0368, 105.7826),
+	"hai phong": (20.8449, 106.6881),
+	"can tho": (10.0452, 105.7469),
+	"hue": (16.4637, 107.5909),
+	"nha trang": (12.2388, 109.1967),
+	"vung tau": (10.3460, 107.0843),
+	"bien hoa": (10.9574, 106.8427),
+	"binh duong": (10.9804, 106.6519),
+}
+
+DEFAULT_DISTRICT_COORDS = {
+	# TP. Hồ Chí Minh
+	("ho chi minh", "1"): (10.7731, 106.7030),
+	("ho chi minh", "district 1"): (10.7731, 106.7030),
+	("ho chi minh", "2"): (10.7872, 106.7498),
+	("ho chi minh", "district 2"): (10.7872, 106.7498),
+	("ho chi minh", "3"): (10.7844, 106.6844),
+	("ho chi minh", "district 3"): (10.7844, 106.6844),
+	("ho chi minh", "4"): (10.7578, 106.7013),
+	("ho chi minh", "district 4"): (10.7578, 106.7013),
+	("ho chi minh", "5"): (10.7540, 106.6634),
+	("ho chi minh", "district 5"): (10.7540, 106.6634),
+	("ho chi minh", "7"): (10.7340, 106.7218),
+	("ho chi minh", "district 7"): (10.7340, 106.7218),
+	("ho chi minh", "10"): (10.7746, 106.6679),
+	("ho chi minh", "district 10"): (10.7746, 106.6679),
+	("ho chi minh", "binh thanh"): (10.8106, 106.7091),
+	("ho chi minh", "tan binh"): (10.8015, 106.6526),
+	("ho chi minh", "phu nhuan"): (10.7992, 106.6803),
+	("ho chi minh", "go vap"): (10.8387, 106.6653),
+	("ho chi minh", "thu duc"): (10.8507, 106.7719),
+	# Đà Nẵng
+	("da nang", "hai chau"): (16.0604, 108.2213),
+	("da nang", "thanh khe"): (16.0634, 108.1886),
+	("da nang", "son tra"): (16.0867, 108.2481),
+	("da nang", "ngu hanh son"): (16.0044, 108.2498),
+	("da nang", "lien chieu"): (16.0886, 108.1494),
+	("da nang", "cam le"): (16.0048, 108.2039),
+	# Hà Nội
+	("ha noi", "cau giay"): (21.0368, 105.7826),
+	("ha noi", "hoan kiem"): (21.0288, 105.8525),
+	("ha noi", "ba dinh"): (21.0341, 105.8195),
+	("ha noi", "dong da"): (21.0181, 105.8273),
+	("ha noi", "hai ba trung"): (21.0076, 105.8559),
+	("ha noi", "thanh xuan"): (20.9937, 105.8114),
+	("ha noi", "tay ho"): (21.0686, 105.8226),
+	("ha noi", "nam tu liem"): (21.0118, 105.7541),
+	("ha noi", "long bien"): (21.0459, 105.8939),
+	("ha noi", "ha dong"): (20.9628, 105.7689),
 }
 
 
@@ -79,11 +149,12 @@ def rank_stores(stores, order_items, customer_location, warehouse_stock, store_l
 	"""Hàm thuần Python xếp hạng chi nhánh tối ưu:
 	(1) Đủ tồn kho 100% -> (2) Gần vị trí khách nhất (cùng quận / cùng TP / Haversine) -> (3) Ít đơn tồn đọng nhất.
 	"""
-	cust_city = _norm_city(customer_location.get("city") or customer_location.get("full_address"))
-	cust_addr_norm = _norm(customer_location.get("full_address") or "")
-	cust_district = _norm_district(customer_location.get("district") or "")
-	cust_lat = customer_location.get("latitude")
-	cust_lon = customer_location.get("longitude")
+	loc = _location_with_default_gps(dict(customer_location or {}))
+	cust_city = _norm_city(loc.get("city") or loc.get("full_address"))
+	cust_addr_norm = _norm(loc.get("full_address") or "")
+	cust_district = _norm_district(loc.get("district") or "")
+	cust_lat = loc.get("latitude")
+	cust_lon = loc.get("longitude")
 	has_cust_gps = cust_lat not in (None, "", 0) and cust_lon not in (None, "", 0)
 
 	ranked = []
@@ -227,16 +298,40 @@ def _extract_customer_location(so):
 
 
 def _location_with_default_gps(location):
-	"""Use Address GPS when present; otherwise approximate by the city center."""
+	"""Use Address GPS when present; otherwise resolve by district/city mapping."""
 	if location.get("latitude") not in (None, "", 0) and location.get("longitude") not in (None, "", 0):
 		return location
+
+	full_norm = _norm(location.get("full_address") or "")
 	city = _norm_city(location.get("city") or location.get("full_address"))
-	defaults = {
-		"ho chi minh": (10.7731, 106.7030),
-		"da nang": (16.0604, 108.2213),
-		"ha noi": (21.0368, 105.7826),
-	}
-	coordinates = defaults.get(city)
+	district = _norm_district(location.get("district") or "")
+
+	# Thử khớp quận từ full_address nếu Address chưa điền trường county/district riêng
+	if not district and full_norm:
+		for c_key, d_key in DEFAULT_DISTRICT_COORDS:
+			if city and c_key != city:
+				continue
+			if (
+				f"quan {d_key}" in full_norm
+				or f"q {d_key}" in full_norm
+				or f"district {d_key}" in full_norm
+				or (len(d_key) > 2 and d_key in full_norm)
+			):
+				district = d_key
+				if not city:
+					city = c_key
+				break
+
+	coordinates = None
+	if city and district:
+		coordinates = DEFAULT_DISTRICT_COORDS.get((city, district))
+	if not coordinates and district:
+		matches = [coords for (_c, d_key), coords in DEFAULT_DISTRICT_COORDS.items() if d_key == district]
+		if len(matches) == 1:
+			coordinates = matches[0]
+	if not coordinates and city:
+		coordinates = DEFAULT_CITY_COORDS.get(city)
+
 	if coordinates:
 		location["latitude"], location["longitude"] = coordinates
 	return location
@@ -344,15 +439,27 @@ def assign_order_to_store(sales_order_name, store_name, auto_reserve=1, routing_
 	for row in so.items:
 		frappe.db.set_value("Sales Order Item", row.name, "warehouse", store.warehouse, update_modified=False)
 
-	# Nếu đơn có bật reserve_stock, cập nhật kho trên các Stock Reservation Entry đang mở (nếu có)
+	# Nếu đơn có bật reserve_stock, đồng bộ kho trên Stock Reservation Entry đang mở sang kho chi nhánh mới
 	if cint(auto_reserve) and cint(so.get("reserve_stock")) and frappe.db.exists("DocType", "Stock Reservation Entry"):
 		sres = frappe.get_all(
 			"Stock Reservation Entry",
 			filters={"voucher_type": "Sales Order", "voucher_no": so.name, "docstatus": 1, "status": ["!=", "Cancelled"]},
-			pluck="name",
+			fields=["name", "warehouse"],
 		)
-		for sre_name in sres:
-			frappe.db.set_value("Stock Reservation Entry", sre_name, "warehouse", store.warehouse, update_modified=False)
+		moved_other_wh = any(s.warehouse != store.warehouse for s in sres)
+		if sres and moved_other_wh:
+			recreated = False
+			try:
+				so.reload()
+				so.cancel_stock_reservation_entries()
+				so.reload()
+				so.create_stock_reservation_entries()
+				recreated = True
+			except Exception:
+				recreated = False
+			if not recreated:
+				for sre_row in sres:
+					frappe.db.set_value("Stock Reservation Entry", sre_row.name, "warehouse", store.warehouse, update_modified=False)
 
 	# Chuyển sang Đang xử lý nếu đang ở Chờ xác nhận
 	if so.omni_status == PENDING:
@@ -858,39 +965,46 @@ def assign_shipper_to_order(sales_order_name, shipper_user, dispatch_immediately
 
 @frappe.whitelist()
 def get_pending_dispatch_orders():
-	"""Danh sách đơn online chờ điều phối chi nhánh hoặc chờ điều phối Shipper thủ công (cho Omni Dashboard)."""
+	"""Danh sách đơn online chờ điều phối chi nhánh, chờ phân giao Shipper hoặc cần xử lý thủ công."""
 	_require_dispatcher()
 	rows = frappe.get_all(
 		"Sales Order",
 		filters={
 			"docstatus": 1,
 			"omni_is_online": 1,
-			"omni_status": ["in", [PENDING, PROCESSING, READY_SHIP]],
+			"omni_status": ["in", [PENDING, PROCESSING, READY_SHIP, READY_PICKUP]],
 		},
 		fields=[
 			"name",
 			"customer_name",
+			"contact_mobile",
 			"transaction_date",
 			"grand_total",
 			"omni_status",
 			"omni_delivery_method",
 			"omni_payment_method",
 			"omni_payment_confirmed",
+			"omni_pickup_store",
 			"omni_assigned_store",
+			"omni_routing_reason",
 			"omni_shipper",
 			"omni_shipper_dispatch_status",
 			"omni_shipper_dispatch_note",
 			"shipping_address_name",
 			"customer_address",
+			"address_display",
 		],
 		order_by="creation desc",
 		limit=50,
 	)
 	out = []
 	for r in rows:
-		needs_store = not r.omni_assigned_store
+		reason = r.get("omni_routing_reason") or ""
+		needs_manual = MANUAL_ROUTING_REASON in reason or "Cần xử lý thủ công" in reason
+		effective_store = r.omni_assigned_store or r.get("omni_pickup_store") or ""
+		needs_store = not effective_store
 		needs_shipper = r.omni_delivery_method == DELIVERY_HOME and not r.omni_shipper
-		if not (needs_store or needs_shipper):
+		if not (needs_store or needs_shipper or needs_manual):
 			continue
 		addr_name = r.shipping_address_name or r.customer_address
 		city = frappe.db.get_value("Address", addr_name, "city") if addr_name else ""
@@ -899,18 +1013,22 @@ def get_pending_dispatch_orders():
 			{
 				"name": r.name,
 				"customer_name": r.customer_name,
+				"contact_mobile": r.get("contact_mobile") or "",
 				"city": city or "",
 				"grand_total": flt(r.grand_total),
 				"omni_status": r.omni_status,
 				"omni_delivery_method": r.omni_delivery_method,
 				"omni_payment_method": r.omni_payment_method,
 				"omni_payment_confirmed": cint(r.omni_payment_confirmed),
+				"omni_pickup_store": r.get("omni_pickup_store") or "",
 				"omni_assigned_store": r.omni_assigned_store or "",
+				"omni_routing_reason": reason,
 				"omni_shipper": frappe.utils.get_fullname(r.omni_shipper) if r.omni_shipper else "",
 				"omni_shipper_dispatch_status": r.omni_shipper_dispatch_status or (DISPATCH_WAITING if waiting_shipper else ""),
 				"omni_shipper_dispatch_note": r.omni_shipper_dispatch_note or "",
 				"needs_store": needs_store,
 				"needs_shipper": needs_shipper,
+				"needs_manual": needs_manual,
 				"waiting_shipper": waiting_shipper,
 			}
 		)
@@ -973,7 +1091,8 @@ def auto_route_pending_orders():
 					}
 				)
 		else:
-			skipped.append({"sales_order": so_name, "reason": "Không có chi nhánh nào đủ 100% tồn kho"})
+			frappe.db.set_value("Sales Order", so_name, "omni_routing_reason", MANUAL_ROUTING_REASON, update_modified=False)
+			skipped.append({"sales_order": so_name, "reason": MANUAL_ROUTING_REASON})
 	return {
 		"routed": routed,
 		"dispatched_shipper": dispatched_shipper,

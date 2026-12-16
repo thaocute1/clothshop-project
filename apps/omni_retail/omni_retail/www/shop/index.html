@@ -1,10 +1,10 @@
 {% extends "templates/web.html" %}
-{% block title %}Danh mục sản phẩm | ClothShop{% endblock %}
+{% block title %}Danh mục sản phẩm | MODAURA{% endblock %}
 
 {% block page_content %}
 <main class="sf-page">
 	{% include "templates/includes/storefront_nav.html" %}
-	<header class="sf-page-heading"><p class="sf-eyebrow">CLOTHSHOP COLLECTION</p><h1>Danh mục sản phẩm</h1><p>Chọn dòng hàng, màu sắc và kích cỡ phù hợp với bạn.</p></header>
+	<header class="sf-page-heading"><p class="sf-eyebrow">MODAURA COLLECTION</p><h1>Danh mục sản phẩm</h1><p>Chọn dòng hàng, màu sắc và kích cỡ phù hợp với bạn.</p></header>
 	<form class="sf-filter-bar" method="get" action="/shop">
 		{% if pagination.per_page != 8 %}<input type="hidden" name="per_page" value="{{ pagination.per_page }}">{% endif %}
 		<label>Dòng hàng<select name="group"><option value="">Tất cả dòng hàng</option>{% for value in groups %}<option value="{{ value }}" {% if filters.group == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>

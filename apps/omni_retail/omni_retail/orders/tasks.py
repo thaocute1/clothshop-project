@@ -24,6 +24,7 @@ def expire_pickup_orders():
 		pluck="name",
 	)
 
+	in_test = bool(getattr(frappe.flags, "in_test", False))
 	for name in names:
 		try:
 			transition(
@@ -33,9 +34,11 @@ def expire_pickup_orders():
 				reason=f"Tự động hủy: quá {days} ngày không đến nhận hàng.",
 				system=True,
 			)
-			frappe.db.commit()
+			if not in_test:
+				frappe.db.commit()
 		except Exception:
-			frappe.db.rollback()
+			if not in_test:
+				frappe.db.rollback()
 			frappe.log_error(
 				title=f"omni_retail: không hủy được đơn quá hạn {name}",
 				message=frappe.get_traceback(),

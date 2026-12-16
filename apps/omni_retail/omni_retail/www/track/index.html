@@ -1,10 +1,10 @@
 {% extends "templates/web.html" %}
-{% block title %}Theo dõi đơn hàng | ClothShop{% endblock %}
+{% block title %}Theo dõi đơn hàng | MODAURA{% endblock %}
 
 {% block page_content %}
 <main class="sf-page sf-track-page">
 	{% include "templates/includes/storefront_nav.html" %}
-	<header class="sf-page-heading"><p class="sf-eyebrow">CLOTHSHOP CARE · BOPIS &amp; BORIS</p><h1>Theo dõi, hủy đơn &amp; trả hàng</h1><p>Nhập mã đơn hàng để theo dõi tiến trình, yêu cầu hủy đơn hoặc trả hàng hoàn tiền (online hoặc mang ra chi nhánh gần nhất).</p></header>
+	<header class="sf-page-heading"><p class="sf-eyebrow">MODAURA CARE · BOPIS &amp; BORIS</p><h1>Theo dõi, hủy đơn &amp; trả hàng</h1><p>Nhập mã đơn hàng để theo dõi tiến trình, yêu cầu hủy đơn hoặc trả hàng hoàn tiền (online hoặc mang ra chi nhánh gần nhất).</p></header>
 	<form id="sf-track-form" class="sf-track-form" data-logged-in="{{ 1 if is_logged_in else 0 }}">
 		<label class="sf-field">Mã đơn hàng<input id="sf-track-order" value="{{ order_name }}" placeholder="Ví dụ: SAL-ORD-2026-00001" required></label>
 		<label class="sf-field">Email hoặc số điện thoại<input id="sf-track-contact" type="text" value="{{ default_contact }}" autocomplete="email tel" {% if not is_logged_in %}required{% endif %}></label>

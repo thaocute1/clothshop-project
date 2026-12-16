@@ -1,0 +1,168 @@
+{% extends "templates/web.html" %}
+{% block title %}{{ portal_title or "MODAURA" }}{% endblock %}
+
+{% block style %}
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="/assets/omni_retail/css/portal_shell.css?v=3">
+{% block portal_head %}{% endblock %}
+{% endblock %}
+
+{% macro nav_icon(name) %}
+{% if name == "chart" %}
+<svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3v18h18M9 17V9m4 8V5m4 12v-6"/></svg>
+{% elif name == "box" %}
+<svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10"/></svg>
+{% elif name == "pos" %}
+<svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+{% elif name == "truck" %}
+<svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1"/></svg>
+{% elif name == "bag" %}
+<svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
+{% elif name == "return" %}
+<svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+{% elif name == "cash" %}
+<svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+{% elif name == "check" %}
+<svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+{% elif name == "clipboard" %}
+<svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+{% elif name == "tag" %}
+<svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>
+{% elif name == "store" %}
+<svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9l1-5h16l1 5M4 10h16v10H4V10zm5 10v-6h6v6"/></svg>
+{% elif name == "users" %}
+<svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+{% elif name == "settings" %}
+<svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+{% else %}
+<svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+{% endif %}
+{% endmacro %}
+
+{% block page_content %}
+<div class="min-h-screen flex bg-[#F8FAFC] text-[#0F172A]">
+	<!-- Sidebar Trái (Desktop >= 1024px) -->
+	<aside id="cs-sidebar" class="cs-sidebar-desktop hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-[#1E3A5F] text-white p-4 sticky top-0 h-screen overflow-y-auto">
+		<div class="flex items-center justify-between gap-2 px-1 pb-4 mb-3 border-b border-white/15">
+			<div class="flex items-center gap-2.5 min-w-0">
+				<div class="bg-white rounded-xl px-2 py-1 shadow shrink-0">
+					<img src="/assets/omni_retail/images/modaura-logo.jpg" alt="MODAURA" class="h-9 w-auto object-contain">
+				</div>
+				<div class="min-w-0">
+					<div class="text-base font-extrabold tracking-wide leading-tight">MODAURA</div>
+					<div class="text-[11px] text-slate-300 font-medium truncate">Hệ thống ERP</div>
+				</div>
+			</div>
+			<button type="button" id="portal-drawer-close" class="lg:hidden text-white/80 hover:text-white p-1.5" aria-label="Đóng menu">✕</button>
+		</div>
+
+		<nav class="flex-1 space-y-3" aria-label="Menu chính">
+			{% if portal_nav_groups %}
+				{% for grp in portal_nav_groups %}
+				<div class="space-y-1">
+					<div class="px-3 pt-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">{{ grp.title }}</div>
+					{% for item in grp["items"] %}
+					<a href="{{ item.href }}" data-portal-nav="{{ item.key }}"
+						class="cs-nav-link {% if portal_active_nav == item.key %}is-active{% endif %}">
+						{{ nav_icon(item.icon) }}
+						<span>{{ item.label }}</span>
+					</a>
+					{% endfor %}
+				</div>
+				{% endfor %}
+			{% else %}
+				{% for item in portal_nav %}
+				<a href="{{ item.href }}" data-portal-nav="{{ item.key }}"
+					class="cs-nav-link {% if portal_active_nav == item.key %}is-active{% endif %}">
+					{{ nav_icon(item.icon) }}
+					<span>{{ item.label }}</span>
+				</a>
+				{% endfor %}
+			{% endif %}
+		</nav>
+
+		{% if portal_is_admin %}
+		<div class="pb-3 mb-2 border-t border-white/15 pt-3">
+			<a href="/app" data-portal-nav="erp-desk"
+				class="cs-nav-link bg-white/10 hover:bg-white/20 text-white border border-white/20">
+				<svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+				<span>Quản trị ERPNext (/app)</span>
+			</a>
+		</div>
+		{% endif %}
+
+		<div class="pt-4 border-t border-white/15 text-sm text-slate-300 px-2">
+			<div class="font-bold text-white truncate">{{ portal_user_name }}</div>
+			<div class="text-xs text-slate-300 mt-0.5">{{ portal_workplace }}</div>
+		</div>
+	</aside>
+
+	<!-- Khung nội dung chính -->
+	<div class="flex-1 flex flex-col min-w-0 cs-main-shell">
+		<!-- Thanh tiêu đề trên cùng -->
+		<header class="bg-white border-b border-slate-200 px-4 lg:px-6 py-3 sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3">
+			<div class="flex items-center gap-3 min-w-0">
+				{% if portal_nav_groups %}
+				<button type="button" id="portal-drawer-btn" class="lg:hidden cs-btn cs-btn-sm cs-btn-outline border-slate-300 px-2.5" aria-label="Mở menu">
+					<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+				</button>
+				{% endif %}
+				<div class="min-w-0">
+					<h1 class="text-[20px] lg:text-[24px] font-extrabold text-[#0F172A] m-0 leading-tight truncate">{{ portal_title }}</h1>
+					<div class="text-sm text-[#475569] mt-0.5 flex flex-wrap items-center gap-2">
+						<b class="text-[#0F172A]">{{ portal_user_name }}</b>
+						<span class="text-slate-300">•</span>
+						<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-[#1E3A5F]">{{ portal_workplace }}</span>
+					</div>
+				</div>
+			</div>
+			<div class="flex items-center gap-2.5 flex-wrap">
+				{% block portal_header_actions %}{% endblock %}
+				<button type="button" id="portal-logout-btn"
+					class="cs-btn cs-btn-sm cs-btn-outline border-slate-300 text-[#0F172A]">
+					<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+					<span>Đăng xuất</span>
+				</button>
+			</div>
+		</header>
+
+		<!-- Nội dung trang -->
+		<main class="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">
+			{% block portal_content %}{% endblock %}
+		</main>
+	</div>
+</div>
+
+<!-- Thanh đáy (Mobile < 1024px) -->
+<nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 px-2 py-1.5 grid grid-flow-col auto-cols-fr gap-1 cs-mobile-nav" aria-label="Menu nhanh">
+	{% for item in portal_nav %}
+	<a href="{{ item.href }}" data-portal-nav="{{ item.key }}"
+		class="cs-mobile-item {% if portal_active_nav == item.key %}is-active{% endif %}">
+		{{ nav_icon(item.icon) }}
+		<span class="truncate max-w-full">{{ item.label }}</span>
+	</a>
+	{% endfor %}
+</nav>
+{% endblock %}
+
+{% block script %}
+<script>
+frappe.ready(function () {
+	$("#portal-logout-btn").on("click", function () {
+		frappe.call({ method: "logout", freeze: true }).then(() => {
+			window.location.href = "/login";
+		});
+	});
+	$("#portal-drawer-btn").on("click", function () {
+		$("#cs-sidebar").addClass("cs-drawer-open");
+	});
+	$("#portal-drawer-close").on("click", function () {
+		$("#cs-sidebar").removeClass("cs-drawer-open");
+	});
+	$("#cs-sidebar").on("click", "a[data-portal-nav]", function () {
+		$("#cs-sidebar").removeClass("cs-drawer-open");
+	});
+});
+</script>
+{% block portal_script %}{% endblock %}
+{% endblock %}
