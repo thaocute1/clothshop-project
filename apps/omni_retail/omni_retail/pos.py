@@ -361,7 +361,7 @@ def get_pos_transfer_qr(amount=0, invoice_name=None, customer_name=None):
 		}
 
 	memo = (
-		"Thanh toan POS ClothShop"
+		"Thanh toan POS MODAURA"
 		if (not raw_name or raw_name.lower().startswith("new-pos-invoice"))
 		else f"POS {raw_name}"
 	)
@@ -621,167 +621,23 @@ def ensure_pos_promotions():
 @frappe.whitelist()
 def get_pos_promotions():
 	"""Trả về danh sách chương trình khuyến mãi tự động & mã Coupon đang có hiệu lực cho POS."""
-	from frappe.utils import getdate, nowdate
+	from omni_retail.promotions import get_channel_promotions
 
-	today = getdate(nowdate())
-
-	# 1. Chương trình khuyến mãi tự động
-	rules = frappe.get_all(
-		"Pricing Rule",
-		filters={"selling": 1, "disable": 0, "coupon_code_based": 0},
-		fields=[
-			"name",
-			"title",
-			"apply_on",
-			"price_or_product_discount",
-			"rate_or_discount",
-			"discount_percentage",
-			"discount_amount",
-			"min_qty",
-			"min_amt",
-			"free_qty",
-			"valid_from",
-			"valid_upto",
-		],
-		order_by="creation desc",
-		limit_page_length=30,
-	)
-	auto_promos = []
-	for r in rules:
-		if r.valid_from and getdate(r.valid_from) > today:
-			continue
-		if r.valid_upto and getdate(r.valid_upto) < today:
-			continue
-		auto_promos.append(
-			{
-				"name": r.name,
-				"title": r.title or r.name,
-				"is_free_item": r.price_or_product_discount == "Product",
-				"min_qty": flt(r.min_qty),
-				"min_amt": flt(r.min_amt),
-				"free_qty": flt(r.free_qty),
-				"discount_percentage": flt(r.discount_percentage),
-				"discount_amount": flt(r.discount_amount),
-			}
-		)
-
-	# 2. Mã Coupon đang hoạt động
-	coupon_rows = frappe.get_all(
-		"Coupon Code",
-		fields=["name", "coupon_name", "coupon_code", "pricing_rule", "valid_from", "valid_upto", "maximum_use", "used"],
-		order_by="creation asc",
-		limit_page_length=30,
-	)
-	rule_names = [c.pricing_rule for c in coupon_rows if c.pricing_rule]
-	rule_map = {}
-	if rule_names:
-		for pr in frappe.get_all(
-			"Pricing Rule",
-			filters={"name": ["in", rule_names], "disable": 0},
-			fields=["name", "title", "rate_or_discount", "discount_percentage", "discount_amount", "min_amt"],
-		):
-			rule_map[pr.name] = pr
-
-	coupons = []
-	for c in coupon_rows:
-		if c.valid_from and getdate(c.valid_from) > today:
-			continue
-		if c.valid_upto and getdate(c.valid_upto) < today:
-			continue
-		if cint(c.maximum_use) > 0 and cint(c.used) >= cint(c.maximum_use):
-			continue
-		pr = rule_map.get(c.pricing_rule)
-		if not pr:
-			continue
-		if pr.rate_or_discount == "Discount Percentage" and flt(pr.discount_percentage) > 0:
-			short_label = f"-{flt(pr.discount_percentage):g}%"
-		elif flt(pr.discount_amount) > 0:
-			amt_k = int(round(flt(pr.discount_amount) / 1000))
-			short_label = f"-{amt_k}K" if amt_k >= 1 else f"-{int(flt(pr.discount_amount))}đ"
-		else:
-			short_label = "Ưu đãi"
-		coupons.append(
-			{
-				"name": c.name,
-				"coupon_code": c.coupon_code,
-				"coupon_name": c.coupon_name,
-				"short_label": short_label,
-				"min_amt": flt(pr.min_amt),
-				"discount_percentage": flt(pr.discount_percentage),
-				"discount_amount": flt(pr.discount_amount),
-				"title": pr.title or c.coupon_name,
-			}
-		)
-
-	return {"auto_promos": auto_promos, "coupons": coupons}
+	return get_channel_promotions(channel="POS")
 
 
 @frappe.whitelist()
-def validate_pos_coupon(coupon_code, net_total=0):
-	"""Kiểm tra mã coupon trước khi áp dụng lên POS Invoice, trả về tên doc Coupon Code để gắn vào hóa đơn."""
-	from frappe.utils import getdate, nowdate
+def validate_pos_coupon(coupon_code, net_total=0, customer=None, items=None):
+	"""Kiểm tra mã coupon trước khi áp dụng lên POS Invoice, dùng chung engine khuyến mãi toàn hệ thống."""
+	from omni_retail.promotions import validate_and_calculate_coupon
 
-	raw = str(coupon_code or "").strip()
-	if not raw:
-		return {"ok": False, "message": "Vui lòng nhập mã giảm giá."}
-
-	row = frappe.db.sql(
-		"""
-		SELECT name, coupon_name, coupon_code, pricing_rule, valid_from, valid_upto, maximum_use, used
-		FROM `tabCoupon Code`
-		WHERE UPPER(coupon_code) = UPPER(%s) OR UPPER(name) = UPPER(%s)
-		LIMIT 1
-		""",
-		(raw, raw),
-		as_dict=True,
+	return validate_and_calculate_coupon(
+		coupon_code,
+		channel="POS",
+		subtotal=flt(net_total),
+		items=items,
+		customer=customer,
 	)
-	if not row:
-		return {"ok": False, "message": f"Không tìm thấy mã giảm giá '{raw}'."}
-	cc = row[0]
-
-	today = getdate(nowdate())
-	if cc.valid_from and getdate(cc.valid_from) > today:
-		return {"ok": False, "message": f"Mã {cc.coupon_code} chưa tới ngày áp dụng."}
-	if cc.valid_upto and getdate(cc.valid_upto) < today:
-		return {"ok": False, "message": f"Mã {cc.coupon_code} đã hết hạn sử dụng."}
-	if cint(cc.maximum_use) > 0 and cint(cc.used) >= cint(cc.maximum_use):
-		return {"ok": False, "message": f"Mã {cc.coupon_code} đã hết lượt sử dụng."}
-
-	if not cc.pricing_rule or not frappe.db.exists("Pricing Rule", cc.pricing_rule):
-		return {"ok": False, "message": f"Mã {cc.coupon_code} chưa gắn quy tắc giảm giá."}
-
-	pr = frappe.db.get_value(
-		"Pricing Rule",
-		cc.pricing_rule,
-		["title", "disable", "min_amt", "rate_or_discount", "discount_percentage", "discount_amount"],
-		as_dict=True,
-	)
-	if not pr or cint(pr.disable):
-		return {"ok": False, "message": f"Chương trình khuyến mãi của mã {cc.coupon_code} đang tạm tắt."}
-
-	total = flt(net_total)
-	min_amt = flt(pr.min_amt)
-	if min_amt > 0 and total > 0 and total < min_amt:
-		min_text = f"{int(round(min_amt)):,}".replace(",", ".") + " ₫"
-		return {
-			"ok": False,
-			"message": f"Mã {cc.coupon_code} chỉ áp dụng cho đơn từ {min_text}.",
-		}
-
-	if pr.rate_or_discount == "Discount Percentage" and flt(pr.discount_percentage) > 0:
-		desc = f"Giảm {flt(pr.discount_percentage):g}%"
-	elif flt(pr.discount_amount) > 0:
-		desc = f"Giảm {int(round(flt(pr.discount_amount))):,}".replace(",", ".") + " ₫"
-	else:
-		desc = pr.title or cc.coupon_name
-
-	return {
-		"ok": True,
-		"coupon_doc_name": cc.name,
-		"coupon_code": cc.coupon_code,
-		"coupon_name": cc.coupon_name,
-		"description": desc,
-	}
 
 
 def _normalize_vn_phone(phone):
@@ -873,6 +729,11 @@ def lookup_pos_customer_by_phone(mobile_no):
 			cust_name = rows[0].customer
 
 	if not cust_name:
+		return {"found": False, "mobile_no": phone}
+
+	from omni_retail.customers import is_internal_customer
+
+	if is_internal_customer(cust_name):
 		return {"found": False, "mobile_no": phone}
 
 	data = _member_loyalty_summary(cust_name)
@@ -1281,7 +1142,7 @@ POS_BILL_PRINT_HTML = """
 
 <div class="cs-bill">
 	<div class="cs-bill-head">
-		<p class="cs-bill-brand">CLOTHSHOP</p>
+		<p class="cs-bill-brand">MODAURA</p>
 		<p class="cs-bill-store">{{ (store and store.store_name) or doc.company }}</p>
 		{% if store and store.address %}<p class="cs-bill-store">{{ store.address }}</p>{% endif %}
 		{% if store and store.phone %}<p class="cs-bill-store">Hotline: {{ store.phone }}</p>{% endif %}
@@ -1368,7 +1229,7 @@ POS_BILL_PRINT_HTML = """
 	{% endif %}
 
 	<div class="cs-bill-foot">
-		<div style="font-size:12.5px;font-weight:800;color:#243746;margin-bottom:2px;">ClothShop xin cảm ơn quý khách!</div>
+		<div style="font-size:12.5px;font-weight:800;color:#243746;margin-bottom:2px;">MODAURA xin cảm ơn quý khách!</div>
 		<div>Hẹn gặp lại · Đổi trả trong 7 ngày kèm hóa đơn.</div>
 	</div>
 </div>

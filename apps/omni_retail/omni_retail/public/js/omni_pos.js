@@ -1498,7 +1498,7 @@
 					<span>Mã giảm áp dụng: <strong>${escapeHtml(promoLabel)}</strong>${
 				promoSave > 0 ? ` <b class="omni-sum-discount">(-${formatVnd(promoSave, doc.currency)})</b>` : ""
 			}${loyaltyAmt > 0 ? ` <b class="omni-sum-discount">(Điểm: -${formatVnd(loyaltyAmt, doc.currency)})</b>` : ""}</span>
-					<span class="omni-sum-thanks">ClothShop xin cảm ơn!</span>
+					<span class="omni-sum-thanks">MODAURA xin cảm ơn!</span>
 				</div>
 				<div class="omni-sum-grid">
 					<div class="omni-sum-item">

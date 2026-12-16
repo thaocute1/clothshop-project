@@ -343,12 +343,22 @@ def shipper_board():
 		order_by="modified desc",
 		limit=15,
 	)
+	today_remittances = []
+	if frappe.db.exists("DocType", "COD Remittance"):
+		today_remittances = frappe.get_all(
+			"COD Remittance",
+			filters={"shipper": user, "posting_date": nowdate(), "docstatus": ["in", [0, 1]]},
+			fields=["name", "docstatus", "expected_amount", "actual_amount"],
+			order_by="modified desc",
+			limit=10,
+		)
 	return {
 		"user": frappe.utils.get_fullname(user),
 		"summary": {
 			"today_orders": cint(today_orders),
 			"held_cod": flt(held_cod),
 			"cod_control": cod_control,
+			"today_remittances": today_remittances,
 		},
 		"available": [_order_card(n, include_details=False) for n in available],
 		"mine": [_order_card(n) for n in mine],

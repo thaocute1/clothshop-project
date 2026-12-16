@@ -1,17 +1,17 @@
 {% extends "templates/web.html" %}
-{% block title %}Thời trang ClothShop{% endblock %}
+{% block title %}Thời trang MODAURA{% endblock %}
 
 {% block page_content %}
 <main class="sf-page sf-home">
 	{% include "templates/includes/storefront_nav.html" %}
 	<section class="sf-hero">
 		<div>
-			<p class="sf-eyebrow">CLOTHSHOP · MẶC ĐẸP MỖI NGÀY</p>
-			<h1>Phong cách của bạn,<br>chất lượng ClothShop.</h1>
+			<p class="sf-eyebrow">MODAURA · WEAR YOUR STYLE</p>
+			<h1>Phong cách của bạn,<br>chất lượng MODAURA.</h1>
 			<p>Chọn chất liệu thoải mái, phom dáng phù hợp và nhận hàng theo cách bạn muốn.</p>
 			<a class="sf-button sf-button-primary" href="/shop">Khám phá sản phẩm</a>
 		</div>
-		<div class="sf-hero-mark" aria-hidden="true">CS</div>
+		<div class="sf-hero-mark" aria-hidden="true" style="background:#fff;padding:12px;"><img src="/assets/omni_retail/images/modaura-logo.jpg" alt="MODAURA" style="max-height:110px;object-fit:contain;"></div>
 	</section>
 
 	{% if events %}
@@ -50,7 +50,7 @@
 
 	{% if offers %}
 	<section class="sf-section sf-offer-section">
-		<div class="sf-section-heading"><div><p class="sf-eyebrow">ƯU ĐÃI CLOTHSHOP</p><h2>Ưu đãi đang áp dụng</h2></div></div>
+		<div class="sf-section-heading"><div><p class="sf-eyebrow">ƯU ĐÃI MODAURA</p><h2>Ưu đãi đang áp dụng</h2></div></div>
 		<div class="sf-offer-list">{% for offer in offers %}<article class="sf-offer"><span aria-hidden="true">✦</span><div><h3>{{ offer.title }}</h3><p>{{ offer.description }}</p></div></article>{% endfor %}</div>
 	</section>
 	{% endif %}

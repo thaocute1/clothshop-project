@@ -1,267 +1,258 @@
-{% extends "templates/web.html" %}
-{% block title %}Giao hàng{% endblock %}
+{% extends "omni_retail/templates/portal_base.html" %}
 
-{% block style %}
-<meta name="theme-color" content="#243746">
+{% block portal_head %}
+<meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Shipper">
 <link rel="apple-touch-icon" href="/assets/omni_retail/shipper/icon-192.png">
 <link rel="manifest" href="/assets/omni_retail/shipper/manifest.json">
 <style>
-	.sp-install-bar { display: none; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: .75rem; padding: .65rem .85rem; border-radius: 10px; background: #243746; color: #fff; font-size: 13px; }
+	.sp-install-bar { display: none; }
 	.sp-install-bar.is-visible { display: flex; }
-	.sp-install-bar b { display: block; font-size: 13.5px; }
-	.sp-install-bar small { color: rgba(255,255,255,.82); font-size: 12px; }
-	.sp-install-actions { display: flex; gap: 6px; flex-shrink: 0; }
-	.sp-head-actions { display: flex; gap: 6px; align-items: center; }
-	.sp-wrap { max-width: 640px; margin: 0 auto; padding: 0 12px 3rem; }
-	.sp-sticky { position: sticky; top: 0; z-index: 20; margin: 0 -12px 1rem; padding: 1rem 12px .75rem; background: var(--brand-bg, #fbf8f2); border-bottom: 1px solid #e6e1d8; }
-	.sp-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
-	.sp-head h3 { margin: 0; font-size: 20px; color: var(--brand-primary, #243746); }
-	.sp-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: .8rem; }
-	.sp-stat { min-width: 0; padding: .65rem .75rem; border-radius: 10px; background: #fff; border: 1px solid #e9e4dc; }
-	.sp-stat-label { display: block; color: #64707b; font-size: 12px; }
-	.sp-stat-value { display: block; margin-top: 2px; color: var(--brand-primary, #243746); font-size: 16px; font-weight: 700; }
-	.sp-stat-sub { display: block; margin-top: 2px; font-size: 11px; color: #75808a; }
-	.sp-cod-alert { display: none; margin-top: 8px; padding: .6rem .75rem; border-radius: 10px; font-size: 12.5px; line-height: 1.45; }
-	.sp-cod-alert.is-blocked { display: block; background: #fdeceb; border: 1px solid #f2b8b5; color: #9c241d; }
-	.sp-cod-alert.is-warn { display: block; background: #fff6e5; border: 1px solid #f2d29b; color: #8a4b08; }
-	.sp-cod-alert b { display: block; margin-bottom: 2px; }
-	.sp-remit { width: 100%; margin-top: 8px; background: var(--brand-primary, #243746); border-color: var(--brand-primary, #243746); }
-	.sp-tabs { display: flex; gap: 6px; margin: 0 0 1rem; }
-	.sp-tab { flex: 1; padding: .6rem .25rem; border: 1px solid #d9dde1; background: #fff; border-radius: 8px; font-size: 14px; }
-	.sp-tab.active { background: var(--brand-primary, #243746); border-color: var(--brand-primary, #243746); color: #fff; font-weight: 600; }
-	.sp-card { border: 1px solid #e9e4dc; border-radius: 12px; padding: .9rem 1rem; margin-bottom: .75rem; background: #fff; box-shadow: 0 2px 8px rgb(36 55 70 / 5%); }
-	.sp-row { display: flex; justify-content: space-between; gap: .75rem; align-items: baseline; }
-	.sp-name { font-weight: 700; color: var(--brand-primary, #243746); }
-	.sp-muted { color: #6c7680; font-size: 13px; }
-	.sp-addr { margin: .45rem 0; font-size: 14px; overflow-wrap: anywhere; }
-	.sp-items { font-size: 13px; margin: .35rem 0 .6rem; padding-left: 1.1rem; }
-	.sp-cod { color: var(--brand-accent, #d65b45); font-size: 18px; font-weight: 700; }
-	.sp-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: .75rem; }
-	.sp-actions .btn { min-height: 44px; padding: .55rem; font-size: 14px; white-space: normal; }
-	.sp-actions .sp-delivered { grid-column: 1 / -1; }
-	.sp-empty { text-align: center; color: #6c7680; padding: 2.5rem 1rem; }
-	.sp-pill { display: inline-block; font-size: 12px; padding: 3px 9px; border-radius: 10px; }
-	.sp-error { color: #a8322b; background: #fdeceb; border-radius: 8px; padding: .75rem; }
 	.sp-photo { display: none; }
-	{% if is_shipper %}
-	body .navbar,
-	body header.navbar,
-	body .web-footer,
-	body #footer,
-	body footer { display: none !important; }
-	{% endif %}
-	@media (max-width: 390px) {
-		.sp-head h3 { font-size: 18px; }
-		.sp-stat-value { font-size: 15px; }
-		.sp-actions { gap: 6px; }
-		.sp-actions .btn { font-size: 13px; }
-	}
 </style>
 {% endblock %}
 
-{% block page_content %}
-<main class="sp-wrap">
-	<header class="sp-sticky">
-		<div class="sp-install-bar" id="sp-install-bar">
-			<div>
-				<b>Cài App ClothShop Shipper</b>
-				<small id="sp-install-hint">Thêm icon ra màn hình chính để mở toàn màn hình như app.</small>
-			</div>
-			<div class="sp-install-actions">
-				<button class="btn btn-xs btn-primary" id="sp-install-btn" type="button" style="background:#d65b45;border-color:#d65b45">Cài ngay</button>
-				<button class="btn btn-xs btn-default" id="sp-install-dismiss" type="button">Để sau</button>
-			</div>
-		</div>
-		<div class="sp-head">
-			<h3>Xin chào, {{ shipper_name }}</h3>
-			<div class="sp-head-actions">
-				<button class="btn btn-sm btn-default" id="sp-refresh" type="button">Làm mới</button>
-				{% if frappe.session.user != "Guest" %}
-				<button class="btn btn-sm btn-default" id="sp-logout" type="button" title="Đăng xuất">Đăng xuất</button>
-				{% endif %}
-			</div>
-		</div>
-		<div class="sp-summary" aria-live="polite">
-			<div class="sp-stat">
-				<span class="sp-stat-label">Đơn xử lý hôm nay</span>
-				<strong class="sp-stat-value" id="sp-today-count">—</strong>
-			</div>
-			<div class="sp-stat">
-				<span class="sp-stat-label">COD đang giữ</span>
-				<strong class="sp-stat-value" id="sp-cod-held">—</strong>
-				<span class="sp-stat-sub" id="sp-cod-limit"></span>
-			</div>
-		</div>
-		<div class="sp-cod-alert" id="sp-cod-alert" role="alert"></div>
-		<button class="btn btn-primary sp-remit" id="sp-remit" type="button">Nộp tiền cuối ngày</button>
-	</header>
-	<nav class="sp-tabs" aria-label="Danh sách đơn giao">
-		<button class="sp-tab active" data-tab="available" type="button">Chờ nhận <span data-count="available"></span></button>
-		<button class="sp-tab" data-tab="mine" type="button">Đang giao <span data-count="mine"></span></button>
-		<button class="sp-tab" data-tab="returns" type="button">Lấy hoàn <span data-count="returns"></span></button>
-		<button class="sp-tab" data-tab="history" type="button">Lịch sử</button>
-	</nav>
-	<div id="sp-list" aria-live="polite"><div class="sp-empty">Đang tải...</div></div>
-</main>
+{% block portal_header_actions %}
+<button type="button" id="sp-refresh" class="cs-btn cs-btn-sm cs-btn-outline border-slate-300">
+	<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+	<span>Làm mới</span>
+</button>
 {% endblock %}
 
-{% block script %}
+{% block portal_content %}
+<div class="max-w-3xl mx-auto space-y-4">
+	<!-- Thanh cài App mobile -->
+	<div id="sp-install-bar" class="sp-install-bar cs-card bg-[#1E3A5F] text-white p-4 items-center justify-between gap-3">
+		<div>
+			<div class="text-base font-bold">Cài đặt ứng dụng giao hàng MODAURA</div>
+			<div id="sp-install-hint" class="text-sm text-slate-200">Thêm lối tắt ra màn hình chính để truy cập nhanh.</div>
+		</div>
+		<div class="flex items-center gap-2 shrink-0">
+			<button type="button" id="sp-install-btn" class="cs-btn cs-btn-sm cs-btn-accent">Cài đặt</button>
+			<button type="button" id="sp-install-dismiss" class="cs-btn cs-btn-sm cs-btn-outline">Bỏ qua</button>
+		</div>
+	</div>
+
+	<!-- Tóm tắt trong ngày & Tiền thu hộ -->
+	<section class="grid grid-cols-2 gap-3" aria-live="polite">
+		<div class="cs-card p-4">
+			<div class="text-base font-semibold text-[#475569]">Đơn xử lý hôm nay</div>
+			<div id="sp-today-count" class="text-[26px] font-extrabold text-[#1E3A5F] cs-num mt-1">—</div>
+		</div>
+		<div class="cs-card p-4">
+			<div class="text-base font-semibold text-[#475569]">Tiền thu hộ đang giữ</div>
+			<div id="sp-cod-held" class="text-[24px] font-extrabold text-[#D65B45] cs-num mt-1">—</div>
+			<div id="sp-cod-limit" class="text-sm text-[#475569] mt-0.5"></div>
+		</div>
+	</section>
+
+	<div id="sp-cod-alert" class="hidden rounded-2xl p-4 text-base" role="alert"></div>
+
+	<!-- Nút nộp tiền COD cuối ngày to rõ -->
+	<div class="space-y-2">
+		<button type="button" id="sp-remit" class="cs-btn cs-btn-primary w-full min-h-[52px]">
+			<svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+			<span>Tạo phiếu nộp tiền COD hôm nay</span>
+		</button>
+		<div id="sp-remit-status" class="space-y-2"></div>
+	</div>
+
+	<!-- Tabs 4 trạng thái -->
+	<nav class="grid grid-cols-2 sm:grid-cols-4 gap-2" aria-label="Danh sách đơn giao">
+		<button type="button" class="sp-tab cs-btn cs-btn-sm cs-btn-primary" data-tab="available">Chờ nhận <span data-count="available"></span></button>
+		<button type="button" class="sp-tab cs-btn cs-btn-sm cs-btn-outline" data-tab="mine">Đang giao <span data-count="mine"></span></button>
+		<button type="button" class="sp-tab cs-btn cs-btn-sm cs-btn-outline" data-tab="returns">Lấy hoàn <span data-count="returns"></span></button>
+		<button type="button" class="sp-tab cs-btn cs-btn-sm cs-btn-outline" data-tab="history">Lịch sử</button>
+	</nav>
+
+	<div id="sp-list" class="space-y-3" aria-live="polite">
+		<div class="py-10 text-center text-[#475569]">Đang tải danh sách đơn...</div>
+	</div>
+</div>
+{% endblock %}
+
+{% block portal_script %}
 <script>
 frappe.ready(function () {
 	let board = { available: [], mine: [], history: [], summary: {} };
 	let returnBoard = { available: [], mine: [] };
 	let tab = "available";
-	const esc = (s) => $("<div>").text(s == null ? "" : s).html();
-	const money = (v) => new Intl.NumberFormat("vi-VN").format(Math.round(v || 0)) + " đ";
-	const statusTone = {
-		"Chờ xác nhận": "waiting",
-		"Đang xử lý": "processing",
-		"Sẵn sàng giao hàng": "processing",
-		"Đang giao hàng": "processing",
-		"Thành công": "success",
-		"Giao thất bại": "failed",
-		"Đã trả hàng": "failed",
-		"Đã hủy": "cancelled",
-	};
+	const esc = (s) => frappe.utils.escape_html(s == null ? "" : String(s));
+	const money = (v) => `${new Intl.NumberFormat("vi-VN").format(Math.round(v || 0))} đ`;
 
 	function showError(error) {
-		const message = error && error.message ? error.message : "Đã xảy ra lỗi. Vui lòng thử lại.";
-		frappe.msgprint({
-			title: "Không thể hoàn tất thao tác",
-			indicator: "red",
-			message: frappe.utils.escape_html(message),
+		const message = (error && error.message) || "Đã xảy ra lỗi. Vui lòng thử lại.";
+		frappe.msgprint({ title: "Thông báo", indicator: "red", message: esc(message) });
+	}
+
+	function switchTab(nextTab) {
+		tab = nextTab;
+		$(".sp-tab").each(function () {
+			const isMe = $(this).data("tab") === tab;
+			$(this).toggleClass("cs-btn-primary", isMe).toggleClass("cs-btn-outline", !isMe);
 		});
+		$("[data-portal-nav]").removeClass("is-active");
+		$(`[data-portal-nav="${tab}"]`).addClass("is-active");
+		render();
 	}
 
 	function card(o) {
 		const items = o.details_hidden
 			? ""
-			: (o.items || []).map((i) => `<li>${esc(i.item_name)} × ${esc(i.qty)}</li>`).join("");
+			: (o.items || []).map((i) => `<li>${esc(i.item_name)} &times; <b>${esc(i.qty)}</b></li>`).join("");
 		const cod = o.details_hidden
-			? `<span class="sp-pill">Chi tiết hiển thị sau khi nhận đơn</span>`
+			? '<span class="px-3 py-1 rounded-full text-sm font-semibold bg-slate-100 text-[#475569]">Thông tin khách hiện sau khi nhận đơn</span>'
 			: o.collect_amount > 0
-				? `<span class="sp-cod">Thu hộ COD: ${money(o.collect_amount)}</span>`
+				? `<span class="text-[20px] font-extrabold text-[#D65B45] cs-num">Thu hộ: ${money(o.collect_amount)}</span>`
 				: o.payment_state === "transfer_unconfirmed"
-					? `<span class="sp-pill omni-status--failed">Chuyển khoản chưa xác nhận – không thu tiền, báo cửa hàng</span>`
-					: `<span class="sp-pill omni-status--success">Đã thanh toán – không thu tiền</span>`;
+					? '<span class="px-3 py-1 rounded-full text-sm font-bold bg-rose-100 text-[#B91C1C]">Chuyển khoản chưa xác nhận — không thu tiền</span>'
+					: '<span class="px-3 py-1 rounded-full text-sm font-bold bg-emerald-100 text-[#15803D]">Khách đã thanh toán — không thu tiền</span>';
+
 		const phone = o.phone ? o.phone.replace(/[^\d+]/g, "") : "";
-		const mapUrl = o.address
-			? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.address)}`
-			: "";
-		let actions = "";
+		const mapUrl = o.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.address)}` : "";
 		const codBlocked = Boolean(board.summary && board.summary.cod_control && board.summary.cod_control.pickup_blocked);
+
+		let actions = "";
 		if (tab === "available") {
 			actions = codBlocked
-				? `<button class="btn btn-default sp-delivered" disabled type="button" title="Vui lòng nộp tiền COD trước khi nhận đơn mới">⛔ Tạm khóa nhận đơn (Chưa nộp COD)</button>`
-				: `<button class="btn btn-primary" data-act="pickup" data-name="${esc(o.name)}" type="button">Nhận đơn đi giao</button>`;
+				? '<button class="cs-btn cs-btn-outline w-full opacity-60 cursor-not-allowed" disabled type="button">Tạm khóa nhận đơn (Vui lòng nộp tiền COD trước)</button>'
+				: `<button class="cs-btn cs-btn-primary w-full" data-act="pickup" data-name="${esc(o.name)}" type="button">Nhận đơn đi giao</button>`;
 		} else if (tab === "mine") {
-			actions = `<button class="btn btn-default" data-act="failed" data-name="${esc(o.name)}" type="button">Giao thất bại</button>
-				<button class="btn btn-primary sp-delivered" data-act="delivered" data-name="${esc(o.name)}" type="button">Chụp ảnh & báo đã giao${o.collect_amount > 0 ? " · Thu COD" : ""}</button>
-				<input class="sp-photo" data-photo-for="${esc(o.name)}" type="file" accept="image/*" capture="environment">`;
+			actions = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+				<button class="cs-btn cs-btn-success sm:col-span-2" data-act="delivered" data-name="${esc(o.name)}" type="button">
+					Chụp ảnh &amp; Báo đã giao${o.collect_amount > 0 ? " · Thu COD" : ""}
+				</button>
+				${phone ? `<a class="cs-btn cs-btn-outline" href="tel:${esc(phone)}">Gọi khách (${esc(o.phone)})</a>` : ""}
+				${mapUrl ? `<a class="cs-btn cs-btn-outline" href="${esc(mapUrl)}" target="_blank" rel="noopener">Mở bản đồ chỉ đường</a>` : ""}
+				<button class="cs-btn cs-btn-outline text-[#B91C1C] border-rose-300 sm:col-span-2" data-act="failed" data-name="${esc(o.name)}" type="button">Báo giao thất bại</button>
+				<input class="sp-photo" data-photo-for="${esc(o.name)}" type="file" accept="image/*" capture="environment">
+			</div>`;
 		}
-		const tone = statusTone[o.status] || "waiting";
-		const pill = tab === "history" ? `<span class="sp-pill omni-status--${tone}">${esc(o.status)}</span>` : "";
+
 		const address = o.details_hidden
-			? '<span class="sp-muted">Nhận đơn để xem thông tin giao hàng.</span>'
-			: esc(o.address) || '<span class="sp-muted">Chưa có địa chỉ</span>';
-		return `<article class="sp-card">
-			<div class="sp-row"><span class="sp-name">${esc(o.customer_name)}</span><span class="sp-muted">${esc(o.name)}</span></div>
-			${phone && tab !== "mine" ? `<div><a href="tel:${esc(phone)}">Gọi ${esc(o.phone)}</a></div>` : ""}
-			<div class="sp-addr">${address}</div>
-			<ul class="sp-items">${items}</ul>
-			<div class="sp-row">${cod}${pill}${o.attempts > 0 && tab !== "history" ? `<span class="sp-muted">Lần giao thứ ${o.attempts + (tab === "available" ? 1 : 0)}</span>` : ""}</div>
-			${actions ? `<div class="sp-actions">${actions}${tab === "mine" && phone ? `<a class="btn btn-default" href="tel:${esc(phone)}">Gọi khách</a>` : ""}${tab === "mine" && mapUrl ? `<a class="btn btn-default" href="${esc(mapUrl)}" target="_blank" rel="noopener">Chỉ đường</a>` : ""}</div>` : ""}
+			? '<span class="text-[#475569]">Nhận đơn để xem số điện thoại và địa chỉ giao hàng.</span>'
+			: esc(o.address) || '<span class="text-[#475569]">Chưa có địa chỉ</span>';
+
+		return `<article class="cs-card p-4 space-y-3">
+			<div class="flex flex-wrap items-baseline justify-between gap-2">
+				<span class="text-lg font-extrabold text-[#1E3A5F]">${esc(o.customer_name)}</span>
+				<span class="text-sm font-semibold text-[#475569]">${esc(o.name)}</span>
+			</div>
+			<div class="text-base text-[#0F172A] break-words">${address}</div>
+			${items ? `<ul class="text-base text-[#0F172A] list-disc pl-5 space-y-1">${items}</ul>` : ""}
+			<div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+				${cod}
+				${tab === "history" ? `<span class="px-3 py-1 rounded-full text-sm font-bold bg-slate-100 text-[#0F172A]">${esc(o.status)}</span>` : ""}
+			</div>
+			${actions ? `<div class="pt-2">${actions}</div>` : ""}
 		</article>`;
 	}
 
 	function returnCard(r) {
 		const isAvail = r.status === "Chờ shipper lấy hàng hoàn";
 		const phone = r.phone ? r.phone.replace(/[^\d+]/g, "") : "";
-		const mapUrl = r.address
-			? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.address)}`
-			: "";
+		const mapUrl = r.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.address)}` : "";
 		const items = r.details_hidden
 			? ""
-			: (r.items || []).map((i) => `<li>${esc(i.item_name)} × ${esc(i.qty)}</li>`).join("");
+			: (r.items || []).map((i) => `<li>${esc(i.item_name)} &times; <b>${esc(i.qty)}</b></li>`).join("");
+
 		const actions = isAvail
-			? `<button class="btn btn-primary sp-delivered" data-ret-act="pickup" data-name="${esc(r.name)}" type="button">Nhận đi lấy hàng hoàn</button>`
-			: `<button class="btn btn-primary sp-delivered" data-ret-act="delivered_to_warehouse" data-name="${esc(r.name)}" type="button">Chụp ảnh & bàn giao về Kho trung tâm</button>
-			   <input class="sp-photo" data-ret-photo-for="${esc(r.name)}" type="file" accept="image/*" capture="environment">
-			   ${phone ? `<a class="btn btn-default" href="tel:${esc(phone)}">Gọi khách</a>` : ""}
-			   ${mapUrl ? `<a class="btn btn-default" href="${esc(mapUrl)}" target="_blank" rel="noopener">Chỉ đường</a>` : ""}`;
-		return `<article class="sp-card">
-			<div class="sp-row">
-				<span class="sp-name">${esc(r.customer_name)}</span>
-				<span class="sp-muted">${esc(r.name)} · ${esc(r.sales_order)}</span>
+			? `<button class="cs-btn cs-btn-primary w-full" data-ret-act="pickup" data-name="${esc(r.name)}" type="button">Nhận đi lấy hàng trả</button>`
+			: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+				<button class="cs-btn cs-btn-success sm:col-span-2" data-ret-act="delivered_to_warehouse" data-name="${esc(r.name)}" type="button">Chụp ảnh &amp; Giao về kho tổng</button>
+				<input class="sp-photo" data-ret-photo-for="${esc(r.name)}" type="file" accept="image/*" capture="environment">
+				${phone ? `<a class="cs-btn cs-btn-outline" href="tel:${esc(phone)}">Gọi khách</a>` : ""}
+				${mapUrl ? `<a class="cs-btn cs-btn-outline" href="${esc(mapUrl)}" target="_blank" rel="noopener">Chỉ đường</a>` : ""}
+			</div>`;
+
+		return `<article class="cs-card p-4 space-y-3">
+			<div class="flex flex-wrap items-baseline justify-between gap-2">
+				<span class="text-lg font-extrabold text-[#1E3A5F]">${esc(r.customer_name)}</span>
+				<span class="text-sm text-[#475569]">${esc(r.sales_order)}</span>
 			</div>
-			<div class="sp-addr">${r.details_hidden ? '<span class="sp-muted">Nhận đơn để xem địa chỉ khách cần lấy hàng hoàn.</span>' : esc(r.address) || '<span class="sp-muted">Chưa có địa chỉ</span>'}</div>
-			<div class="sp-muted">Lý do hoàn: <b>${esc(r.reason)}</b>${r.customer_note ? " · " + esc(r.customer_note) : ""}</div>
-			${items ? `<ul class="sp-items">${items}</ul>` : ""}
-			<div class="sp-row"><span class="sp-pill omni-status--processing">${esc(r.status)}</span></div>
-			<div class="sp-actions">${actions}</div>
+			<div class="text-base text-[#0F172A]">${r.details_hidden ? '<span class="text-[#475569]">Nhận đơn để xem địa chỉ khách cần lấy hàng hoàn.</span>' : esc(r.address) || '<span class="text-[#475569]">Chưa có địa chỉ</span>'}</div>
+			<div class="text-base text-[#475569]">Lý do: <b class="text-[#0F172A]">${esc(r.reason)}</b>${r.customer_note ? " · " + esc(r.customer_note) : ""}</div>
+			${items ? `<ul class="text-base text-[#0F172A] list-disc pl-5 space-y-1">${items}</ul>` : ""}
+			<div class="pt-1">${actions}</div>
 		</article>`;
 	}
 
 	function render() {
-		$(".sp-tab").removeClass("active").filter(`[data-tab=${tab}]`).addClass("active");
 		$("[data-count=available]").text(board.available.length ? `(${board.available.length})` : "");
 		$("[data-count=mine]").text(board.mine.length ? `(${board.mine.length})` : "");
 		const retCount = (returnBoard.available || []).length + (returnBoard.mine || []).length;
 		$("[data-count=returns]").text(retCount ? `(${retCount})` : "");
 		$("#sp-today-count").text(board.summary.today_orders || 0);
 		$("#sp-cod-held").text(money(board.summary.held_cod || 0));
+
 		const cod = (board.summary && board.summary.cod_control) || {};
-		$("#sp-cod-limit").text(
-			cod.cod_hold_limit > 0 ? `Hạn mức: ${money(cod.cod_hold_limit)}` : ""
-		);
+		$("#sp-cod-limit").text(cod.cod_hold_limit > 0 ? `Mức tối đa: ${money(cod.cod_hold_limit)}` : "");
+
 		const $alert = $("#sp-cod-alert");
 		if (cod.pickup_blocked) {
 			$alert
-				.removeClass("is-warn")
-				.addClass("is-blocked")
-				.html(
-					`<b>⛔ Tạm khóa nhận đơn mới</b>` +
-					`<div>${esc((cod.block_reasons || []).join(" · "))}. Vui lòng bấm <b>Nộp tiền cuối ngày</b> và đối soát tại cửa hàng để mở lại.</div>`
-				);
+				.removeClass("hidden bg-amber-50 border-amber-300 text-amber-900")
+				.addClass("bg-rose-50 border border-rose-300 text-[#B91C1C]")
+				.html(`<b>Tạm khóa nhận đơn mới</b><div>${esc((cod.block_reasons || []).join(" · "))}. Hãy bấm nút nộp tiền COD bên dưới và bàn giao tiền tại cửa hàng.</div>`);
 		} else if (cod.near_limit || cod.reminder_window) {
-			const headline = cod.near_limit
-				? "⚠️ Sắp chạm hạn mức giữ tiền COD"
-				: "⏰ Nhắc nộp đối soát COD trước 21:00";
 			$alert
-				.removeClass("is-blocked")
-				.addClass("is-warn")
-				.html(
-					`<b>${headline}</b>` +
-					`<div>Bạn đang giữ ${money(cod.held_cod || 0)} (${cod.held_count || 0} đơn). Hãy nộp đối soát COD trước 21:00 để không bị khóa nhận đơn ngày mai.</div>`
-				);
+				.removeClass("hidden bg-rose-50 border-rose-300 text-[#B91C1C]")
+				.addClass("bg-amber-50 border border-amber-300 text-amber-900")
+				.html(`<b>Nhắc nộp tiền COD trước 21:00</b><div>Bạn đang giữ ${money(cod.held_cod || 0)} (${cod.held_count || 0} đơn). Hãy tạo phiếu nộp tiền khi xong ca.</div>`);
 		} else {
-			$alert.removeClass("is-blocked is-warn").empty();
+			$alert.addClass("hidden").empty();
 		}
+
+		const heldCod = Number(board.summary.held_cod || 0);
+		$("#sp-remit span").text(
+			heldCod > 0 ? `Tạo phiếu nộp tiền COD hôm nay (${money(heldCod)})` : "Tạo phiếu nộp tiền COD hôm nay"
+		);
+
+		const remits = (board.summary && board.summary.today_remittances) || [];
+		$("#sp-remit-status").html(
+			remits
+				.map((rm) => {
+					const badge = rm.docstatus === 1
+						? '<span class="px-3 py-1 rounded-full text-sm font-bold bg-emerald-100 text-[#15803D]">Đã đối soát COD</span>'
+						: '<span class="px-3 py-1 rounded-full text-sm font-bold bg-amber-100 text-amber-800">Chờ đối soát COD</span>';
+					return `<div class="cs-card px-4 py-3 flex items-center justify-between gap-2">
+						<span class="text-base font-bold cs-num">${money(rm.expected_amount)}</span>
+						${badge}
+					</div>`;
+				})
+				.join("")
+		);
+
 		if (tab === "returns") {
 			const combined = [].concat(returnBoard.mine || [], returnBoard.available || []);
-			$("#sp-list").html(combined.length ? combined.map(returnCard).join("") : '<div class="sp-empty">Chưa có yêu cầu lấy hàng hoàn nào.</div>');
+			$("#sp-list").html(combined.length ? combined.map(returnCard).join("") : '<div class="cs-card p-8 text-center text-[#475569]">Hiện chưa có yêu cầu lấy hàng trả nào.</div>');
 			return;
 		}
 		const rows = board[tab] || [];
-		const empty = { available: "Chưa có đơn nào chờ giao.", mine: "Bạn chưa nhận đơn nào.", history: "Chưa có lịch sử giao hàng." }[tab];
-		$("#sp-list").html(rows.length ? rows.map(card).join("") : `<div class="sp-empty">${empty}</div>`);
+		const empty = {
+			available: "Hiện chưa có đơn nào chờ giao.",
+			mine: "Bạn chưa nhận đơn nào đi giao.",
+			history: "Chưa có lịch sử giao hàng.",
+		}[tab];
+		$("#sp-list").html(rows.length ? rows.map(card).join("") : `<div class="cs-card p-8 text-center text-[#475569]">${empty}</div>`);
 	}
 
 	function load() {
 		return Promise.all([
 			frappe.call("omni_retail.orders.api.shipper_board"),
 			frappe.call("omni_retail.omni_retail.doctype.return_request.return_request.shipper_return_board").catch(() => ({ message: { available: [], mine: [] } })),
-		]).then(([r1, r2]) => {
-			board = r1.message;
-			returnBoard = (r2 && r2.message) || { available: [], mine: [] };
-			render();
-		}).catch((error) => {
-			$("#sp-list").html(`<div class="sp-error">Không tải được danh sách đơn. ${esc(error.message || "")}</div>`);
-			throw error;
-		});
+		])
+			.then(([r1, r2]) => {
+				board = r1.message;
+				returnBoard = (r2 && r2.message) || { available: [], mine: [] };
+				render();
+			})
+			.catch((error) => {
+				$("#sp-list").html(`<div class="cs-card p-6 text-[#B91C1C]">Không tải được danh sách đơn. ${esc(error.message || "")}</div>`);
+				throw error;
+			});
 	}
 
 	function act(name, action, note) {
@@ -271,18 +262,17 @@ frappe.ready(function () {
 			freeze: true,
 			freeze_message: "Đang cập nhật...",
 		}).then(() => {
-			if (action === "pickup") tab = "mine";
-			if (action === "delivered" || action === "failed") tab = "history";
+			if (action === "pickup") switchTab("mine");
+			else if (action === "delivered" || action === "failed") switchTab("history");
 			return load();
 		});
 	}
 
 	async function uploadProof(name, file) {
 		if (!file || !file.type.startsWith("image/") || file.type === "image/svg+xml") {
-			throw new Error("Vui lòng chọn ảnh xác nhận giao hàng.");
+			throw new Error("Vui lòng chọn ảnh chụp giao hàng.");
 		}
 		const csrfToken = frappe.csrf_token || $('meta[name="csrf-token"]').attr("content");
-		if (!csrfToken) throw new Error("Không tìm thấy mã bảo mật để tải ảnh lên. Hãy tải lại trang.");
 		const formData = new FormData();
 		formData.append("file", file);
 		formData.append("sales_order", name);
@@ -294,45 +284,15 @@ frappe.ready(function () {
 		});
 		const payload = await response.json();
 		if (!response.ok || payload.exc || !payload.message) {
-			let msg = "Không tải được ảnh lên Sales Order. Vui lòng thử lại.";
-			try {
-				const msgs = JSON.parse(payload._server_messages || "[]");
-				if (msgs.length) {
-					const parsed = JSON.parse(msgs[0]);
-					if (parsed && parsed.message) msg = parsed.message;
-				}
-			} catch (e) {
-				// ignore parse error
-			}
-			throw new Error(msg);
+			throw new Error("Không tải được ảnh xác nhận. Vui lòng thử lại.");
 		}
 	}
 
-	$(".sp-tab").on("click", function () { tab = $(this).data("tab"); render(); });
-	$("#sp-refresh").on("click", () => load().catch(showError));
-	$("#sp-remit").on("click", function () {
-		const button = $(this);
-		button.prop("disabled", true);
-		frappe.call("omni_retail.omni_retail.doctype.cod_remittance.cod_remittance.create_daily_remittance")
-			.then((r) => {
-				const name = r.message;
-				frappe.msgprint({
-					title: "Đã tạo phiếu đối soát COD",
-					indicator: "green",
-					message: `Phiếu ${esc(name)} đã được tạo nháp. Vui lòng chuyển phiếu cho bộ phận quản lý/kế toán kiểm tra và ghi nhận.`,
-				});
-				return load();
-			})
-			.catch(showError)
-			.finally(() => button.prop("disabled", false));
-	});
-
 	async function uploadReturnProof(name, file) {
 		if (!file || !file.type.startsWith("image/") || file.type === "image/svg+xml") {
-			throw new Error("Vui lòng chọn ảnh xác nhận lấy hàng hoàn.");
+			throw new Error("Vui lòng chọn ảnh xác nhận lấy hàng trả.");
 		}
 		const csrfToken = frappe.csrf_token || $('meta[name="csrf-token"]').attr("content");
-		if (!csrfToken) throw new Error("Không tìm thấy mã bảo mật. Hãy tải lại trang.");
 		const formData = new FormData();
 		formData.append("file", file);
 		formData.append("return_request", name);
@@ -344,15 +304,40 @@ frappe.ready(function () {
 		});
 		const payload = await response.json();
 		if (!response.ok || payload.exc || !payload.message) {
-			throw new Error("Không tải được ảnh lấy hàng hoàn. Vui lòng thử lại.");
+			throw new Error("Không tải được ảnh. Vui lòng thử lại.");
 		}
 	}
+
+	$(".sp-tab").on("click", function () { switchTab($(this).data("tab")); });
+	$("[data-portal-nav]").on("click", function (e) {
+		const k = $(this).data("portal-nav");
+		if (["available", "mine", "returns", "history"].includes(k)) {
+			e.preventDefault();
+			switchTab(k);
+		}
+	});
+	$("#sp-refresh").on("click", () => load().catch(showError));
+	$("#sp-remit").on("click", function () {
+		const button = $(this);
+		button.prop("disabled", true);
+		frappe.call("omni_retail.omni_retail.doctype.cod_remittance.cod_remittance.create_daily_remittance")
+			.then(() => {
+				frappe.msgprint({
+					title: "Đã tạo phiếu đối soát COD",
+					indicator: "green",
+					message: "Phiếu đối soát COD đã được tạo (trạng thái: Chờ duyệt).",
+				});
+				return load();
+			})
+			.catch(showError)
+			.finally(() => button.prop("disabled", false));
+	});
 
 	$("#sp-list").on("click", "[data-ret-act]", function () {
 		const name = $(this).data("name");
 		const action = $(this).data("ret-act");
 		if (action === "delivered_to_warehouse") {
-			$(this).closest(".sp-card").find("[data-ret-photo-for]").trigger("click");
+			$(this).closest("article").find("[data-ret-photo-for]").trigger("click");
 			return;
 		}
 		frappe.call({
@@ -361,7 +346,7 @@ frappe.ready(function () {
 			freeze: true,
 			freeze_message: "Đang cập nhật...",
 		}).then(() => {
-			frappe.show_alert({ message: "Đã nhận đi lấy hàng hoàn.", indicator: "green" });
+			frappe.show_alert({ message: "Đã nhận đi lấy hàng trả.", indicator: "green" });
 			return load();
 		}).catch(showError);
 	});
@@ -376,9 +361,9 @@ frappe.ready(function () {
 				method: "omni_retail.omni_retail.doctype.return_request.return_request.shipper_return_action",
 				args: { return_request: name, action: "delivered_to_warehouse" },
 				freeze: true,
-				freeze_message: "Đang bàn giao về Kho trung tâm...",
+				freeze_message: "Đang bàn giao về kho tổng...",
 			});
-			frappe.show_alert({ message: "Đã tải ảnh và bàn giao hàng hoàn về Kho trung tâm.", indicator: "green" });
+			frappe.show_alert({ message: "Đã giao hàng trả về kho tổng!", indicator: "green" });
 			await load();
 		} catch (error) {
 			showError(error);
@@ -391,7 +376,7 @@ frappe.ready(function () {
 		const name = $(this).data("name");
 		const action = $(this).data("act");
 		if (action === "delivered") {
-			$(this).closest(".sp-card").find("[data-photo-for]").trigger("click");
+			$(this).closest("article").find("[data-photo-for]").trigger("click");
 		} else if (action === "failed") {
 			frappe.prompt(
 				[{
@@ -402,13 +387,14 @@ frappe.ready(function () {
 					reqd: 1,
 				}],
 				(v) => act(name, action, v.note).catch(showError),
-				"Giao thất bại",
+				"Báo giao thất bại",
 				"Xác nhận"
 			);
 		} else {
 			act(name, action).catch(showError);
 		}
 	});
+
 	$("#sp-list").on("change", "[data-photo-for]", async function () {
 		const file = this.files && this.files[0];
 		if (!file) return;
@@ -416,25 +402,20 @@ frappe.ready(function () {
 		try {
 			await uploadProof(name, file);
 			await act(name, "delivered");
-			frappe.show_alert({ message: "Đã tải ảnh chứng từ và cập nhật giao hàng.", indicator: "green" });
+			frappe.show_alert({ message: "Đã báo giao thành công!", indicator: "green" });
 		} catch (error) {
 			showError(error);
 		}
 	});
 
+	const hashTab = (window.location.hash || "").replace("#", "");
+	if (["available", "mine", "returns", "history"].includes(hashTab)) tab = hashTab;
+	switchTab(tab);
 	load().catch(() => {});
 	setInterval(() => {
 		if (!document.hidden) load().catch(() => {});
 	}, 30000);
 
-	// Đăng xuất nhanh trên app Shipper
-	$("#sp-logout").on("click", () => {
-		frappe.call({ method: "logout", freeze: true }).then(() => {
-			window.location.href = "/login";
-		});
-	});
-
-	// PWA Service Worker & nút Cài app trên Android / hướng dẫn iOS
 	if ("serviceWorker" in navigator) {
 		navigator.serviceWorker.register("/shipper-sw.js", { scope: "/" }).catch(() => {});
 	}
@@ -449,13 +430,11 @@ frappe.ready(function () {
 			$("#sp-install-bar").addClass("is-visible");
 		}
 	});
-
 	if (isIos && !isStandalone && !sessionStorage.getItem("sp_install_dismissed")) {
-		$("#sp-install-hint").text("Trên Safari: bấm biểu tượng Chia sẻ (□↑) → Thêm vào MH chính.");
+		$("#sp-install-hint").text("Trên Safari: bấm Chia sẻ → Thêm vào màn hình chính.");
 		$("#sp-install-btn").hide();
 		$("#sp-install-bar").addClass("is-visible");
 	}
-
 	$("#sp-install-btn").on("click", async () => {
 		if (!deferredInstallPrompt) return;
 		deferredInstallPrompt.prompt();
@@ -463,7 +442,6 @@ frappe.ready(function () {
 		deferredInstallPrompt = null;
 		$("#sp-install-bar").removeClass("is-visible");
 	});
-
 	$("#sp-install-dismiss").on("click", () => {
 		sessionStorage.setItem("sp_install_dismissed", "1");
 		$("#sp-install-bar").removeClass("is-visible");

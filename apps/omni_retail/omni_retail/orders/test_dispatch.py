@@ -1,17 +1,31 @@
-"""Unit test cho Order Routing (gợi ý chi nhánh theo tồn kho + vị trí + tải đơn) và Shipper Dispatch."""
+"""Unit test cho Order Routing (gợi ý chi nhánh theo tồn kho + vị trí + tải đơn), Shipper Dispatch & BOPIS Expiry."""
 
 import unittest
 from unittest.mock import patch
 
 import frappe
+from frappe.tests.utils import FrappeTestCase
+from frappe.utils import add_days, now_datetime, nowdate
 
-from omni_retail.constants import ROLE_SALES_STAFF
+from omni_retail.constants import (
+	CANCELLED,
+	DELIVERY_PICKUP,
+	PAY_COD,
+	PENDING,
+	PROCESSING,
+	READY_PICKUP,
+	ROLE_SALES_STAFF,
+)
+from omni_retail.orders import service
 from omni_retail.orders.dispatch import (
+	MANUAL_ROUTING_REASON,
 	_extract_customer_location,
 	assign_shipper_to_order,
+	auto_route_pending_orders,
 	haversine_km,
 	rank_stores,
 )
+from omni_retail.orders.tasks import expire_pickup_orders
 
 
 class TestOrderRouting(unittest.TestCase):
@@ -126,6 +140,174 @@ class TestOrderRouting(unittest.TestCase):
 			location = _extract_customer_location(frappe._dict(customer_address="ADDR-2"))
 
 		self.assertEqual((location["latitude"], location["longitude"]), (10.7731, 106.7030))
+
+	def test_customer_location_falls_back_to_district_coordinates(self):
+		address = frappe._dict(
+			address_line1="15 Nguyen Van Linh",
+			address_line2="",
+			city="TP. Hồ Chí Minh",
+			county="Quận 7",
+			state="",
+			latitude=None,
+			longitude=None,
+		)
+		with (
+			patch("omni_retail.orders.dispatch.frappe.db.exists", return_value=True),
+			patch("omni_retail.orders.dispatch.frappe.get_meta") as get_meta,
+			patch("omni_retail.orders.dispatch.frappe.db.get_value", return_value=address),
+		):
+			get_meta.return_value.has_field.return_value = True
+			location = _extract_customer_location(frappe._dict(customer_address="ADDR-Q7"))
+
+		self.assertEqual((location["latitude"], location["longitude"]), (10.7340, 106.7218))
+		ranked = rank_stores(
+			self._stores(),
+			[{"item_code": "AKH01-M-DEN", "qty": 1, "is_stock_item": 1}],
+			location,
+			{
+				"ClothShop Quận 1 - CS": {"AKH01-M-DEN": 5},
+				"ClothShop Hải Châu - CS": {"AKH01-M-DEN": 5},
+				"ClothShop Cầu Giấy - CS": {"AKH01-M-DEN": 5},
+			},
+			{},
+		)
+		self.assertIsNotNone(ranked[0]["distance_km"])
+		self.assertEqual(ranked[0]["store_name"], "ClothShop Quận 1")
+		self.assertLess(ranked[0]["distance_km"], 10.0)
+
+	def test_auto_route_marks_manual_reason_when_no_store_has_full_stock(self):
+		frappe.local.session = frappe._dict(user="quanly@clothshop.local")
+		with (
+			patch("omni_retail.orders.dispatch.frappe.get_roles", return_value=["System Manager"]),
+			patch("omni_retail.orders.dispatch.frappe.get_all", return_value=["SAL-ORD-TEST-MANUAL"]),
+			patch(
+				"omni_retail.orders.dispatch.suggest_store_for_order",
+				return_value={
+					"stores": [
+						{"store_name": "ClothShop Quận 1", "stock_status": "partial", "routing_reason": "Thiếu một phần"}
+					]
+				},
+			),
+			patch("omni_retail.orders.dispatch.frappe.db.set_value") as set_value,
+		):
+			res = auto_route_pending_orders()
+
+		self.assertEqual(res["routed"], [])
+		self.assertEqual(
+			res["skipped"],
+			[{"sales_order": "SAL-ORD-TEST-MANUAL", "reason": MANUAL_ROUTING_REASON}],
+		)
+		set_value.assert_called_once_with(
+			"Sales Order",
+			"SAL-ORD-TEST-MANUAL",
+			"omni_routing_reason",
+			MANUAL_ROUTING_REASON,
+			update_modified=False,
+		)
+
+
+class TestBopisExpiry(FrappeTestCase):
+	def test_expire_pickup_orders_cancels_overdue_bopis_and_releases_sre(self):
+		store = frappe.db.get_value(
+			"Retail Store",
+			{"is_active": 1, "allow_pickup": 1},
+			["name", "warehouse"],
+			as_dict=True,
+		)
+		if not store:
+			store = frappe.get_all("Retail Store", filters={"is_active": 1}, fields=["name", "warehouse"], limit=1)[0]
+
+		stock_row = frappe.db.sql(
+			"""
+			SELECT b.item_code, (b.actual_qty - b.reserved_qty) AS avail
+			FROM `tabBin` b
+			INNER JOIN `tabItem` i ON i.name = b.item_code
+			WHERE b.warehouse = %s AND i.disabled = 0 AND i.has_variants = 0 AND i.is_stock_item = 1
+				AND (b.actual_qty - b.reserved_qty) >= 2
+			LIMIT 1
+			""",
+			(store.warehouse,),
+			as_dict=True,
+		)
+		self.assertTrue(stock_row, f"Cần ít nhất 1 SKU có tồn khả dụng >= 2 tại {store.warehouse}")
+		item_code = stock_row[0].item_code
+		company = frappe.db.get_value("Warehouse", store.warehouse, "company") or frappe.db.get_single_value(
+			"Global Defaults", "default_company"
+		)
+		customer = frappe.db.get_value("Customer", {"disabled": 0}, "name")
+
+		prev_user = frappe.session.user
+		frappe.set_user("Administrator")
+		try:
+			so = frappe.get_doc(
+				{
+					"doctype": "Sales Order",
+					"customer": customer,
+					"company": company,
+					"transaction_date": nowdate(),
+					"delivery_date": add_days(nowdate(), 2),
+					"omni_is_online": 1,
+					"omni_status": PENDING,
+					"omni_delivery_method": DELIVERY_PICKUP,
+					"omni_pickup_store": store.name,
+					"omni_payment_method": PAY_COD,
+					"set_warehouse": store.warehouse,
+					"reserve_stock": 1,
+					"items": [
+						{
+							"item_code": item_code,
+							"qty": 1,
+							"warehouse": store.warehouse,
+							"delivery_date": add_days(nowdate(), 2),
+						}
+					],
+				}
+			)
+			so.flags.ignore_permissions = True
+			so.insert()
+			so.submit()
+
+			# Đảm bảo có Stock Reservation Entry đang giữ tồn
+			if not frappe.db.exists(
+				"Stock Reservation Entry",
+				{"voucher_type": "Sales Order", "voucher_no": so.name, "docstatus": 1, "status": ["!=", "Cancelled"]},
+			):
+				so.create_stock_reservation_entries()
+
+			open_sres = frappe.get_all(
+				"Stock Reservation Entry",
+				filters={"voucher_type": "Sales Order", "voucher_no": so.name, "docstatus": 1, "status": ["!=", "Cancelled"]},
+				pluck="name",
+			)
+			self.assertTrue(open_sres, "BOPIS order must hold Stock Reservation Entry before expiry")
+
+			service.transition(so.name, PROCESSING, "Bắt đầu xử lý BOPIS")
+			service.transition(so.name, READY_PICKUP, "Sẵn sàng tại quầy")
+
+			expiry_days = frappe.cint(frappe.db.get_single_value("Omni Retail Settings", "pickup_expiry_days")) or 5
+			frappe.db.set_value(
+				"Sales Order",
+				so.name,
+				"omni_ready_at",
+				add_days(now_datetime(), -(expiry_days + 1)),
+				update_modified=False,
+			)
+
+			expired = expire_pickup_orders()
+			self.assertIn(so.name, expired)
+
+			so.reload()
+			self.assertEqual(so.omni_status, CANCELLED)
+			self.assertEqual(so.docstatus, 2)
+
+			remaining_open_sres = frappe.get_all(
+				"Stock Reservation Entry",
+				filters={"voucher_type": "Sales Order", "voucher_no": so.name, "docstatus": 1, "status": ["!=", "Cancelled"]},
+				pluck="name",
+			)
+			self.assertEqual(remaining_open_sres, [])
+		finally:
+			frappe.set_user(prev_user)
 
 
 class TestShipperDispatchPermissions(unittest.TestCase):

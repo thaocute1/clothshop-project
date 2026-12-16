@@ -1,7 +1,7 @@
 """Các tool tra cứu dữ liệu thật trong ERPNext (read-only, có kiểm tra quyền theo vai trò) cho Desk Assistant."""
 
 import frappe
-from frappe.utils import cint, flt, fmt_money, nowdate
+from frappe.utils import add_days, cint, date_diff, flt, fmt_money, getdate, now_datetime, nowdate
 
 from omni_retail.assistant.knowledge import can_access_scope, user_capabilities
 from omni_retail.constants import (
@@ -26,6 +26,13 @@ TOOL_LABELS = {
 	"get_transfer_plans_status": "Yêu cầu chuyển kho",
 	"get_cod_pending_remittance": "Đơn COD chưa đối soát",
 	"get_today_sales_summary": "Doanh thu hôm nay",
+	"get_revenue_comparison": "So sánh doanh thu & lợi nhuận",
+	"get_branch_performance": "Hiệu quả các chi nhánh",
+	"get_top_selling_products": "Sản phẩm bán chạy",
+	"get_low_stock_and_slow_moving": "Cảnh báo tồn kho & tồn lâu",
+	"get_replenishment_alerts": "AI Đề xuất nhập hàng",
+	"get_supplier_payables_summary": "Công nợ & Nhà cung cấp",
+	"get_delayed_orders_and_diagnostics": "Đơn chậm & chẩn đoán tồn/doanh thu",
 }
 
 TOOL_DEFINITIONS = [
@@ -131,6 +138,83 @@ TOOL_DEFINITIONS = [
 			"function": {
 				"name": "get_today_sales_summary",
 				"description": "Xem nhanh doanh thu hôm nay tách theo kênh POS và Web (đơn online hoàn thành) cùng số hóa đơn.",
+				"parameters": {"type": "object", "properties": {}, "required": []},
+			},
+		},
+	},
+	{
+		"scope": "manager",
+		"schema": {
+			"type": "function",
+			"function": {
+				"name": "get_revenue_comparison",
+				"description": "So sánh doanh thu hôm nay, tháng này với tháng trước, giá vốn, lợi nhuận gộp/ròng, chi phí vận hành và COD chưa đối soát.",
+				"parameters": {"type": "object", "properties": {}, "required": []},
+			},
+		},
+	},
+	{
+		"scope": "manager",
+		"schema": {
+			"type": "function",
+			"function": {
+				"name": "get_branch_performance",
+				"description": "Xếp hạng hiệu quả các chi nhánh (doanh thu cao nhất, thấp nhất, lợi nhuận, biên LN, số đơn).",
+				"parameters": {"type": "object", "properties": {}, "required": []},
+			},
+		},
+	},
+	{
+		"scope": "sales",
+		"schema": {
+			"type": "function",
+			"function": {
+				"name": "get_top_selling_products",
+				"description": "Liệt kê top sản phẩm bán chạy nhất trong 30 ngày gần nhất theo doanh thu và số lượng.",
+				"parameters": {"type": "object", "properties": {}, "required": []},
+			},
+		},
+	},
+	{
+		"scope": "any",
+		"schema": {
+			"type": "function",
+			"function": {
+				"name": "get_low_stock_and_slow_moving",
+				"description": "Thống kê tổng tồn kho thực tế, các sản phẩm hết hàng, sắp hết hàng và tồn kho lâu (>= 30 ngày).",
+				"parameters": {"type": "object", "properties": {}, "required": []},
+			},
+		},
+	},
+	{
+		"scope": "warehouse_or_manager",
+		"schema": {
+			"type": "function",
+			"function": {
+				"name": "get_replenishment_alerts",
+				"description": "Lấy danh sách sản phẩm cần nhập thêm hàng trong tuần này từ mô hình dự báo nhu cầu & tồn kho thực tế.",
+				"parameters": {"type": "object", "properties": {}, "required": []},
+			},
+		},
+	},
+	{
+		"scope": "warehouse_or_manager",
+		"schema": {
+			"type": "function",
+			"function": {
+				"name": "get_supplier_payables_summary",
+				"description": "Thống kê công nợ phải trả, công nợ quá hạn và tổng giá trị nhập hàng theo từng Nhà cung cấp.",
+				"parameters": {"type": "object", "properties": {}, "required": []},
+			},
+		},
+	},
+	{
+		"scope": "manager",
+		"schema": {
+			"type": "function",
+			"function": {
+				"name": "get_delayed_orders_and_diagnostics",
+				"description": "Kiểm tra đơn hàng đang bị chậm xử lý/giao hàng quá 2 ngày và chẩn đoán khi tồn kho tăng nhưng doanh thu giảm.",
 				"parameters": {"type": "object", "properties": {}, "required": []},
 			},
 		},
@@ -542,6 +626,241 @@ def _get_today_sales_summary():
 	}
 
 
+def _as_of():
+	return now_datetime().strftime("%d/%m/%Y %H:%M")
+
+
+def _get_revenue_comparison():
+	from omni_retail.admin_console import get_admin_dashboard
+	from omni_retail.omni_retail.page.omni_dashboard.revenue_analytics import (
+		_compute_period_metrics,
+		_fetch_sales_lines,
+		get_allowed_store_scope,
+	)
+
+	today = getdate(nowdate())
+	month_start = today.replace(day=1)
+	prev_month_end = add_days(month_start, -1)
+	prev_month_start = prev_month_end.replace(day=1)
+
+	dash_today = get_admin_dashboard(preset="today")
+	dash_month = get_admin_dashboard(preset="month")
+	scope = get_allowed_store_scope()
+	curr_lines, curr_meta = _fetch_sales_lines(month_start, today, warehouses=scope["allowed_warehouses"])
+	prev_lines, prev_meta = _fetch_sales_lines(prev_month_start, prev_month_end, warehouses=scope["allowed_warehouses"])
+	m_curr = _compute_period_metrics(curr_lines, curr_meta, month_start, today, warehouses=scope["allowed_warehouses"])
+	m_prev = _compute_period_metrics(prev_lines, prev_meta, prev_month_start, prev_month_end, warehouses=scope["allowed_warehouses"])
+
+	rev_curr = m_curr["net_revenue"]
+	rev_prev = m_prev["net_revenue"]
+	if rev_prev > 0:
+		pct = round(((rev_curr - rev_prev) / rev_prev) * 100.0, 1)
+		comp_txt = f"{'+' if pct >= 0 else ''}{pct}% so với tháng trước ({prev_month_start} → {prev_month_end})"
+	else:
+		pct = None
+		comp_txt = "Tháng trước chưa có doanh thu ghi nhận để tính tỷ lệ %."
+
+	tk = dash_today["kpis"]
+	mk = dash_month["kpis"]
+	ts = _as_of()
+	summary = (
+		f"**Tổng hợp Doanh thu & Lợi nhuận** *(dữ liệu lúc {ts})*:\n"
+		f"- **Hôm nay ({today}):** Doanh thu thuần **{_vnd(tk['net_revenue'])}** "
+		f"(POS: {_vnd(tk['pos_revenue'])} | Online: {_vnd(tk['web_revenue'])}, {tk['orders_count']} đơn)\n"
+		f"- **Tháng này ({month_start} → {today}):** Doanh thu thuần **{_vnd(rev_curr)}**, "
+		f"Tháng trước: **{_vnd(rev_prev)}** → {comp_txt}\n"
+		f"- **Lợi nhuận gộp tháng này:** **{_vnd(mk['gross_profit'])}** (Biên LN {mk['gross_margin_pct']}%) | "
+		f"Chi phí vận hành (GL): {_vnd(mk['operating_expenses'])} | **Lợi nhuận ròng:** **{_vnd(mk['net_profit'])}**\n"
+		f"- **COD chưa đối soát:** {_vnd(mk['cod_unreconciled_amount'])}"
+	)
+	return {
+		"data": {"as_of": ts, "today": tk, "month": mk, "prev_month_revenue": rev_prev, "mom_growth_pct": pct},
+		"summary": summary,
+		"actions": [{"label": "Mở Dashboard Quản trị", "route": ["boss"]}],
+	}
+
+
+def _get_branch_performance():
+	from omni_retail.admin_console import get_admin_dashboard
+
+	dash = get_admin_dashboard(preset="last_30")
+	stores = [s for s in (dash.get("store_comparison") or []) if s.get("store_id") not in ("__unassigned__", "__central__")]
+	if not stores:
+		stores = dash.get("store_comparison") or []
+	ts = _as_of()
+	if not stores:
+		return {"data": {"as_of": ts, "stores": []}, "summary": f"Chưa có dữ liệu chi nhánh *(lúc {ts})*.", "actions": []}
+
+	ranked = sorted(stores, key=lambda s: s["revenue"], reverse=True)
+	highest = ranked[0]
+	lowest = ranked[-1]
+	lines = [
+		f"**Hiệu quả các chi nhánh (30 ngày gần nhất)** *(dữ liệu lúc {ts})*:",
+		f"- **Cao nhất:** **{highest['store_name']}** — {_vnd(highest['revenue'])} (LN gộp {_vnd(highest['profit'])}, {highest['orders']} đơn)",
+		f"- **Thấp nhất:** **{lowest['store_name']}** — {_vnd(lowest['revenue'])} (LN gộp {_vnd(lowest['profit'])}, {lowest['orders']} đơn)",
+		"\n**Chi tiết từng chi nhánh:**",
+	]
+	for s in ranked:
+		g = f"{'+' if s['growth_pct'] >= 0 else ''}{s['growth_pct']}%" if s.get("growth_pct") is not None else "Chưa có kỳ trước"
+		lines.append(
+			f"- **{s['store_name']}:** DT {_vnd(s['revenue'])} (POS {_vnd(s['pos_revenue'])} / Online {_vnd(s['web_revenue'])}) · LN {_vnd(s['profit'])} ({s['margin']}%) · {g}"
+		)
+	if lowest["revenue"] < highest["revenue"] * 0.6:
+		lines.append(f"\n*Khuyến nghị:* Kiểm tra tồn kho & bổ sung SKU bán chạy cho **{lowest['store_name']}**.")
+	return {
+		"data": {"as_of": ts, "highest": highest, "lowest": lowest, "stores": ranked},
+		"summary": "\n".join(lines),
+		"actions": [{"label": "So sánh chi nhánh", "route": ["boss"]}],
+	}
+
+
+def _get_top_selling_products():
+	from omni_retail.admin_console import get_admin_dashboard
+
+	dash = get_admin_dashboard(preset="last_30")
+	top = ((dash.get("top_products") or {}).get("by_revenue") or [])[:8]
+	ts = _as_of()
+	if not top:
+		return {"data": {"as_of": ts, "items": []}, "summary": f"Chưa có giao dịch bán hàng trong 30 ngày *(lúc {ts})*.", "actions": []}
+	lines = [f"**Top sản phẩm bán chạy (30 ngày gần nhất)** *(dữ liệu lúc {ts})*:"]
+	for i, p in enumerate(top, 1):
+		lines.append(
+			f"{i}. `{p['item_code']}` **{p['item_name']}**: SL **{int(p['sold_qty'])}** · Doanh thu **{_vnd(p['revenue'])}** · LN {_vnd(p['profit'])} ({p['margin']}%)"
+		)
+	return {"data": {"as_of": ts, "items": top}, "summary": "\n".join(lines), "actions": []}
+
+
+def _get_low_stock_and_slow_moving():
+	from omni_retail.omni_retail.page.omni_dashboard.revenue_analytics import (
+		_build_inventory_snapshot,
+		_store_warehouse_maps,
+		get_allowed_store_scope,
+	)
+
+	scope = get_allowed_store_scope()
+	wh_to_store, _ = _store_warehouse_maps(scope)
+	snap = _build_inventory_snapshot(warehouses=scope["allowed_warehouses"], wh_to_store=wh_to_store)
+	s = snap["summary"]
+	ts = _as_of()
+	low_rows = [r for r in snap["rows"] if any(a["code"] in ("out", "low") for a in r["alerts"])][:8]
+	slow_rows = (snap.get("slow_moving_rows") or [])[:5]
+	lines = [
+		f"**Tổng quan tồn kho hiện tại** *(dữ liệu lúc {ts})*:",
+		f"- **Tổng tồn:** **{s['total_qty']:,}** SP | **Giá trị tồn (giá vốn):** **{_vnd(s['total_value'])}**",
+		f"- **Cảnh báo:** {s['out_of_stock']} SKU hết hàng · {s['low_stock']} SKU sắp hết (<= ngưỡng tối thiểu) · {s['slow_moving']} SKU tồn lâu (>= 30 ngày)",
+	]
+	if low_rows:
+		lines.append("\n**Một số SKU hết / sắp hết cần lưu ý:**")
+		for r in low_rows:
+			lines.append(f"- `{r['item_code']}` ({r['item_name']}) tại **{r['store_name']}**: còn **{r['actual_qty']:g}** SP")
+	if slow_rows:
+		lines.append("\n**SKU tồn lâu nhất:**")
+		for r in slow_rows:
+			lines.append(f"- `{r['item_code']}` ({r['store_name']}): **{r['actual_qty']:g}** SP · {r['idle_days']} ngày chưa xuất ({_vnd(r['stock_value'])})")
+	return {"data": {"as_of": ts, "summary": s, "low_rows": low_rows, "slow_rows": slow_rows}, "summary": "\n".join(lines), "actions": []}
+
+
+def _get_replenishment_alerts():
+	from omni_retail.ai_replenishment import build_replenishment_recommendations
+
+	res = build_replenishment_recommendations()
+	recs = res.get("recommendations") or []
+	s = res.get("summary") or {}
+	ts = res.get("as_of") or _as_of()
+	if not recs:
+		return {
+			"data": {"as_of": ts, "recommendations": []},
+			"summary": f"Hiện các SKU đang đủ tồn kho an toàn, chưa phát sinh đề xuất nhập khẩn *(dữ liệu lúc {ts})*.",
+			"actions": [],
+		}
+	lines = [
+		f"**Đề xuất nhập hàng tuần này (AI Replenishment)** *(dữ liệu lúc {ts})*:",
+		f"- Tổng **{s.get('recommended_count', 0)} SKU** cần bổ sung ({s.get('urgent_count', 0)} khẩn cấp/cao), dự kiến **{s.get('total_suggested_qty', 0):,} SP** (~{_vnd(s.get('estimated_cost', 0))}).",
+	]
+	for r in recs[:7]:
+		lines.append(
+			f"- `[{r['priority']}]` `{r['item_code']}` **{r['item_name']}**: Tồn **{r['current_stock']:g}** | Dự báo nhu cầu **{r['forecast_demand']:g}** | Đề xuất nhập **+{r['suggested_qty']:g}** ({r['supplier']}, nhập trước {r['order_by_date']}, độ tin cậy {r['confidence']})"
+		)
+	if s.get("insufficient_data_count"):
+		lines.append(f"\n*Lưu ý:* Có {s['insufficient_data_count']} SKU chưa đủ dữ liệu lịch sử bán, hệ thống đánh dấu độ tin cậy **Thấp** (dựa vào ngưỡng tối thiểu).")
+	return {"data": {"as_of": ts, "summary": s, "recommendations": recs[:10]}, "summary": "\n".join(lines), "actions": []}
+
+
+def _get_supplier_payables_summary():
+	from omni_retail.admin_console import get_suppliers_module
+
+	res = get_suppliers_module(preset="last_30")
+	s = res["summary"]
+	ts = _as_of()
+	top_pay = sorted(res["suppliers"], key=lambda x: (x["payable_amount"], x["total_purchase_value"]), reverse=True)
+	lines = [
+		f"**Tổng quan Nhà cung cấp & Công nợ phải trả** *(dữ liệu lúc {ts})*:",
+		f"- Tổng **{s['total_suppliers']} NCC** ({s['active_suppliers']} đang hợp tác) · Tổng công nợ phải trả: **{_vnd(s['total_payable'])}** (Quá hạn: **{_vnd(s['overdue_payable'])}**)",
+	]
+	for sup in top_pay[:6]:
+		lines.append(
+			f"- **{sup['supplier_name']}** ({sup['name']}): Công nợ **{_vnd(sup['payable_amount'])}** (Quá hạn {_vnd(sup['overdue_payable'])}) · Tổng mua **{_vnd(sup['total_purchase_value'])}** ({sup['po_count']} PO, {sup['pr_count']} phiếu nhập)"
+		)
+	return {"data": {"as_of": ts, "summary": s, "suppliers": top_pay}, "summary": "\n".join(lines), "actions": []}
+
+
+def _get_delayed_orders_and_diagnostics():
+	from omni_retail.admin_console import get_admin_dashboard
+
+	ts = _as_of()
+	cutoff = add_days(nowdate(), -2)
+	delayed = frappe.db.sql(
+		"""
+		SELECT name, customer_name, transaction_date, omni_status, omni_assigned_store,
+			COALESCE(NULLIF(rounded_total, 0), grand_total) AS amount
+		FROM `tabSales Order`
+		WHERE docstatus = 1 AND omni_is_online = 1
+			AND omni_status NOT IN ('Thành công', 'Đã hủy', 'Đã trả hàng')
+			AND transaction_date <= %s
+		ORDER BY transaction_date ASC
+		LIMIT 10
+		""",
+		(cutoff,),
+		as_dict=True,
+	)
+
+	dash = get_admin_dashboard(preset="last_30")
+	k = dash["kpis"]
+	# Kiểm tra lượng nhập hàng 30 ngày gần nhất vs xuất bán
+	in_val_row = frappe.db.sql(
+		"""
+		SELECT COALESCE(SUM(base_grand_total), 0) AS val, COUNT(*) AS cnt
+		FROM `tabPurchase Receipt`
+		WHERE docstatus = 1 AND posting_date >= %s
+		""",
+		(add_days(nowdate(), -30),),
+		as_dict=True,
+	)[0]
+	lines = [f"**Chẩn đoán Vận hành & Tồn kho / Doanh thu** *(dữ liệu lúc {ts})*:"]
+	lines.append(f"- **Đơn hàng online chậm (>= 2 ngày chưa hoàn tất):** **{len(delayed)} đơn**")
+	for o in delayed[:5]:
+		days = date_diff(nowdate(), o.transaction_date)
+		lines.append(f"  - `{o.name}` ({o.customer_name}): **{o.omni_status}**, trễ **{days} ngày** ({_vnd(o.amount)})")
+
+	rev_g = k.get("revenue_growth_pct")
+	rev_g_txt = f"{rev_g}%" if rev_g is not None else "Chưa đủ dữ liệu kỳ trước"
+	lines.append(
+		f"- **Đối chiếu Tồn kho vs Doanh thu (30 ngày):** Tồn kho hiện tại **{k['inventory_qty']:,} SP** ({_vnd(k['inventory_value'])}), "
+		f"trong 30 ngày đã nhập **{cint(in_val_row.cnt)} phiếu** ({_vnd(in_val_row.val)}); "
+		f"tăng trưởng doanh thu so với kỳ trước: **{rev_g_txt}**."
+	)
+	lines.append(
+		f"- **Các điểm nghẽn hiện hữu:** {k['slow_moving_count']} SKU tồn lâu (>= 30 ngày), "
+		f"{k['out_of_stock_count']} SKU hết hàng tại điểm bán (gây hụt doanh thu dù tổng tồn lớn), "
+		f"{k['pending_dispatch_count']} đơn chờ chia chi nhánh."
+	)
+	return {
+		"data": {"as_of": ts, "delayed_orders": delayed, "recent_receipts": in_val_row, "kpis": k},
+		"summary": "\n".join(lines),
+		"actions": [],
+	}
+
+
 TOOL_HANDLERS = {
 	"get_online_order_summary": lambda args: _get_online_order_summary(),
 	"lookup_sales_order": lambda args: _lookup_sales_order((args or {}).get("order_name", "")),
@@ -551,6 +870,13 @@ TOOL_HANDLERS = {
 	"get_transfer_plans_status": lambda args: _get_transfer_plans_status(),
 	"get_cod_pending_remittance": lambda args: _get_cod_pending_remittance(),
 	"get_today_sales_summary": lambda args: _get_today_sales_summary(),
+	"get_revenue_comparison": lambda args: _get_revenue_comparison(),
+	"get_branch_performance": lambda args: _get_branch_performance(),
+	"get_top_selling_products": lambda args: _get_top_selling_products(),
+	"get_low_stock_and_slow_moving": lambda args: _get_low_stock_and_slow_moving(),
+	"get_replenishment_alerts": lambda args: _get_replenishment_alerts(),
+	"get_supplier_payables_summary": lambda args: _get_supplier_payables_summary(),
+	"get_delayed_orders_and_diagnostics": lambda args: _get_delayed_orders_and_diagnostics(),
 }
 
 

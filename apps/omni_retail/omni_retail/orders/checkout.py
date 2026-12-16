@@ -126,9 +126,12 @@ def get_checkout_data():
 		"total": quotation.get("total"),
 		"discount_amount": quotation.get("discount_amount"),
 		"grand_total": quotation.get("grand_total"),
-		"coupon_code": frappe.db.get_value("Coupon Code", quotation.coupon_code, "coupon_code")
-		if quotation.get("coupon_code")
-		else None,
+		"coupon_code": quotation.get("omni_applied_coupon_code")
+		or (
+			frappe.db.get_value("Coupon Code", quotation.coupon_code, "coupon_code")
+			if quotation.get("coupon_code")
+			else None
+		),
 		"recipient_name": recipient_name or "",
 		"recipient_phone": quotation.get("contact_mobile") or (contact.mobile_no or contact.phone if contact else ""),
 		"recipient_email": quotation.get("contact_email") if quotation.get("contact_email") != "Guest" else "",
@@ -137,6 +140,61 @@ def get_checkout_data():
 		"city": address.city if address else "",
 		"options": get_checkout_options(),
 	}
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def apply_web_coupon(coupon_code=None):
+	"""Kiểm tra và áp dụng mã Coupon/Voucher lên giỏ hàng Webshop theo đúng bộ quy tắc đồng bộ POS/Admin."""
+	from webshop.webshop.shopping_cart.cart import system_permissions
+	from omni_retail.promotions import validate_and_calculate_coupon
+
+	quotation = _cart()
+	if not quotation.get("items"):
+		frappe.throw("Giỏ hàng đang trống.")
+
+	code = (coupon_code or "").strip()
+	if not code:
+		quotation.coupon_code = None
+		if hasattr(quotation, "omni_applied_coupon_code"):
+			quotation.omni_applied_coupon_code = None
+		quotation.discount_amount = 0
+		quotation.flags.ignore_permissions = True
+		with system_permissions():
+			quotation.calculate_taxes_and_totals()
+			quotation.save()
+		return {"ok": True, "removed": True, "discount_amount": 0, "grand_total": quotation.grand_total}
+
+	line_items = [
+		{"item_code": r.item_code, "qty": r.qty, "rate": r.rate, "amount": r.amount}
+		for r in (quotation.get("items") or [])
+	]
+	cust = quotation.party_name if quotation.quotation_to == "Customer" else None
+	has_auto = bool(
+		flt(quotation.get("discount_amount")) > 0
+		and not quotation.get("coupon_code")
+		and not quotation.get("omni_applied_coupon_code")
+	)
+	res = validate_and_calculate_coupon(
+		code,
+		channel="Online",
+		subtotal=flt(quotation.get("total") or quotation.get("net_total")),
+		items=line_items,
+		customer=cust,
+		has_auto_discount=has_auto,
+	)
+	if not res.get("ok"):
+		frappe.throw(res.get("message") or "Mã giảm giá không hợp lệ.")
+
+	quotation.coupon_code = None
+	if hasattr(quotation, "omni_applied_coupon_code"):
+		quotation.omni_applied_coupon_code = res["coupon_code"]
+	quotation.apply_discount_on = "Grand Total"
+	quotation.discount_amount = flt(res["discount_amount"])
+	quotation.flags.ignore_permissions = True
+	with system_permissions():
+		quotation.calculate_taxes_and_totals()
+		quotation.save()
+	return {**res, "grand_total": flt(quotation.grand_total)}
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -174,17 +232,40 @@ def place_order(
 	if delivery_method == DELIVERY_HOME and (not address or not city):
 		frappe.throw("Vui lòng nhập địa chỉ và tỉnh/thành phố giao hàng.")
 
-	if coupon_code:
-		existing_code = (
+	effective_coupon = (
+		(coupon_code or "").strip()
+		or (quotation.get("omni_applied_coupon_code") or "").strip()
+		or (
 			frappe.db.get_value("Coupon Code", quotation.coupon_code, "coupon_code")
 			if quotation.get("coupon_code")
-			else None
+			else ""
 		)
-		if existing_code != coupon_code:
-			from webshop.webshop.shopping_cart.cart import apply_coupon_code
+	)
+	validated_coupon = None
+	if effective_coupon:
+		from omni_retail.promotions import validate_and_calculate_coupon
 
-			apply_coupon_code(coupon_code, None)
-			quotation = _cart()
+		line_items = [
+			{"item_code": r.item_code, "qty": r.qty, "rate": r.rate, "amount": r.amount}
+			for r in (quotation.get("items") or [])
+		]
+		cust = quotation.party_name if quotation.quotation_to == "Customer" else None
+		validated_coupon = validate_and_calculate_coupon(
+			effective_coupon,
+			channel="Online",
+			subtotal=flt(quotation.get("total") or quotation.get("net_total")),
+			items=line_items,
+			customer=cust,
+			has_auto_discount=False,
+		)
+		if not validated_coupon.get("ok"):
+			frappe.throw(validated_coupon.get("message") or "Mã giảm giá không hợp lệ.")
+		quotation.coupon_code = None
+		if hasattr(quotation, "omni_applied_coupon_code"):
+			quotation.omni_applied_coupon_code = validated_coupon["coupon_code"]
+		quotation.apply_discount_on = "Grand Total"
+		quotation.discount_amount = flt(validated_coupon["discount_amount"])
+		quotation.calculate_taxes_and_totals()
 
 	unpriced_items = _unpriced_item_names(quotation.get("items") or [])
 	if unpriced_items:
@@ -261,10 +342,30 @@ def place_order(
 	sales_order.omni_payment_method = payment_method
 	sales_order.contact_mobile = recipient_phone.strip()
 	sales_order.contact_email = (recipient_email or "").strip()
+	if validated_coupon:
+		if not validated_coupon.get("allow_stacking"):
+			sales_order.ignore_pricing_rule = 1
+			for d in sales_order.items:
+				if flt(d.price_list_rate) > 0:
+					d.rate = flt(d.price_list_rate)
+				d.discount_percentage = 0
+				d.discount_amount = 0
+				d.pricing_rules = ""
+		sales_order.apply_discount_on = "Grand Total"
+		sales_order.discount_amount = flt(validated_coupon["discount_amount"])
+		if hasattr(sales_order, "omni_applied_coupon_code"):
+			sales_order.omni_applied_coupon_code = validated_coupon["coupon_code"]
+		if hasattr(sales_order, "omni_promo_discount_amount"):
+			sales_order.omni_promo_discount_amount = flt(validated_coupon["discount_amount"])
+		sales_order.calculate_taxes_and_totals()
 	sales_order.flags.ignore_permissions = True
 	with system_permissions():
 		sales_order.insert()
 		sales_order.submit()
+	if validated_coupon:
+		from omni_retail.promotions import increment_coupon_used
+
+		increment_coupon_used(validated_coupon["coupon_doc_name"])
 
 	if hasattr(frappe.local, "cookie_manager"):
 		frappe.local.cookie_manager.delete_cookie("cart_count")

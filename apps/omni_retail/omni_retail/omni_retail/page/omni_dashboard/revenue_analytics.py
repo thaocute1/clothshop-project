@@ -224,9 +224,10 @@ def _build_sle_cogs_map(dn_names, si_names, pi_names):
 	return out
 
 
-def _fetch_sales_lines(from_date, to_date, warehouses=None, item_group=None, item_code=None, payment_method=None):
+def _fetch_sales_lines(from_date, to_date, warehouses=None, item_group=None, item_code=None, payment_method=None, channel="all"):
 	"""Lấy toàn bộ dòng bán hàng thực từ POS Invoice & Sales Invoice (tránh tính trùng consolidated)."""
 	params = {"from_date": from_date, "to_date": to_date}
+	ch = (channel or "all").strip().lower()
 
 	wh_clause_pi = ""
 	wh_clause_si = ""
@@ -292,6 +293,7 @@ def _fetch_sales_lines(from_date, to_date, warehouses=None, item_group=None, ite
 			pii.incoming_rate,
 			'' AS delivery_note,
 			pi.base_net_total AS inv_net_total,
+			COALESCE(pi.base_discount_amount, pi.discount_amount, 0) AS inv_discount,
 			pi.grand_total AS inv_grand_total,
 			(COALESCE(pi.paid_amount, 0) - COALESCE(pi.change_amount, 0)) AS inv_collected,
 			0 AS inv_outstanding
@@ -324,6 +326,7 @@ def _fetch_sales_lines(from_date, to_date, warehouses=None, item_group=None, ite
 			sii.incoming_rate,
 			COALESCE(sii.delivery_note, '') AS delivery_note,
 			si.base_net_total AS inv_net_total,
+			COALESCE(si.base_discount_amount, si.discount_amount, 0) AS inv_discount,
 			si.grand_total AS inv_grand_total,
 			(COALESCE(si.grand_total, 0) - COALESCE(si.outstanding_amount, 0)) AS inv_collected,
 			COALESCE(si.outstanding_amount, 0) AS inv_outstanding
@@ -340,7 +343,11 @@ def _fetch_sales_lines(from_date, to_date, warehouses=None, item_group=None, ite
 			{"AND sii.item_code = %(item_code)s" if item_code else ""}
 	"""
 
-	lines = frappe.db.sql(pos_sql, params, as_dict=True) + frappe.db.sql(si_sql, params, as_dict=True)
+	lines = []
+	if ch in ("all", "pos"):
+		lines.extend(frappe.db.sql(pos_sql, params, as_dict=True))
+	if ch in ("all", "online"):
+		lines.extend(frappe.db.sql(si_sql, params, as_dict=True))
 
 	# Gán giá vốn (COGS): ưu tiên SLE thực tế -> incoming_rate -> Bin.valuation_rate (bình quân)
 	by_wh_val, avg_item_val = _build_valuation_maps()
@@ -391,6 +398,7 @@ def _fetch_sales_lines(from_date, to_date, warehouses=None, item_group=None, ite
 				"is_return": cint(l.is_return),
 				"posting_date": l.posting_date,
 				"inv_net_total": flt(l.inv_net_total),
+				"inv_discount": flt(l.get("inv_discount")),
 				"inv_grand_total": flt(l.inv_grand_total),
 				"inv_collected": flt(l.inv_collected),
 				"inv_outstanding": flt(l.inv_outstanding),
@@ -401,8 +409,9 @@ def _fetch_sales_lines(from_date, to_date, warehouses=None, item_group=None, ite
 	return lines, inv_meta
 
 
-def _compute_period_metrics(lines, inv_meta, from_date, to_date, warehouses=None):
-	"""Tính các chỉ số KPI tài chính tách bạch Doanh thu, Thực thu, Công nợ, Giá vốn, Lợi nhuận."""
+def _compute_period_metrics(lines, inv_meta, from_date, to_date, warehouses=None, channel="all"):
+	"""Tính các chỉ số KPI tài chính tách bạch Doanh thu, Giảm giá, Trả hàng, Thực thu, Công nợ, Giá vốn, Lợi nhuận."""
+	ch = (channel or "all").strip().lower()
 	gross_revenue = 0.0
 	return_revenue = 0.0
 	net_revenue = 0.0
@@ -424,6 +433,7 @@ def _compute_period_metrics(lines, inv_meta, from_date, to_date, warehouses=None
 	return_count = 0
 	collected_cash = 0.0
 	receivable_amount = 0.0
+	discount_total = 0.0
 
 	for meta in inv_meta.values():
 		ratio = 1.0
@@ -437,16 +447,20 @@ def _compute_period_metrics(lines, inv_meta, from_date, to_date, warehouses=None
 			return_count += 1
 		else:
 			order_count += 1
+			discount_total += max(0.0, flt(meta.get("inv_discount"))) * ratio
 
-	# Đếm thêm đơn online bị hủy (Sales Order omni_status = Đã hủy) trong kỳ
+	# Đếm thêm đơn online bị hủy & tính Doanh thu đặt hàng hợp lệ trong kỳ
 	cancel_params = {"from_date": from_date, "to_date": to_date, "cancelled": CANCELLED}
-	cancel_wh = ""
-	if warehouses is not None:
-		if not warehouses:
-			cancelled_orders_count, cancelled_orders_value = 0, 0.0
-		else:
+	cancelled_orders_count, cancelled_orders_value = 0, 0.0
+	ordered_revenue = 0.0
+	if warehouses is None or warehouses:
+		wh_so_clause = ""
+		wh_pi_clause = ""
+		if warehouses is not None:
 			cancel_params["warehouses"] = tuple(warehouses)
-			cancel_wh = " AND COALESCE(NULLIF(so.set_warehouse, ''), '') IN %(warehouses)s"
+			wh_so_clause = " AND COALESCE(NULLIF(so.set_warehouse, ''), '') IN %(warehouses)s"
+			wh_pi_clause = " AND COALESCE(NULLIF(pi.set_warehouse, ''), '') IN %(warehouses)s"
+		if ch in ("all", "online"):
 			crow = frappe.db.sql(
 				f"""
 				SELECT COUNT(*) AS cnt, COALESCE(SUM(COALESCE(NULLIF(so.rounded_total, 0), so.grand_total)), 0) AS val
@@ -454,33 +468,51 @@ def _compute_period_metrics(lines, inv_meta, from_date, to_date, warehouses=None
 				WHERE so.docstatus = 1 AND so.omni_is_online = 1
 					AND so.omni_status = %(cancelled)s
 					AND so.transaction_date BETWEEN %(from_date)s AND %(to_date)s
-					{cancel_wh}
+					{wh_so_clause}
 				""",
 				cancel_params,
 				as_dict=True,
 			)
 			cancelled_orders_count = cint(crow[0].cnt) if crow else 0
 			cancelled_orders_value = flt(crow[0].val) if crow else 0.0
-	else:
-		crow = frappe.db.sql(
-			"""
-			SELECT COUNT(*) AS cnt, COALESCE(SUM(COALESCE(NULLIF(so.rounded_total, 0), so.grand_total)), 0) AS val
-			FROM `tabSales Order` so
-			WHERE so.docstatus = 1 AND so.omni_is_online = 1
-				AND so.omni_status = %(cancelled)s
-				AND so.transaction_date BETWEEN %(from_date)s AND %(to_date)s
-			""",
-			cancel_params,
-			as_dict=True,
-		)
-		cancelled_orders_count = cint(crow[0].cnt) if crow else 0
-		cancelled_orders_value = flt(crow[0].val) if crow else 0.0
+			orow = frappe.db.sql(
+				f"""
+				SELECT COALESCE(SUM(COALESCE(NULLIF(so.rounded_total, 0), so.grand_total)), 0) AS val
+				FROM `tabSales Order` so
+				WHERE so.docstatus = 1 AND so.omni_is_online = 1
+					AND so.omni_status NOT IN ('Đã hủy', 'Đã trả hàng')
+					AND so.transaction_date BETWEEN %(from_date)s AND %(to_date)s
+					{wh_so_clause}
+				""",
+				cancel_params,
+				as_dict=True,
+			)
+			ordered_revenue += flt(orow[0].val) if orow else 0.0
+		if ch in ("all", "pos"):
+			prow = frappe.db.sql(
+				f"""
+				SELECT COALESCE(SUM(COALESCE(NULLIF(pi.rounded_total, 0), pi.grand_total)), 0) AS val
+				FROM `tabPOS Invoice` pi
+				WHERE pi.docstatus = 1 AND COALESCE(pi.is_return, 0) = 0
+					AND pi.posting_date BETWEEN %(from_date)s AND %(to_date)s
+					{wh_pi_clause}
+				""",
+				cancel_params,
+				as_dict=True,
+			)
+			ordered_revenue += flt(prow[0].val) if prow else 0.0
 
 	aov = round(net_revenue / order_count) if order_count > 0 else 0.0
 
 	return {
+		"gross_before_discount": round(gross_revenue + discount_total),
+		"discount_total": round(discount_total),
+		"return_value": round(return_revenue),
+		"total_deductions": round(discount_total + return_revenue),
 		"gross_revenue": round(gross_revenue),
+		"sales_deductions": round(return_revenue),
 		"net_revenue": round(net_revenue),
+		"ordered_revenue": round(ordered_revenue),
 		"collected_revenue": round(collected_cash),
 		"receivable_amount": round(receivable_amount),
 		"cogs": round(cogs_total),
@@ -489,7 +521,6 @@ def _compute_period_metrics(lines, inv_meta, from_date, to_date, warehouses=None
 		"total_orders": order_count,
 		"aov": aov,
 		"return_count": return_count,
-		"return_value": round(return_revenue),
 		"cancelled_count": cancelled_orders_count,
 		"cancelled_value": round(cancelled_orders_value),
 		"cancel_return_count": return_count + cancelled_orders_count,
@@ -791,10 +822,8 @@ def _build_store_comparison(curr_lines, prev_lines, scope, wh_to_store):
 		margin = round((profit / rev * 100.0), 2) if rev > 0 else 0.0
 		if prev_rev > 0:
 			growth_pct = round(((rev - prev_rev) / prev_rev) * 100.0, 1)
-		elif rev > 0:
-			growth_pct = 100.0
 		else:
-			growth_pct = 0.0
+			growth_pct = None
 
 		rows.append(
 			{
@@ -819,10 +848,10 @@ def _build_store_comparison(curr_lines, prev_lines, scope, wh_to_store):
 		if r["revenue"] == 0:
 			r["status_label"] = "Cần cải thiện"
 			r["status_tone"] = "danger"
-		elif r["revenue"] >= avg_rev and r["margin"] >= 20 and r["growth_pct"] >= 0:
+		elif r["revenue"] >= avg_rev and r["margin"] >= 20 and (r["growth_pct"] is None or r["growth_pct"] >= 0):
 			r["status_label"] = "Hiệu quả tốt"
 			r["status_tone"] = "success"
-		elif r["growth_pct"] < -15 or r["margin"] < 15:
+		elif (r["growth_pct"] is not None and r["growth_pct"] < -15) or r["margin"] < 15:
 			r["status_label"] = "Cần cải thiện"
 			r["status_tone"] = "warning"
 		else:
@@ -953,23 +982,28 @@ def _build_order_analytics(from_date, to_date, warehouses=None):
 
 
 def _build_cod_and_cashflow(from_date, to_date, warehouses=None):
-	"""Đối soát dòng tiền & COD tách bạch 6 chỉ tiêu — không tính trùng COD đang giữ vào thực nhận công ty."""
+	"""Đối soát dòng tiền & công nợ chuẩn kế toán — tách bạch Thực thu POS, PayOS, COD đã nộp, Chi BORIS và Công nợ phải thu."""
 	params = {"from_date": from_date, "to_date": to_date, "done": DONE, "cod": PAY_COD, "transfer": PAY_TRANSFER}
 	wh_pi = ""
 	wh_so = ""
+	wh_rr = ""
 	if warehouses is not None:
 		if not warehouses:
 			return {
-				"pos_cash_collected": 0, "transfer_collected": 0,
+				"pos_cash_collected": 0, "pos_bank_collected": 0, "pos_collected": 0,
+				"payos_online_collected": 0, "transfer_collected": 0,
 				"cod_collected_by_shipper": 0, "cod_remitted_confirmed": 0,
 				"cod_pending_verification": 0, "cod_held_by_shipper": 0,
-				"company_actual_received": 0, "cod_held_count": 0,
+				"boris_cash_refund_paid": 0, "boris_transfer_refund_paid": 0, "boris_refund_paid": 0,
+				"online_unpaid_receivable": 0, "receivable_total": 0,
+				"company_actual_received": 0, "net_cash_flow": 0, "cod_held_count": 0,
 			}
 		params["warehouses"] = tuple(warehouses)
 		wh_pi = " AND COALESCE(NULLIF(pi.set_warehouse, ''), '') IN %(warehouses)s"
 		wh_so = " AND COALESCE(NULLIF(so.set_warehouse, ''), '') IN %(warehouses)s"
+		wh_rr = " AND COALESCE(NULLIF(rr.return_warehouse, ''), '') IN %(warehouses)s"
 
-	# 1. Tiền mặt thu tại quầy POS (ĐÃ TRỪ tiền thừa change_amount, không bị đội số!)
+	# 1. Tiền mặt thu tại quầy POS (ĐÃ TRỪ tiền thừa change_amount)
 	pos_cash_row = frappe.db.sql(
 		f"""
 		SELECT COALESCE(SUM(
@@ -991,7 +1025,7 @@ def _build_cod_and_cashflow(from_date, to_date, warehouses=None):
 	)
 	pos_cash_collected = round(flt(pos_cash_row[0].amt)) if pos_cash_row else 0
 
-	# 2. Chuyển khoản POS + Online đã xác nhận nhận tiền
+	# 2a. PayOS / Chuyển khoản thu tại quầy POS
 	pos_bank_row = frappe.db.sql(
 		f"""
 		SELECT COALESCE(SUM(
@@ -1011,6 +1045,10 @@ def _build_cod_and_cashflow(from_date, to_date, warehouses=None):
 		params,
 		as_dict=True,
 	)
+	pos_bank_collected = round(flt(pos_bank_row[0].amt)) if pos_bank_row else 0
+	pos_collected = pos_cash_collected + pos_bank_collected
+
+	# 2b. Thực thu PayOS / Chuyển khoản Online đã xác nhận nhận tiền
 	web_bank_row = frappe.db.sql(
 		f"""
 		SELECT COALESCE(SUM(COALESCE(NULLIF(so.rounded_total, 0), so.grand_total)), 0) AS amt
@@ -1024,10 +1062,8 @@ def _build_cod_and_cashflow(from_date, to_date, warehouses=None):
 		params,
 		as_dict=True,
 	)
-	transfer_collected = round(
-		(flt(pos_bank_row[0].amt) if pos_bank_row else 0.0)
-		+ (flt(web_bank_row[0].amt) if web_bank_row else 0.0)
-	)
+	payos_online_collected = round(flt(web_bank_row[0].amt)) if web_bank_row else 0
+	transfer_collected = pos_bank_collected + payos_online_collected
 
 	# 3. Tiền COD shipper đã thu từ khách trong kỳ (đơn COD online đã giao Thành công)
 	cod_shipper_row = frappe.db.sql(
@@ -1089,20 +1125,275 @@ def _build_cod_and_cashflow(from_date, to_date, warehouses=None):
 	cod_held_by_shipper = round(flt(cod_held_row[0].amt)) if cod_held_row else 0
 	cod_held_count = cint(cod_held_row[0].cnt) if cod_held_row else 0
 
-	# Tổng tiền thực nhận về công ty = Tiền mặt POS + Chuyển khoản xác nhận + COD đã nộp xác nhận
-	# TUYỆT ĐỐI KHÔNG cộng COD đang shipper giữ hay COD chờ đối soát!
-	company_actual_received = pos_cash_collected + transfer_collected + cod_remitted_confirmed
+	# 7. Chi hoàn tiền BORIS / Trả hàng (Payment Entry Pay gắn Return Request đã hoàn tiền trong kỳ)
+	boris_cash_refund_paid = 0
+	boris_transfer_refund_paid = 0
+	if frappe.db.exists("DocType", "Return Request"):
+		refund_rows = frappe.db.sql(
+			f"""
+			SELECT rr.refund_method, COALESCE(SUM(pe.paid_amount), 0) AS amt
+			FROM `tabReturn Request` rr
+			INNER JOIN `tabPayment Entry` pe ON pe.name = rr.refund_payment_entry
+			WHERE rr.status = 'Đã hoàn tiền'
+				AND pe.docstatus = 1 AND pe.payment_type = 'Pay'
+				AND pe.posting_date BETWEEN %(from_date)s AND %(to_date)s
+				{wh_rr}
+			GROUP BY rr.refund_method
+			""",
+			params,
+			as_dict=True,
+		)
+		for rr in refund_rows:
+			if rr.refund_method == "Tiền mặt tại chi nhánh":
+				boris_cash_refund_paid += round(flt(rr.amt))
+			else:
+				boris_transfer_refund_paid += round(flt(rr.amt))
+	boris_refund_paid = boris_cash_refund_paid + boris_transfer_refund_paid
+
+	# 8. Công nợ phải thu ngoài COD shipper: đơn Online chuyển khoản chưa thanh toán trong kỳ / hóa đơn non-COD chưa thu
+	online_unpaid_row = frappe.db.sql(
+		f"""
+		SELECT COALESCE(SUM(COALESCE(NULLIF(so.rounded_total, 0), so.grand_total)), 0) AS amt
+		FROM `tabSales Order` so
+		WHERE so.docstatus = 1 AND so.omni_is_online = 1
+			AND so.omni_payment_method = %(transfer)s AND COALESCE(so.omni_payment_confirmed, 0) = 0
+			AND so.omni_status NOT IN ('Đã hủy', 'Đã trả hàng')
+			AND so.transaction_date BETWEEN %(from_date)s AND %(to_date)s
+			{wh_so}
+		""",
+		params,
+		as_dict=True,
+	)
+	online_unpaid_receivable = round(flt(online_unpaid_row[0].amt)) if online_unpaid_row else 0
+	receivable_total = cod_held_by_shipper + cod_pending_verification + online_unpaid_receivable
+
+	# Thực nhận ròng: Thực thu POS + PayOS Online + COD đã nộp công ty - Chi hoàn tiền BORIS
+	company_actual_received = pos_collected + payos_online_collected + cod_remitted_confirmed
+	net_cash_flow = company_actual_received - boris_refund_paid
 
 	return {
 		"pos_cash_collected": pos_cash_collected,
+		"pos_bank_collected": pos_bank_collected,
+		"pos_collected": pos_collected,
+		"payos_online_collected": payos_online_collected,
 		"transfer_collected": transfer_collected,
 		"cod_collected_by_shipper": cod_collected_by_shipper,
 		"cod_remitted_confirmed": cod_remitted_confirmed,
 		"cod_pending_verification": cod_pending_verification,
 		"cod_held_by_shipper": cod_held_by_shipper,
 		"cod_held_count": cod_held_count,
+		"boris_cash_refund_paid": boris_cash_refund_paid,
+		"boris_transfer_refund_paid": boris_transfer_refund_paid,
+		"boris_refund_paid": boris_refund_paid,
+		"online_unpaid_receivable": online_unpaid_receivable,
+		"receivable_total": receivable_total,
 		"company_actual_received": company_actual_received,
+		"net_cash_flow": net_cash_flow,
 	}
+
+
+def _build_daily_reconciliation(target_date, scope):
+	"""Bảng Đối soát tổng hợp trong ngày: POS Closing Entry 3 chi nhánh & COD Remittance của Shipper."""
+	target_str = str(getdate(target_date))
+	pos_closings = []
+	for st in scope["allowed_stores"]:
+		profile_name = frappe.db.get_value(
+			"POS Profile", {"warehouse": st.warehouse, "disabled": 0}, "name"
+		)
+		opening = (
+			frappe.db.get_value(
+				"POS Opening Entry",
+				{"pos_profile": profile_name, "docstatus": 1, "status": "Open"},
+				["name", "user", "period_start_date"],
+				as_dict=True,
+				order_by="period_start_date desc",
+			)
+			if profile_name
+			else None
+		)
+		closing = (
+			frappe.db.get_value(
+				"POS Closing Entry",
+				{"pos_profile": profile_name, "posting_date": target_str, "docstatus": ["in", [0, 1]]},
+				["name", "docstatus", "grand_total", "user"],
+				as_dict=True,
+				order_by="modified desc",
+			)
+			if profile_name
+			else None
+		)
+		pos_cash_today_row = frappe.db.sql(
+			"""
+			SELECT COALESCE(SUM(
+				CASE
+					WHEN COALESCE(pi.paid_amount, 0) > 0
+					THEN (sip.amount / pi.paid_amount) * (pi.paid_amount - COALESCE(pi.change_amount, 0))
+					ELSE sip.amount
+				END
+			), 0) AS amt
+			FROM `tabPOS Invoice` pi
+			INNER JOIN `tabSales Invoice Payment` sip ON sip.parent = pi.name AND sip.parenttype = 'POS Invoice'
+			INNER JOIN `tabMode of Payment` mop ON mop.name = sip.mode_of_payment
+			WHERE pi.docstatus = 1 AND pi.posting_date = %s
+				AND pi.set_warehouse = %s AND mop.type = 'Cash'
+			""",
+			(target_str, st.warehouse),
+			as_dict=True,
+		)
+		pos_cash_today = round(flt(pos_cash_today_row[0].amt)) if pos_cash_today_row else 0
+
+		boris_cash_today = 0
+		if frappe.db.exists("DocType", "Return Request"):
+			b_row = frappe.db.sql(
+				"""
+				SELECT COALESCE(SUM(pe.paid_amount), 0) AS amt
+				FROM `tabReturn Request` rr
+				INNER JOIN `tabPayment Entry` pe ON pe.name = rr.refund_payment_entry
+				WHERE rr.status = 'Đã hoàn tiền'
+					AND rr.refund_method = 'Tiền mặt tại chi nhánh'
+					AND rr.return_store = %s
+					AND pe.docstatus = 1 AND pe.posting_date = %s
+				""",
+				(st.name, target_str),
+				as_dict=True,
+			)
+			boris_cash_today = round(flt(b_row[0].amt)) if b_row else 0
+
+		expected_cash = 0.0
+		actual_cash = 0.0
+		diff_cash = 0.0
+		if closing:
+			status_label = "Đã chốt ca" if cint(closing.docstatus) == 1 else "Chờ duyệt (Nháp)"
+			tone = "success" if cint(closing.docstatus) == 1 else "warning"
+			recons = frappe.get_all(
+				"POS Closing Entry Detail",
+				filters={"parent": closing.name},
+				fields=["mode_of_payment", "expected_amount", "closing_amount", "difference"],
+			)
+			for rc in recons:
+				if frappe.db.get_value("Mode of Payment", rc.mode_of_payment, "type") == "Cash":
+					expected_cash += flt(rc.expected_amount)
+					actual_cash += flt(rc.closing_amount)
+					diff_cash += flt(rc.difference)
+		elif opening:
+			status_label = "Đang mở ca"
+			tone = "info"
+			opening_cash = sum(
+				flt(d.opening_amount)
+				for d in frappe.get_all(
+					"POS Opening Entry Detail",
+					filters={"parent": opening.name},
+					fields=["mode_of_payment", "opening_amount"],
+				)
+				if frappe.db.get_value("Mode of Payment", d.mode_of_payment, "type") == "Cash"
+			)
+			expected_cash = opening_cash + pos_cash_today - boris_cash_today
+		else:
+			status_label = "Chưa mở ca"
+			tone = "warning"
+			expected_cash = pos_cash_today - boris_cash_today
+
+		pos_closings.append(
+			{
+				"store_name": st.store_name or st.name,
+				"pos_profile": profile_name or "—",
+				"opening_entry": opening.name if opening else "",
+				"closing_entry": closing.name if closing else "",
+				"docstatus": cint(closing.docstatus) if closing else None,
+				"status_label": status_label,
+				"tone": tone,
+				"pos_cash_today": pos_cash_today,
+				"boris_cash_today": boris_cash_today,
+				"expected_cash": round(expected_cash),
+				"actual_cash": round(actual_cash) if closing else None,
+				"difference": round(diff_cash) if closing else None,
+			}
+		)
+
+	# COD Remittance của Shipper
+	shippers = frappe.db.sql(
+		"""
+		SELECT DISTINCT u.name, u.full_name
+		FROM `tabUser` u
+		INNER JOIN `tabHas Role` hr ON hr.parent = u.name AND hr.parenttype = 'User'
+		WHERE u.enabled = 1 AND hr.role = 'Shipper' AND u.name NOT IN ('Administrator', 'Guest')
+		ORDER BY u.full_name ASC
+		""",
+		as_dict=True,
+	)
+	cod_remittances = []
+	for sp in shippers:
+		held = frappe.db.sql(
+			"""
+			SELECT COUNT(*) AS cnt, COALESCE(SUM(COALESCE(NULLIF(rounded_total, 0), grand_total)), 0) AS amt
+			FROM `tabSales Order`
+			WHERE docstatus = 1 AND omni_is_online = 1 AND omni_status = %s
+				AND omni_payment_method = %s AND COALESCE(omni_cod_remitted, 0) = 0
+				AND omni_shipper = %s
+			""",
+			(DONE, PAY_COD, sp.name),
+			as_dict=True,
+		)[0]
+		latest = frappe.db.sql(
+			"""
+			SELECT name, docstatus, posting_date, expected_amount, actual_amount, difference_amount
+			FROM `tabCOD Remittance`
+			WHERE shipper = %s AND docstatus IN (0, 1)
+				AND (posting_date = %s OR docstatus = 0)
+			ORDER BY docstatus ASC, modified DESC
+			LIMIT 1
+			""",
+			(sp.name, target_str),
+			as_dict=True,
+		)
+		rem = latest[0] if latest else None
+		if rem:
+			if cint(rem.docstatus) == 0:
+				st_label, tone = "Chờ duyệt (Nháp)", "warning"
+			else:
+				st_label, tone = "Đã đối soát", "success"
+		elif cint(held.cnt) > 0:
+			st_label, tone = "Chưa tạo phiếu nộp", "danger"
+		else:
+			st_label, tone = "Không phát sinh COD", "info"
+
+		cod_remittances.append(
+			{
+				"shipper": sp.name,
+				"shipper_name": sp.full_name or sp.name,
+				"held_count": cint(held.cnt),
+				"held_amount": round(flt(held.amt)),
+				"remittance_name": rem.name if rem else "",
+				"docstatus": cint(rem.docstatus) if rem else None,
+				"expected_amount": round(flt(rem.expected_amount)) if rem else 0,
+				"actual_amount": round(flt(rem.actual_amount)) if rem else 0,
+				"difference_amount": round(flt(rem.difference_amount)) if rem else 0,
+				"status_label": st_label,
+				"tone": tone,
+			}
+		)
+
+	return {
+		"date": target_str,
+		"pos_closings": pos_closings,
+		"cod_remittances": cod_remittances,
+	}
+
+
+@frappe.whitelist()
+def approve_cod_remittance(name):
+	"""Duyệt (submit) phiếu COD Remittance nháp trực tiếp từ Omni Dashboard."""
+	_require_dashboard_access()
+	if not name or not frappe.db.exists("COD Remittance", name):
+		frappe.throw("Không tìm thấy phiếu nộp tiền COD.")
+	doc = frappe.get_doc("COD Remittance", name)
+	if doc.docstatus == 1:
+		return {"name": doc.name, "already_submitted": True}
+	if doc.docstatus != 0:
+		frappe.throw("Chỉ duyệt được phiếu COD Remittance ở trạng thái Nháp.")
+	doc.flags.ignore_permissions = True
+	doc.submit()
+	return {"name": doc.name, "docstatus": doc.docstatus, "actual_amount": flt(doc.actual_amount)}
 
 
 def _build_inventory_snapshot(warehouses=None, item_group=None, item_code=None, wh_to_store=None):
@@ -1112,7 +1403,20 @@ def _build_inventory_snapshot(warehouses=None, item_group=None, item_code=None, 
 	wh_clause = ""
 	if warehouses is not None:
 		if not warehouses:
-			return {"summary": {"total_skus": 0, "total_qty": 0, "total_value": 0, "out_of_stock": 0, "low_stock": 0, "slow_moving": 0}, "rows": []}
+			return {
+				"summary": {
+					"total_skus": 0, "total_qty": 0, "total_value": 0,
+					"out_of_stock": 0, "low_stock": 0, "slow_moving": 0,
+					"alert_rules": {
+						"out": "Tồn kho <= 0 sản phẩm",
+						"low": "0 < Tồn kho <= Ngưỡng tối thiểu SKU (mặc định 5 SP)",
+						"slow": "Tồn kho > 0 và >= 30 ngày không phát sinh xuất kho",
+					},
+				},
+				"by_warehouse": [],
+				"slow_moving_rows": [],
+				"rows": [],
+			}
 		params["warehouses"] = tuple(warehouses)
 		wh_clause = " AND b.warehouse IN %(warehouses)s"
 
@@ -1139,13 +1443,12 @@ def _build_inventory_snapshot(warehouses=None, item_group=None, item_code=None, 
 			COALESCE(i.omni_min_stock, 5) AS min_stock
 		FROM `tabBin` b
 		INNER JOIN `tabItem` i ON i.name = b.item_code
-		INNER JOIN `tabWarehouse` w ON w.name = b.warehouse AND w.is_group = 0
+		INNER JOIN `tabWarehouse` w ON w.name = b.warehouse AND w.is_group = 0 AND w.disabled = 0
 		WHERE i.disabled = 0 AND i.has_variants = 0
 			{wh_clause}
 			{ig_clause}
 			{ic_clause}
 		ORDER BY b.actual_qty ASC, b.stock_value DESC
-		LIMIT 300
 		""",
 		params,
 		as_dict=True,
@@ -1204,12 +1507,49 @@ def _build_inventory_snapshot(warehouses=None, item_group=None, item_code=None, 
 				"warehouse": r.warehouse,
 				"store_name": store_label,
 				"actual_qty": round(qty, 2),
+				"min_stock": round(min_st, 2),
 				"valuation_rate": round(flt(r.valuation_rate)),
 				"stock_value": round(val),
 				"idle_days": idle_days,
 				"alerts": alerts,
 			}
 		)
+
+	by_wh = {}
+	for r in out_rows:
+		b = by_wh.setdefault(
+			r["warehouse"],
+			{
+				"warehouse": r["warehouse"],
+				"label": r["store_name"],
+				"sku_count": 0,
+				"total_qty": 0.0,
+				"stock_value": 0.0,
+				"low_count": 0,
+				"out_count": 0,
+				"slow_count": 0,
+			},
+		)
+		b["sku_count"] += 1
+		b["total_qty"] += max(0.0, flt(r["actual_qty"]))
+		b["stock_value"] += max(0.0, flt(r["stock_value"]))
+		codes = {a["code"] for a in r["alerts"]}
+		if "out" in codes:
+			b["out_count"] += 1
+		elif "low" in codes:
+			b["low_count"] += 1
+		if "slow" in codes:
+			b["slow_count"] += 1
+
+	by_warehouse = [
+		{**b, "total_qty": round(b["total_qty"]), "stock_value": round(b["stock_value"])}
+		for b in sorted(by_wh.values(), key=lambda x: x["stock_value"], reverse=True)
+	]
+	slow_moving_rows = sorted(
+		[r for r in out_rows if r["actual_qty"] > 0 and r["idle_days"] >= 30],
+		key=lambda r: (r["idle_days"], r["stock_value"]),
+		reverse=True,
+	)
 
 	return {
 		"summary": {
@@ -1219,7 +1559,14 @@ def _build_inventory_snapshot(warehouses=None, item_group=None, item_code=None, 
 			"out_of_stock": out_cnt,
 			"low_stock": low_cnt,
 			"slow_moving": slow_cnt,
+			"alert_rules": {
+				"out": "Tồn kho <= 0 sản phẩm",
+				"low": "0 < Tồn kho <= Ngưỡng tối thiểu SKU (mặc định 5 SP)",
+				"slow": "Tồn kho > 0 và >= 30 ngày không phát sinh xuất kho",
+			},
 		},
+		"by_warehouse": by_warehouse,
+		"slow_moving_rows": slow_moving_rows,
 		"rows": out_rows,
 	}
 
@@ -1235,12 +1582,14 @@ def get_revenue_dashboard(
 	payment_method=None,
 	sort_by="revenue",
 	inventory_warehouse=None,
+	channel="all",
 ):
 	"""API chính của trang Doanh thu (Revenue Dashboard) đồng bộ toàn bộ bộ lọc & phân quyền."""
 	_require_dashboard_access()
 	scope = get_allowed_store_scope()
 	wh_to_store, store_to_wh = _store_warehouse_maps(scope)
 	start, end, prev_start, prev_end = resolve_date_range(preset, from_date, to_date)
+	ch = (channel or "all").strip().lower()
 
 	# Xác định danh sách kho theo bộ lọc điểm bán lẻ + phân quyền
 	selected_warehouses = scope["allowed_warehouses"]  # None nếu admin không lọc
@@ -1255,14 +1604,14 @@ def get_revenue_dashboard(
 			selected_warehouses = []
 
 	curr_lines, curr_inv_meta = _fetch_sales_lines(
-		start, end, warehouses=selected_warehouses, item_group=item_group, item_code=item_code, payment_method=payment_method
+		start, end, warehouses=selected_warehouses, item_group=item_group, item_code=item_code, payment_method=payment_method, channel=ch
 	)
 	prev_lines, prev_inv_meta = _fetch_sales_lines(
-		prev_start, prev_end, warehouses=selected_warehouses, item_group=item_group, item_code=item_code, payment_method=payment_method
+		prev_start, prev_end, warehouses=selected_warehouses, item_group=item_group, item_code=item_code, payment_method=payment_method, channel=ch
 	)
 
-	kpis = _compute_period_metrics(curr_lines, curr_inv_meta, start, end, warehouses=selected_warehouses)
-	prev_kpis = _compute_period_metrics(prev_lines, prev_inv_meta, prev_start, prev_end, warehouses=selected_warehouses)
+	kpis = _compute_period_metrics(curr_lines, curr_inv_meta, start, end, warehouses=selected_warehouses, channel=ch)
+	prev_kpis = _compute_period_metrics(prev_lines, prev_inv_meta, prev_start, prev_end, warehouses=selected_warehouses, channel=ch)
 
 	trend = _build_trend_series(curr_lines, start, end, scope, wh_to_store)
 	product_analysis = _build_product_analysis(curr_lines, wh_to_store, sort_by=sort_by)
@@ -1275,6 +1624,15 @@ def get_revenue_dashboard(
 	order_analytics = _build_order_analytics(start, end, warehouses=selected_warehouses)
 	cod_cashflow_period = _build_cod_and_cashflow(start, end, warehouses=selected_warehouses)
 	cod_cashflow_today = _build_cod_and_cashflow(getdate(nowdate()), getdate(nowdate()), warehouses=selected_warehouses)
+	daily_reconciliation = _build_daily_reconciliation(nowdate(), scope)
+	accrual_summary = {
+		"gross_revenue": kpis["gross_revenue"],
+		"sales_deductions": kpis["sales_deductions"],
+		"net_revenue": kpis["net_revenue"],
+		"cogs": kpis["cogs"],
+		"gross_profit": kpis["gross_profit"],
+		"profit_margin": kpis["profit_margin"],
+	}
 
 	# Điều phối đơn hàng Online (tải chung trong 1 API, tránh gọi trùng)
 	user_roles = set(frappe.get_roles())
@@ -1288,18 +1646,19 @@ def get_revenue_dashboard(
 
 		pending_dispatch = get_pending_dispatch_orders()
 	dispatch_counts = {
-		"unassigned": sum(1 for o in pending_dispatch if not o.get("omni_assigned_store")),
-		"assigned": sum(1 for o in pending_dispatch if o.get("omni_assigned_store") and o.get("omni_status") != SHIPPING),
+		"unassigned": sum(1 for o in pending_dispatch if not o.get("omni_assigned_store") and not o.get("omni_pickup_store")),
+		"assigned": sum(1 for o in pending_dispatch if (o.get("omni_assigned_store") or o.get("omni_pickup_store")) and o.get("omni_status") != SHIPPING),
 		"shipping": sum(1 for o in pending_dispatch if o.get("omni_status") == SHIPPING),
+		"manual": sum(1 for o in pending_dispatch if o.get("needs_manual")),
 	}
 
 	# So sánh điểm bán dùng toàn bộ kho trong phạm vi quyền (để luôn so sánh được giữa các POS)
 	if store:
 		all_curr_lines, _ = _fetch_sales_lines(
-			start, end, warehouses=scope["allowed_warehouses"], item_group=item_group, item_code=item_code, payment_method=payment_method
+			start, end, warehouses=scope["allowed_warehouses"], item_group=item_group, item_code=item_code, payment_method=payment_method, channel=ch
 		)
 		all_prev_lines, _ = _fetch_sales_lines(
-			prev_start, prev_end, warehouses=scope["allowed_warehouses"], item_group=item_group, item_code=item_code, payment_method=payment_method
+			prev_start, prev_end, warehouses=scope["allowed_warehouses"], item_group=item_group, item_code=item_code, payment_method=payment_method, channel=ch
 		)
 	else:
 		all_curr_lines, all_prev_lines = curr_lines, prev_lines
@@ -1466,6 +1825,8 @@ def get_revenue_dashboard(
 		},
 		"kpis": kpis,
 		"prev_kpis": prev_kpis,
+		"accrual_summary": accrual_summary,
+		"daily_reconciliation": daily_reconciliation,
 		"trend": trend,
 		"top_10_products": top_10_products,
 		"order_analytics": order_analytics,

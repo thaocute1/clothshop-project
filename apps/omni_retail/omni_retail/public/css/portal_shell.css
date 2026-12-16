@@ -1,0 +1,189 @@
+/* Design System Zero-ERP thân thiện mọi độ tuổi */
+:root {
+	--cs-bg: #F8FAFC;
+	--cs-card: #FFFFFF;
+	--cs-border: #E2E8F0;
+	--cs-text: #0F172A;
+	--cs-muted: #475569;
+	--cs-brand: #1E3A5F;
+	--cs-brand-dark: #162B47;
+	--cs-accent: #D65B45;
+	--cs-success: #15803D;
+	--cs-danger: #B91C1C;
+}
+
+body .navbar,
+body header.navbar,
+body .web-footer,
+body #footer,
+body footer,
+body .page-breadcrumbs {
+	display: none !important;
+}
+
+html,
+body {
+	background: var(--cs-bg) !important;
+	color: var(--cs-text);
+	font-family: "Be Vietnam Pro", "Segoe UI", system-ui, -apple-system, sans-serif;
+	font-size: 16px;
+	line-height: 1.5;
+	margin: 0;
+}
+
+main.container,
+.main-section,
+.page_content {
+	max-width: 100% !important;
+	padding: 0 !important;
+	margin: 0 !important;
+}
+
+.cs-num {
+	font-variant-numeric: tabular-nums;
+}
+
+.cs-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-height: 48px;
+	padding: 10px 18px;
+	border-radius: 12px;
+	font-size: 16px;
+	font-weight: 700;
+	cursor: pointer;
+	transition: all 0.15s ease;
+	border: 1px solid transparent;
+}
+
+.cs-btn-sm {
+	min-height: 44px;
+	padding: 8px 14px;
+	font-size: 15px;
+}
+
+.cs-btn-primary {
+	background: var(--cs-brand);
+	color: #FFFFFF;
+}
+.cs-btn-primary:hover {
+	background: var(--cs-brand-dark);
+}
+
+.cs-btn-success {
+	background: var(--cs-success);
+	color: #FFFFFF;
+}
+.cs-btn-success:hover {
+	background: #166534;
+}
+
+.cs-btn-accent {
+	background: var(--cs-accent);
+	color: #FFFFFF;
+}
+.cs-btn-accent:hover {
+	background: #C04A35;
+}
+
+.cs-btn-outline {
+	background: #FFFFFF;
+	color: var(--cs-text);
+	border-color: #CBD5E1;
+}
+.cs-btn-outline:hover {
+	background: #F1F5F9;
+}
+
+.cs-card {
+	background: var(--cs-card);
+	border: 1px solid var(--cs-border);
+	border-radius: 16px;
+	box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+.cs-nav-link {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 48px;
+	padding: 10px 14px;
+	border-radius: 12px;
+	font-size: 16px;
+	font-weight: 600;
+	color: #CBD5E1;
+	text-decoration: none !important;
+	transition: all 0.15s ease;
+}
+
+.cs-nav-link:hover {
+	background: rgba(255, 255, 255, 0.1);
+	color: #FFFFFF;
+}
+
+.cs-nav-link.is-active {
+	background: #FFFFFF;
+	color: var(--cs-brand);
+	font-weight: 700;
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+/* Mobile bottom bar */
+.cs-mobile-nav {
+	box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
+}
+
+.cs-mobile-item {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 3px;
+	min-height: 54px;
+	padding: 6px 4px;
+	font-size: 12px;
+	font-weight: 700;
+	color: #475569;
+	text-decoration: none !important;
+	border-radius: 10px;
+}
+
+.cs-mobile-item.is-active {
+	color: var(--cs-brand);
+	background: #EFF6FF;
+}
+
+@media (max-width: 1023px) {
+	.cs-main-shell {
+		padding-bottom: 84px;
+	}
+}
+
+.cs-sidebar-desktop {
+	display: none;
+}
+
+.cs-sidebar-desktop.cs-drawer-open {
+	display: flex !important;
+	flex-direction: column;
+	position: fixed;
+	inset: 0 auto 0 0;
+	width: 272px;
+	z-index: 50;
+	box-shadow: 4px 0 24px rgba(15, 23, 42, 0.35);
+}
+
+.cs-mobile-nav {
+	display: grid;
+}
+
+@media (min-width: 1024px) {
+	.cs-sidebar-desktop {
+		display: flex !important;
+	}
+	.cs-mobile-nav {
+		display: none !important;
+	}
+}

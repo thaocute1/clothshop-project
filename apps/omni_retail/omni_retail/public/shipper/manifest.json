@@ -1,8 +1,8 @@
 {
 	"id": "/shipper",
-	"name": "ClothShop Shipper",
+	"name": "MODAURA Shipper",
 	"short_name": "Shipper",
-	"description": "Ứng dụng giao hàng & lấy hàng hoàn ClothShop",
+	"description": "Ứng dụng giao hàng và thu hồi hoàn MODAURA",
 	"lang": "vi",
 	"start_url": "/shipper",
 	"scope": "/",

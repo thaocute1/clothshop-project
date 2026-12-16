@@ -250,6 +250,8 @@ GUIDES = {
 def can_access_scope(scope, caps):
 	if scope == "any":
 		return caps["is_staff"]
+	if scope == "warehouse_or_manager":
+		return bool(caps.get("warehouse") or caps.get("manager") or caps.get("admin"))
 	return bool(caps.get(scope))
 
 
@@ -303,6 +305,13 @@ def get_quick_prompts(roles, route=""):
 	elif "cod-remittance" in route_norm:
 		add_guide("cod_remittance")
 		add_prompt("Đơn COD chưa đối soát", "Có bao nhiêu đơn COD đã giao nhưng chưa đối soát?", "manager")
+	elif "boss" in route_norm:
+		add_prompt("So sánh doanh thu tháng", "So sánh doanh thu tháng này với tháng trước.", "manager")
+		add_prompt("Chi nhánh doanh thu thấp nhất", "Chi nhánh nào đang có doanh thu thấp nhất?", "manager")
+		add_prompt("Sản phẩm cần nhập tuần này", "Sản phẩm nào cần nhập thêm trong tuần này?", "warehouse_or_manager")
+		add_prompt("Công nợ nhà cung cấp", "Nhà cung cấp nào đang có công nợ cao?", "warehouse_or_manager")
+		add_prompt("Tồn tăng nhưng doanh thu giảm?", "Tại sao tồn kho tăng nhưng doanh thu giảm?", "manager")
+		add_prompt("Sản phẩm bán chạy", "Top sản phẩm bán chạy 30 ngày gần nhất?", "sales")
 	elif "omni-dashboard" in route_norm:
 		add_prompt("Tóm tắt tình hình hôm nay", "Tóm tắt doanh thu hôm nay và các đơn online cần xử lý", "any")
 		add_guide("online_order_processing")
@@ -320,7 +329,7 @@ def get_quick_prompts(roles, route=""):
 	add_guide("stock_check")
 	add_guide("dashboard")
 
-	return prompts[:4]
+	return prompts[:6 if "boss" in route_norm else 4]
 
 
 def match_guide(message, roles):
@@ -358,11 +367,25 @@ def detect_fallback_tool(message, roles):
 	stock_match = re.search(r"(?:ton kho|con hang|so luong)\s+(?:cua\s+|ma\s+|san pham\s+)?([a-z0-9\-\s]{2,40})", text)
 	if stock_match and caps["is_staff"]:
 		query = stock_match.group(1).strip(" ?.!,")
-		if query and query not in ("kho", "chi nhanh", "the nao", "o dau"):
+		if query and query not in ("kho", "chi nhanh", "the nao", "o dau", "thap", "tang"):
 			return "check_item_stock", {"query": query}
 
 	if any(k in text for k in ("chua doi soat", "cod chua nop", "tien cod", "don cod")):
 		return ("get_cod_pending_remittance", {}) if caps["manager"] else (None, {})
+	if any(k in text for k in ("tai sao ton kho", "ton kho tang", "doanh thu giam", "bi cham", "don cham", "don hang dang bi cham")):
+		return ("get_delayed_orders_and_diagnostics", {}) if caps["manager"] else (None, {})
+	if any(k in text for k in ("nha cung cap", "cong no cao", "cong no ncc", "phai tra ncc")):
+		return ("get_supplier_payables_summary", {}) if (caps["manager"] or caps["warehouse"]) else (None, {})
+	if any(k in text for k in ("nhap them", "can nhap", "de xuat nhap", "nhap hang tuan")):
+		return ("get_replenishment_alerts", {}) if (caps["manager"] or caps["warehouse"]) else (None, {})
+	if any(k in text for k in ("chi nhanh nao", "doanh thu thap nhat", "doanh thu cao nhat", "hieu qua cua hang", "so sanh chi nhanh")):
+		return ("get_branch_performance", {}) if caps["manager"] else (None, {})
+	if any(k in text for k in ("so sanh doanh thu", "thang nay voi thang truoc", "doanh thu thang nay", "loi nhuan")):
+		return ("get_revenue_comparison", {}) if caps["manager"] else (("get_today_sales_summary", {}) if caps["is_staff"] else (None, {}))
+	if caps["sales"] and any(k in text for k in ("ban chay", "top san pham")):
+		return "get_top_selling_products", {}
+	if caps["is_staff"] and any(k in text for k in ("ton kho thap", "sap het", "het hang", "ton lau")):
+		return "get_low_stock_and_slow_moving", {}
 	if caps["sales"] and any(k in text for k in ("bao nhieu don", "don cho xac nhan", "don online nao", "tinh trang don")):
 		return "get_online_order_summary", {}
 	if caps["sales"] and any(k in text for k in ("ca pos", "da mo ca", "pos dang mo")):
@@ -381,16 +404,15 @@ def build_system_prompt(roles, route="", user_name=""):
 	caps = user_capabilities(roles)
 	role_text = ", ".join(role_summary_labels(roles))
 	sections = [
-		"Bạn là **Trợ lý nghiệp vụ ClothShop** tích hợp ngay trong ERPNext Desk.",
-		f"Người dùng hiện tại: {user_name or 'Nhân viên'} | Vai trò: {role_text} | Trang Desk đang mở: `{route or '/app'}`.",
+		"Bạn là **Trợ lý nghiệp vụ MODAURA ERP**.",
+		f"Người dùng hiện tại: {user_name or 'Nhân viên'} | Vai trò: {role_text} | Trang đang mở: `{route or '/boss'}`.",
 		"",
 		"## Nguyên tắc trả lời",
-		"- Trả lời bằng **tiếng Việt**, ngắn gọn, rõ ràng, thực tế theo đúng giao diện hệ thống ClothShop.",
-		"- Khi hướng dẫn thao tác, trình bày theo từng bước đánh số (1, 2, 3...) và nêu rõ tên DocType/màn hình.",
-		"- Khi người dùng hỏi về **dữ liệu thực tế** (đơn chờ xác nhận, trạng thái mã đơn, tồn kho sản phẩm, ca POS, kế hoạch mua hàng, chuyển kho, tiền COD, doanh thu hôm nay), **luôn gọi tool tương ứng** thay vì đoán.",
-		"- Không bịa số liệu. Không hướng dẫn các thao tác vượt quá quyền hạn vai trò của người dùng hiện tại.",
+		"- Trả lời bằng **tiếng Việt**, ngắn gọn, khách quan, đúng chuẩn ERP doanh nghiệp MODAURA.",
+		"- Mọi câu hỏi về số liệu (doanh thu, chi nhánh, tồn kho, đề xuất nhập, nhà cung cấp, công nợ, đơn chậm, COD) **BẮT BUỘC gọi tool thực tế** và nêu rõ **thời điểm lấy dữ liệu**.",
+		"- Tuyệt đối không bịa số liệu, không tự thực hiện giao dịch thay đổi dữ liệu và tuân thủ nghiêm ngặt phạm vi quyền hạn của vai trò hiện tại.",
 		"",
-		"## Kiến thức nghiệp vụ ClothShop (ERPNext v15 + omni_retail)",
+		"## Kiến thức nghiệp vụ MODAURA (ERPNext v15 + omni_retail)",
 	]
 
 	if caps["sales"]:

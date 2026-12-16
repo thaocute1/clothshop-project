@@ -55,6 +55,10 @@ def after_migrate():
 	ensure_return_request_shortcut()
 	ensure_dashboard_workspace_shortcut()
 	ensure_sales_order_kanban()
+	ensure_brand_settings()
+	from omni_retail.customers import sync_internal_customer_flags
+
+	sync_internal_customer_flags()
 
 
 def ensure_sales_order_kanban():
@@ -130,6 +134,10 @@ def setup_all():
 	ensure_dashboard_workspace_shortcut()
 	ensure_email_account()
 	ensure_language()
+	ensure_brand_settings()
+	from omni_retail.customers import sync_internal_customer_flags
+
+	sync_internal_customer_flags()
 	frappe.db.commit()
 	frappe.clear_cache()
 
@@ -191,6 +199,14 @@ def ensure_custom_fields():
 				insert_after="omni_return_sales_invoice", depends_on=online, **ro),
 			dict(fieldname="omni_cod_remitted", label="Đã nộp COD", fieldtype="Check",
 				insert_after="omni_cod_remittance", default="0", depends_on=online, **ro),
+			dict(fieldname="omni_applied_coupon_code", label="Mã Coupon áp dụng", fieldtype="Data",
+				insert_after="omni_cod_remitted", depends_on=online, **ro),
+			dict(fieldname="omni_promo_discount_amount", label="Tiền giảm từ khuyến mãi", fieldtype="Currency",
+				insert_after="omni_applied_coupon_code", depends_on=online, **ro),
+		],
+		"Customer": [
+			dict(fieldname="omni_is_internal_account", label="Tài khoản nội bộ (không phải khách hàng)", fieldtype="Check",
+				insert_after="customer_group", default="0", in_standard_filter=1),
 		],
 		"Quotation": [
 			dict(fieldname="omni_delivery_method", label="Hình thức nhận hàng", fieldtype="Select",
@@ -199,9 +215,34 @@ def ensure_custom_fields():
 				insert_after="omni_delivery_method", allow_on_submit=1),
 			dict(fieldname="omni_payment_method", label="Hình thức thanh toán", fieldtype="Select",
 				options="\n".join(["", PAY_COD, PAY_TRANSFER]), insert_after="omni_pickup_store", allow_on_submit=1),
+			dict(fieldname="omni_applied_coupon_code", label="Mã Coupon áp dụng", fieldtype="Data",
+				insert_after="omni_payment_method", allow_on_submit=1),
 		],
 		"Supplier": [
 			dict(fieldname="omni_order_email", label="Email nhận đơn đặt hàng", fieldtype="Data", options="Email", insert_after="supplier_name"),
+			dict(fieldname="omni_contact_person", label="Người liên hệ", fieldtype="Data", insert_after="omni_order_email"),
+			dict(fieldname="omni_phone", label="Số điện thoại NCC", fieldtype="Data", insert_after="omni_contact_person"),
+			dict(fieldname="omni_address_text", label="Địa chỉ nhà cung cấp", fieldtype="Small Text", insert_after="omni_phone"),
+			dict(fieldname="omni_product_categories", label="Nhóm hàng cung cấp", fieldtype="Data", insert_after="omni_address_text"),
+			dict(fieldname="omni_cooperation_status", label="Trạng thái hợp tác", fieldtype="Select",
+				options="Đang hợp tác\nTạm ngưng\nNgừng hợp tác", insert_after="omni_product_categories", default="Đang hợp tác"),
+			dict(fieldname="omni_rating", label="Đánh giá hiệu quả (1-5)", fieldtype="Float", precision="1", insert_after="omni_cooperation_status"),
+		],
+		"Pricing Rule": [
+			dict(fieldname="omni_apply_channel", label="Kênh áp dụng", fieldtype="Select",
+				options="Tất cả kênh\nPOS\nOnline", insert_after="disable", default="Tất cả kênh"),
+			dict(fieldname="omni_promo_kind", label="Loại ưu đãi", fieldtype="Select",
+				options="Promotion\nCoupon\nVoucher", insert_after="omni_apply_channel", default="Promotion"),
+			dict(fieldname="omni_allow_stacking", label="Cho phép cộng dồn", fieldtype="Check",
+				insert_after="omni_promo_kind", default="0"),
+		],
+		"Coupon Code": [
+			dict(fieldname="omni_apply_channel", label="Kênh áp dụng", fieldtype="Select",
+				options="Tất cả kênh\nPOS\nOnline", insert_after="coupon_type", default="Tất cả kênh"),
+			dict(fieldname="omni_promo_kind", label="Loại mã ưu đãi", fieldtype="Select",
+				options="Coupon\nVoucher", insert_after="omni_apply_channel", default="Coupon"),
+			dict(fieldname="omni_max_uses_per_customer", label="Giới hạn lượt / khách", fieldtype="Int",
+				insert_after="maximum_use", default="0"),
 		],
 		"Item": [
 			dict(fieldname="omni_moq_step", label="Bội số đóng gói mua hàng", fieldtype="Float", insert_after="min_order_qty", default="5"),
@@ -209,6 +250,10 @@ def ensure_custom_fields():
 		],
 		"Warehouse": [
 			dict(fieldname="latitude", label="Vĩ độ", fieldtype="Float", insert_after="warehouse_name", precision="6"),
+			dict(fieldname="longitude", label="Kinh độ", fieldtype="Float", insert_after="latitude", precision="6"),
+		],
+		"Address": [
+			dict(fieldname="latitude", label="Vĩ độ", fieldtype="Float", insert_after="country", precision="6"),
 			dict(fieldname="longitude", label="Kinh độ", fieldtype="Float", insert_after="latitude", precision="6"),
 		],
 		"Purchase Order": [
@@ -222,6 +267,10 @@ def ensure_custom_fields():
 				insert_after="omni_applied_promo_label", read_only=1, no_copy=1),
 			dict(fieldname="omni_promo_discount_amount", label="Tiền tiết kiệm từ ưu đãi", fieldtype="Currency",
 				insert_after="omni_applied_coupon_code", read_only=1, no_copy=1),
+		],
+		"Retail Store": [
+			dict(fieldname="omni_monthly_target", label="Mục tiêu doanh thu tháng", fieldtype="Currency",
+				insert_after="manager", default="0"),
 		],
 	}
 	create_custom_fields(fields, update=True)
@@ -565,15 +614,41 @@ def ensure_permissions():
 	for dt in ("Pricing Rule", "Promotional Scheme", "Coupon Code", "Loyalty Program"):
 		_grant(dt, ROLE_STORE_MANAGER, ("read", "write", "create", "delete", "print", "report"))
 	_grant("Material Request", ROLE_STORE_MANAGER, entry)
+	_grant("Retail Store", ROLE_STORE_MANAGER, ("read", "write", "print", "report"))
 	_grant("Material Request", ROLE_SALES_STAFF, read)
+	_grant("Purchase Plan", ROLE_STORE_MANAGER, ("read", "write", "create", "print", "report"))
+	_grant("Purchase Order", ROLE_STORE_MANAGER, ("read", "write", "create", "submit", "print", "report"))
+	# quản lý kho: đồng bộ đầy đủ quyền đọc/tạo/duyệt toàn bộ chuỗi cung ứng & tồn kho
+	_grant("Purchase Plan", ROLE_WAREHOUSE_MANAGER, ("read", "write", "create", "delete", "print", "report", "email", "export", "share"))
+	for dt in ("Purchase Order", "Lot Receipt", "Purchase Receipt", "Transfer Plan", "Stock Entry", "Material Request", "Stock Reconciliation"):
+		_grant(dt, ROLE_WAREHOUSE_MANAGER, ("read", "write", "create", "submit", "cancel", "print", "report", "email"))
+	for dt in ("Batch", "Warehouse", "Item", "Seasonal Event"):
+		_grant(dt, ROLE_WAREHOUSE_MANAGER, ("read", "write", "create", "print", "report"))
+	_grant("Bin", ROLE_WAREHOUSE_MANAGER, ("read", "report"))
 	# quản lý kho: quản lý bảng giá mua, thêm mới NCC và đọc chứng từ tham chiếu đối soát COD / hoàn hàng
 	for dt in ("Item Price", "Supplier"):
 		_grant(dt, ROLE_WAREHOUSE_MANAGER, ("read", "write", "create", "print", "report"))
-	for dt in ("Sales Invoice", "Payment Entry", "Mode of Payment", "Price List", "Company", "Account"):
+	for dt in ("Sales Invoice", "Payment Entry", "Mode of Payment", "Price List", "Company", "Account", "Delivery Note", "Retail Store", "Stock Ledger Entry"):
 		_grant(dt, ROLE_WAREHOUSE_MANAGER, read)
+	# nhân viên bán hàng: đồng bộ đầy đủ quyền POS, BOPIS (Sales Order), BORIS (Return Request) & khách hàng
+	for dt in ("Sales Order", "Delivery Note", "Stock Reservation Entry"):
+		_grant(dt, ROLE_SALES_STAFF, entry)
+	for dt in ("Return Request", "Customer"):
+		_grant(dt, ROLE_SALES_STAFF, ("read", "write", "create", "print", "report"))
+	for dt in ("Item", "Bin", "Mode of Payment", "Retail Store", "POS Profile"):
+		_grant(dt, ROLE_SALES_STAFF, read)
 	# khách trên Webshop: chỉ đọc hồ sơ của chính mình (giới hạn trong omni_retail/permissions.py)
 	if frappe.db.exists("Role", "Customer"):
 		_grant("Customer", "Customer", ("read",))
+
+	# Khóa phân quyền Page omni-dashboard: chỉ System Manager và Quản lý điểm bán lẻ
+	if frappe.db.exists("Page", "omni-dashboard"):
+		dash_page = frappe.get_doc("Page", "omni-dashboard")
+		allowed = ["System Manager", ROLE_STORE_MANAGER]
+		existing = [r.role for r in dash_page.roles]
+		if existing != allowed:
+			dash_page.set("roles", [{"role": r} for r in allowed if frappe.db.exists("Role", r)])
+			dash_page.save(ignore_permissions=True)
 
 
 def ensure_pos_access():
@@ -872,6 +947,27 @@ def ensure_dashboard_workspace_shortcut():
 def ensure_language():
 	_set_single("System Settings", {"language": "vi", "time_zone": "Asia/Ho_Chi_Minh", "enable_onboarding": 0})
 	frappe.db.set_value("User", "Administrator", "language", "vi")
+
+
+def ensure_brand_settings():
+	"""Đồng bộ tên thương hiệu MODAURA và logo chính thức lên Website Settings."""
+	logo = "/assets/omni_retail/images/modaura-logo.jpg"
+	brand_html = (
+		f'<img src="{logo}" alt="MODAURA" '
+		'style="height:34px;border-radius:6px;object-fit:contain;background:#fff;padding:2px 6px;">'
+	)
+	_set_single(
+		"Website Settings",
+		{
+			"app_name": "MODAURA",
+			"title_prefix": "MODAURA",
+			"brand_html": brand_html,
+			"banner_image": logo,
+			"splash_image": logo,
+			"favicon": logo,
+			"copyright": "MODAURA",
+		},
+	)
 
 
 def ensure_email_account():

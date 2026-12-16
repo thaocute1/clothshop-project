@@ -79,9 +79,10 @@ def run_transition_actions(so, target, actor, reason=None):
 		with as_system():
 			# Hàng xuất qua phiếu giao nên nhập kho lại bằng phiếu trả của phiếu giao;
 			# hóa đơn trả chỉ ghi giảm doanh thu/công nợ.
-			if _open_delivery_note_names(so.name):
-				_return_delivery(so)
-			return_invoice = _make_sales_invoice_return(so)
+			return_items = getattr(frappe.flags, "omni_return_items", None)
+			if _open_delivery_note_names(so.name) or return_items:
+				_return_delivery(so, return_items_map=return_items)
+			return_invoice = _make_sales_invoice_return(so, return_items_map=return_items)
 			_cancel_open_cod_remittance(so)
 			_close_sales_order(so)
 		updates["omni_refund_required"] = 1
@@ -171,20 +172,109 @@ def _open_delivery_note_names(sales_order):
 	return [name for name in delivery_notes if name not in set(return_names)]
 
 
-def _return_delivery(so):
-	open_notes = _open_delivery_note_names(so.name)
-	if not open_notes:
-		frappe.throw("Không tìm thấy phiếu giao hàng chưa được trả để nhập lại kho.")
+def _resolve_batch_for_return_row(row, source_doc=None):
+	"""Tìm số lô (batch_no) đã xuất từ phiếu giao gốc để nhập lại khi trả hàng một phần."""
+	if row.get("batch_no"):
+		return row.batch_no
+	bundle_name = row.get("serial_and_batch_bundle")
+	if not bundle_name and source_doc:
+		src_row = next(
+			(
+				s
+				for s in (source_doc.get("items") or [])
+				if (row.get("dn_detail") and s.name == row.dn_detail) or s.item_code == row.item_code
+			),
+			None,
+		)
+		if src_row:
+			if src_row.get("batch_no"):
+				return src_row.batch_no
+			bundle_name = src_row.get("serial_and_batch_bundle")
+	if bundle_name:
+		batch = frappe.db.get_value(
+			"Serial and Batch Entry",
+			{"parent": bundle_name},
+			"batch_no",
+			order_by="idx asc",
+		)
+		if batch:
+			return batch
+	return frappe.db.get_value("Batch", {"item": row.item_code}, "name", order_by="creation desc")
+
+
+def _apply_partial_items_to_return_doc(return_doc, return_items_map, source_doc=None, target_warehouse=None):
+	"""Áp dụng danh sách SKU & số lượng trả một phần lên Delivery Note (is_return=1) hoặc Credit Note."""
+	remaining = {k: flt(v) for k, v in (return_items_map or {}).items() if flt(v) > 0}
+	is_dn = return_doc.doctype == "Delivery Note"
+	kept_rows = []
+	for row in return_doc.get("items") or []:
+		code = row.item_code
+		want = remaining.get(code, 0.0)
+		if return_items_map and want <= 0:
+			continue
+
+		orig_qty = abs(flt(row.qty))
+		take_qty = min(orig_qty, want) if return_items_map else orig_qty
+		if take_qty <= 0:
+			continue
+		if return_items_map:
+			remaining[code] = max(0.0, want - take_qty)
+
+		cf = flt(row.conversion_factor or 1)
+		qty_changed = abs(take_qty - orig_qty) > 1e-6
+		row.qty = -abs(take_qty)
+		row.stock_qty = -abs(take_qty) * cf
+
+		if target_warehouse:
+			row.warehouse = target_warehouse
+
+		if is_dn and (qty_changed or target_warehouse):
+			batch_no = None
+			if cint(frappe.get_cached_value("Item", code, "has_batch_no")):
+				batch_no = _resolve_batch_for_return_row(row, source_doc=source_doc)
+			row.serial_and_batch_bundle = None
+			if batch_no:
+				row.use_serial_batch_fields = 1
+				row.batch_no = batch_no
+		elif not is_dn:
+			row.serial_and_batch_bundle = None
+
+		kept_rows.append(row)
+
+	if not kept_rows:
+		frappe.throw("Không còn số lượng hợp lệ để tạo chứng từ hoàn trả.")
+
+	return_doc.set("items", kept_rows)
+	if target_warehouse and return_doc.meta.has_field("set_warehouse"):
+		return_doc.set_warehouse = target_warehouse
+	return_doc.run_method("calculate_taxes_and_totals")
+
+
+def _return_delivery(so, return_items_map=None):
+	if return_items_map is None:
+		return_items_map = getattr(frappe.flags, "omni_return_items", None)
+
+	if return_items_map:
+		all_dns = _delivery_note_names(so.name, is_return=0)
+		if not all_dns:
+			frappe.throw("Không tìm thấy phiếu giao hàng gốc để nhập lại kho.")
+		source_dn_name = all_dns[-1]
+	else:
+		open_notes = _open_delivery_note_names(so.name)
+		if not open_notes:
+			frappe.throw("Không tìm thấy phiếu giao hàng chưa được trả để nhập lại kho.")
+		source_dn_name = open_notes[-1]
 
 	from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_return
 
-	return_note = make_sales_return(open_notes[-1])
+	source_dn_doc = frappe.get_doc("Delivery Note", source_dn_name)
+	return_note = make_sales_return(source_dn_name)
 	# Hỗ trợ BORIS: nếu khách trả hàng tại chi nhánh, nhập lại tồn kho vào đúng kho chi nhánh đó
 	target_warehouse = getattr(frappe.flags, "omni_return_warehouse", None)
-	if target_warehouse:
-		return_note.set_warehouse = target_warehouse
-		for row in return_note.items:
-			row.warehouse = target_warehouse
+	if return_items_map or target_warehouse:
+		_apply_partial_items_to_return_doc(
+			return_note, return_items_map, source_doc=source_dn_doc, target_warehouse=target_warehouse
+		)
 	return_note.flags.ignore_permissions = True
 	return_note.insert()
 	return_note.submit()
@@ -291,16 +381,19 @@ def _check_return_window(so):
 		frappe.throw("Đơn chưa liên kết hóa đơn bán hàng để tạo hóa đơn trả.")
 
 
-def _make_sales_invoice_return(so):
+def _make_sales_invoice_return(so, return_items_map=None):
+	if return_items_map is None:
+		return_items_map = getattr(frappe.flags, "omni_return_items", None)
 	invoice_name = so.omni_sales_invoice
-	existing_returns = frappe.get_all(
-		"Sales Invoice",
-		filters={"return_against": invoice_name, "docstatus": 1},
-		pluck="name",
-		limit=1,
-	)
-	if existing_returns:
-		frappe.throw(f"Hóa đơn {invoice_name} đã có chứng từ trả hàng {existing_returns[0]}.")
+	if not return_items_map:
+		existing_returns = frappe.get_all(
+			"Sales Invoice",
+			filters={"return_against": invoice_name, "docstatus": 1},
+			pluck="name",
+			limit=1,
+		)
+		if existing_returns:
+			frappe.throw(f"Hóa đơn {invoice_name} đã có chứng từ trả hàng {existing_returns[0]}.")
 
 	from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
 
@@ -309,10 +402,38 @@ def _make_sales_invoice_return(so):
 	return_invoice.update_stock = 0
 	for row in return_invoice.items:
 		row.qty = -abs(flt(row.qty))
+	if return_items_map:
+		_apply_partial_items_to_return_doc(return_invoice, return_items_map)
 	return_invoice.flags.ignore_permissions = True
 	return_invoice.insert()
 	return_invoice.submit()
 	return return_invoice
+
+
+def create_partial_return_documents(so, return_items_map, target_warehouse=None):
+	"""Tạo cặp chứng từ trả hàng một phần: Delivery Note (is_return=1) + Credit Note (Sales Invoice is_return=1)."""
+	_check_return_window(so)
+	prev_wh = getattr(frappe.flags, "omni_return_warehouse", None)
+	prev_items = getattr(frappe.flags, "omni_return_items", None)
+	frappe.flags.omni_return_warehouse = target_warehouse
+	frappe.flags.omni_return_items = return_items_map
+	try:
+		with as_system():
+			return_dn = _return_delivery(so, return_items_map=return_items_map)
+			return_invoice = _make_sales_invoice_return(so, return_items_map=return_items_map)
+		frappe.db.set_value(
+			"Sales Order",
+			so.name,
+			{
+				"omni_return_sales_invoice": return_invoice.name,
+				"omni_refund_required": 1,
+			},
+			update_modified=False,
+		)
+		return return_dn, return_invoice
+	finally:
+		frappe.flags.omni_return_warehouse = prev_wh
+		frappe.flags.omni_return_items = prev_items
 
 
 def _close_sales_order(so):
