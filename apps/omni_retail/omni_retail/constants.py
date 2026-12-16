@@ -32,3 +32,9 @@ ACTOR_STAFF = "staff"
 ACTOR_SHIPPER = "shipper"
 ACTOR_CUSTOMER = "customer"
 ACTOR_SYSTEM = "system"
+
+# Trạng thái điều phối Shipper
+DISPATCH_WAITING = "Chờ điều phối Shipper"
+DISPATCH_ASSIGNED = "Đã điều phối Shipper"
+DISPATCH_NOT_REQUIRED = "Không cần Shipper"
+ALL_DISPATCH_STATUSES = (DISPATCH_WAITING, DISPATCH_ASSIGNED, DISPATCH_NOT_REQUIRED)

@@ -35,6 +35,9 @@
 		</div>
 	</div>
 
+	<!-- Chi nhánh & trạng thái nhận đơn -->
+	<div id="sp-store-badge" class="text-base font-semibold text-[#1E3A5F] px-1"></div>
+
 	<!-- Tóm tắt trong ngày & Tiền thu hộ -->
 	<section class="grid grid-cols-2 gap-3" aria-live="polite">
 		<div class="cs-card p-4">
@@ -113,12 +116,26 @@ frappe.ready(function () {
 		const phone = o.phone ? o.phone.replace(/[^\d+]/g, "") : "";
 		const mapUrl = o.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.address)}` : "";
 		const codBlocked = Boolean(board.summary && board.summary.cod_control && board.summary.cod_control.pickup_blocked);
-
+		const storeInfo = (board.summary && board.summary.store_info) || {};
+		const shipperBlocked = Boolean(
+			codBlocked ||
+			storeInfo.unassigned_store ||
+			(storeInfo.retail_store && (!storeInfo.is_active || !storeInfo.can_accept_orders || storeInfo.capacity_reached))
+		);
 		let actions = "";
 		if (tab === "available") {
-			actions = codBlocked
-				? '<button class="cs-btn cs-btn-outline w-full opacity-60 cursor-not-allowed" disabled type="button">Tạm khóa nhận đơn (Vui lòng nộp tiền COD trước)</button>'
-				: `<button class="cs-btn cs-btn-primary w-full" data-act="pickup" data-name="${esc(o.name)}" type="button">Nhận đơn đi giao</button>`;
+			if (codBlocked) {
+				actions = '<button class="cs-btn cs-btn-outline w-full opacity-60 cursor-not-allowed" disabled type="button" title="Vui lòng nộp tiền COD trước khi nhận đơn mới">Tạm khóa nhận đơn (Vui lòng nộp tiền COD trước)</button>';
+			} else if (shipperBlocked) {
+				const reason = storeInfo.capacity_reached
+					? `Đã đủ giới hạn ${storeInfo.active_deliveries}/${storeInfo.max_active_orders} đơn`
+					: !storeInfo.can_accept_orders
+						? "Đang tạm ngưng nhận đơn"
+						: "Chưa sẵn sàng nhận đơn";
+				actions = `<button class="cs-btn cs-btn-outline w-full opacity-60 cursor-not-allowed" disabled type="button">${esc(reason)}</button>`;
+			} else {
+				actions = `<button class="cs-btn cs-btn-primary w-full" data-act="pickup" data-name="${esc(o.name)}" type="button">Nhận đơn đi giao</button>`;
+			}
 		} else if (tab === "mine") {
 			actions = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
 				<button class="cs-btn cs-btn-success sm:col-span-2" data-act="delivered" data-name="${esc(o.name)}" type="button">
@@ -186,7 +203,19 @@ frappe.ready(function () {
 		$("[data-count=returns]").text(retCount ? `(${retCount})` : "");
 		$("#sp-today-count").text(board.summary.today_orders || 0);
 		$("#sp-cod-held").text(money(board.summary.held_cod || 0));
-
+		const storeInfo = (board.summary && board.summary.store_info) || {};
+		if ($("#sp-store-badge").length) {
+			if (storeInfo.store_name) {
+				const capTxt = storeInfo.max_active_orders > 0
+					? ` · Đang giao: ${storeInfo.active_deliveries}/${storeInfo.max_active_orders}`
+					: ` · Đang giao: ${storeInfo.active_deliveries}`;
+				$("#sp-store-badge").html(`Chi nhánh: <b>${esc(storeInfo.store_name)}</b>${esc(capTxt)}`);
+			} else if (storeInfo.unassigned_store) {
+				$("#sp-store-badge").html('<span class="text-[#B91C1C]">Chưa được phân công chi nhánh</span>');
+			} else {
+				$("#sp-store-badge").text("");
+			}
+		}
 		const cod = (board.summary && board.summary.cod_control) || {};
 		$("#sp-cod-limit").text(cod.cod_hold_limit > 0 ? `Mức tối đa: ${money(cod.cod_hold_limit)}` : "");
 

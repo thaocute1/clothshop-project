@@ -1570,10 +1570,35 @@
 	border-radius: 10px;
 	margin-bottom: 4px;
 	transition: background 0.14s ease;
+	position: relative;
 }
 
 .point-of-sale-app .customer-cart-container .cart-items-section .cart-item-wrapper:hover {
 	background: #faf8f4 !important;
+}
+
+.point-of-sale-app .customer-cart-container .cart-items-section .cart-item-wrapper .omni-cart-remove-btn {
+	flex: 0 0 auto;
+	width: 24px;
+	height: 24px;
+	margin-left: 8px;
+	border: none;
+	border-radius: 999px;
+	background: transparent;
+	color: #94a3b8;
+	font-size: 18px;
+	line-height: 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	padding: 0;
+	transition: background 0.14s ease, color 0.14s ease;
+}
+
+.point-of-sale-app .customer-cart-container .cart-items-section .cart-item-wrapper .omni-cart-remove-btn:hover {
+	background: #fee2e2;
+	color: #dc2626;
 }
 
 /* Responsive breakpoint for smaller laptops */

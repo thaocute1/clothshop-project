@@ -34,15 +34,17 @@ web_include_css = [
 ]
 app_include_js = [
 	"/assets/omni_retail/js/desk_guard.js",
+	"/assets/omni_retail/js/omni_dashboard_cache.js?v=2",
+	"/assets/omni_retail/js/omni_sidebar.js?v=1",
 	"/assets/omni_retail/js/omni_assistant.js",
-	"/assets/omni_retail/js/omni_pos.js?v=3",
+	"/assets/omni_retail/js/omni_pos.js?v=6",
 	"/assets/omni_retail/js/omni_dispatch.js",
 ]
 app_include_css = [
 	"/assets/omni_retail/css/omni_dashboard.css",
 	"/assets/omni_retail/css/brand.css",
 	"/assets/omni_retail/css/omni_assistant.css",
-	"/assets/omni_retail/css/omni_pos.css?v=3",
+	"/assets/omni_retail/css/omni_pos.css?v=4",
 ]
 
 # Trang chủ: Website Settings.home_page = "index"; điều hướng tự động theo Role khi đăng nhập
@@ -101,8 +103,11 @@ scheduler_events = {
 
 permission_query_conditions = {
 	"Customer": "omni_retail.permissions.customer_query_conditions",
+	"Sales Order": "omni_retail.permissions.sales_order_query_conditions",
+	"POS Shipper": "omni_retail.permissions.pos_shipper_query_conditions",
 }
 has_permission = {
 	"Customer": "omni_retail.permissions.customer_has_permission",
 	"Sales Order": "omni_retail.permissions.sales_order_has_permission",
+	"POS Shipper": "omni_retail.permissions.pos_shipper_has_permission",
 }

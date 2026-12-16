@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 from omni_retail.omni_retail.page.omni_dashboard.omni_dashboard import (
 	_require_dashboard_access,
 	get_dashboard_data,
+	get_dashboard_home_data,
 )
 from omni_retail.omni_retail.page.omni_dashboard.revenue_analytics import (
 	_compute_period_metrics,
@@ -16,6 +17,38 @@ from omni_retail.permissions import on_session_creation, resolve_home_page_for_r
 
 
 class TestOmniDashboard(unittest.TestCase):
+	def test_home_data_uses_permission_checked_sales_orders_and_transfer_plans(self):
+		frappe_mock = MagicMock()
+		frappe_mock.get_roles.return_value = ["System Manager"]
+		frappe_mock.has_permission.return_value = True
+		order = frappe._dict(name="SO-001", customer_name="Customer", grand_total=125000)
+		plan = frappe._dict(name="TRF-001", central_warehouse="Central", posting_date="2026-12-07", modified="2026-12-07 10:00:00", stock_entry=None, docstatus=0)
+		frappe_mock.get_list.side_effect = [[order], [plan]]
+		frappe_mock.get_all.side_effect = [
+			[frappe._dict(parent="TRF-001", from_warehouse="Central", to_warehouse="Store", item_code="ITEM-1")],
+			[frappe._dict(name="Central", warehouse_name="Kho tổng"), frappe._dict(name="Store", warehouse_name="Cửa hàng 1")],
+		]
+		frappe_mock._dict.side_effect = frappe._dict
+
+		with patch("omni_retail.omni_retail.page.omni_dashboard.omni_dashboard.frappe", frappe_mock):
+			result = get_dashboard_home_data.__wrapped__()
+
+		self.assertEqual(result["recent_orders"][0].name, "SO-001")
+		self.assertEqual(result["transfer_plans"][0].item_count, 1)
+		self.assertEqual(result["transfer_plans"][0].route_label, "Kho tổng → Cửa hàng 1")
+		self.assertTrue(result["can_view_transfer_plans"])
+
+	def test_home_data_hides_transfer_records_when_user_lacks_permission(self):
+		frappe_mock = MagicMock()
+		frappe_mock.get_roles.return_value = ["Quản lý điểm bán lẻ"]
+		frappe_mock.get_list.return_value = []
+		frappe_mock.has_permission.return_value = False
+		with patch("omni_retail.omni_retail.page.omni_dashboard.omni_dashboard.frappe", frappe_mock):
+			result = get_dashboard_home_data.__wrapped__()
+		self.assertFalse(result["can_view_transfer_plans"])
+		self.assertEqual(result["transfer_plans"], [])
+		frappe_mock.get_all.assert_not_called()
+
 	def test_dashboard_access_is_limited_to_system_and_store_managers(self):
 		for role in (ROLE_SALES_STAFF, ROLE_WAREHOUSE_MANAGER):
 			with self.subTest(role=role), patch(

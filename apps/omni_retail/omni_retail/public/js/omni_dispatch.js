@@ -105,9 +105,19 @@
 					},
 					freeze: true,
 					freeze_message: `Đang điều phối đơn về ${storeName}...`,
-				}).then(() => {
+				}).then((res) => {
 					d.hide();
-					frappe.show_alert({ message: `Đã điều phối ${salesOrderName} về ${storeName}.`, indicator: "green" });
+					const data = (res && res.message) || {};
+					const sd = data.shipper_dispatch || {};
+					let msg = `Đã điều phối ${salesOrderName} về ${storeName}.`;
+					let indicator = "green";
+					if (sd.dispatched) {
+						msg = `Đã chia ${salesOrderName} về ${storeName} và tự động giao cho Shipper ${sd.shipper_name || sd.shipper}.`;
+					} else if (sd.status === "Chờ điều phối Shipper") {
+						msg = `Đã chia ${salesOrderName} về ${storeName}. Đưa vào hàng chờ Shipper thủ công: ${sd.reason || ""}`;
+						indicator = "orange";
+					}
+					frappe.show_alert({ message: msg, indicator });
 					if (typeof onDone === "function") onDone();
 				});
 			});
@@ -117,24 +127,40 @@
 	function openShipperDispatchDialog(salesOrderName, onDone) {
 		frappe.call({
 			method: "omni_retail.orders.dispatch.list_shippers_with_load",
+			args: { sales_order_name: salesOrderName, include_inactive: 1 },
 			freeze: true,
-			freeze_message: "Đang tải danh sách Shipper...",
+			freeze_message: "Đang tải danh sách Shipper thuộc chi nhánh POS...",
 		}).then((r) => {
 			const shippers = r.message || [];
 			if (!shippers.length) {
-				frappe.msgprint("Chưa có tài khoản nào có vai trò Shipper đang hoạt động.");
+				frappe.msgprint(
+					"Chi nhánh POS của đơn này chưa có tài khoản Shipper nào được cấu hình trong «POS Shipper»."
+				);
 				return;
 			}
 			const rowsHtml = shippers
 				.map((s) => {
-					const badge = s.is_recommended ? ' <span class="indicator-pill green">Rảnh nhất</span>' : "";
+					const badge = s.is_recommended
+						? ' <span class="indicator-pill green">Đề xuất tối ưu</span>'
+						: s.is_eligible
+							? ' <span class="indicator-pill blue">Sẵn sàng</span>'
+							: ' <span class="indicator-pill red">Không khả dụng</span>';
+					const cap = s.max_active_orders > 0 ? `${s.active_deliveries} / ${s.max_active_orders}` : `${s.active_deliveries} (không giới hạn)`;
+					const reasonHtml = s.ineligible_reason
+						? `<div class="text-danger small" style="margin-top:2px;">${esc(s.ineligible_reason)}</div>`
+						: "";
+					const btnAttr = s.is_eligible
+						? `class="btn btn-xs ${s.is_recommended ? "btn-primary" : "btn-default"} omni-pick-shipper" data-user="${esc(s.user)}"`
+						: `class="btn btn-xs btn-default" disabled title="${esc(s.ineligible_reason || "Không khả dụng")}"`;
 					return `<tr>
-						<td><b>${esc(s.full_name)}</b>${badge}<div class="text-muted small">${esc(s.user)}${s.mobile_no ? " · " + esc(s.mobile_no) : ""}</div></td>
-						<td style="text-align:center;"><b>${s.active_deliveries}</b> đơn đang giao</td>
+						<td>
+							<b>${esc(s.full_name)}</b>${badge}
+							<div class="text-muted small">${esc(s.user)}${s.mobile_no ? " · " + esc(s.mobile_no) : ""} · POS: <b>${esc(s.retail_store || "Chưa gán")}</b></div>
+							${reasonHtml}
+						</td>
+						<td style="text-align:center;"><b>${esc(cap)}</b><div class="text-muted small">đơn đang giao</div></td>
 						<td style="text-align:right;vertical-align:middle;">
-							<button type="button" class="btn btn-xs ${s.is_recommended ? "btn-primary" : "btn-default"} omni-pick-shipper" data-user="${esc(s.user)}">
-								Giao đơn
-							</button>
+							<button type="button" ${btnAttr}>Giao đơn</button>
 						</td>
 					</tr>`;
 				})
@@ -142,6 +168,7 @@
 
 			const d = new frappe.ui.Dialog({
 				title: `Phân giao Shipper cho đơn ${salesOrderName}`,
+				size: "large",
 				fields: [
 					{
 						fieldname: "dispatch_immediately",
@@ -153,7 +180,7 @@
 						fieldname: "shipper_table",
 						fieldtype: "HTML",
 						options: `<table class="table table-bordered table-sm" style="margin-top:8px;margin-bottom:0;">
-							<thead><tr style="background:#f8f9fa;"><th>Shipper</th><th style="text-align:center;">Tải hiện tại</th><th style="text-align:right;">Thao tác</th></tr></thead>
+							<thead><tr style="background:#f8f9fa;"><th>Shipper &amp; Chi nhánh POS</th><th style="text-align:center;">Tải / Giới hạn</th><th style="text-align:right;">Thao tác</th></tr></thead>
 							<tbody>${rowsHtml}</tbody>
 						</table>`,
 					},
@@ -186,9 +213,47 @@
 		});
 	}
 
+	function openCreateShipperDialog(onDone) {
+		const d = new frappe.ui.Dialog({
+			title: "Tạo tài khoản Shipper & Gán chi nhánh POS",
+			fields: [
+				{ fieldname: "email", fieldtype: "Data", options: "Email", label: "Email đăng nhập", reqd: 1 },
+				{ fieldname: "full_name", fieldtype: "Data", label: "Họ và tên Shipper", reqd: 1 },
+				{ fieldname: "mobile_no", fieldtype: "Data", label: "Số điện thoại" },
+				{ fieldname: "password", fieldtype: "Password", label: "Mật khẩu (bắt buộc nếu tạo mới)", description: "Tối thiểu 6 ký tự" },
+				{ fieldname: "cb1", fieldtype: "Column Break" },
+				{ fieldname: "retail_store", fieldtype: "Link", options: "Retail Store", label: "Chi nhánh POS phụ trách", reqd: 1 },
+				{ fieldname: "max_active_orders", fieldtype: "Int", label: "Giới hạn đơn tối đa", default: 5 },
+				{ fieldname: "priority", fieldtype: "Int", label: "Độ ưu tiên (nhỏ ưu tiên hơn)", default: 10 },
+				{ fieldname: "vehicle_plate", fieldtype: "Data", label: "Biển số xe" },
+				{ fieldname: "is_active", fieldtype: "Check", label: "Đang hoạt động", default: 1 },
+				{ fieldname: "can_accept_orders", fieldtype: "Check", label: "Có khả năng nhận đơn", default: 1 },
+			],
+			primary_action_label: "Lưu Shipper",
+			primary_action(values) {
+				frappe.call({
+					method: "omni_retail.omni_retail.doctype.pos_shipper.pos_shipper.create_pos_shipper",
+					args: values,
+					freeze: true,
+					freeze_message: "Đang tạo tài khoản & phân quyền Shipper...",
+				}).then((r) => {
+					d.hide();
+					const doc = r.message || {};
+					frappe.show_alert({
+						message: `Đã lưu Shipper ${doc.shipper_name || values.full_name} cho chi nhánh ${doc.retail_store || values.retail_store}.`,
+						indicator: "green",
+					});
+					if (typeof onDone === "function") onDone();
+				});
+			},
+		});
+		d.show();
+	}
+
 	window.omni_dispatch = {
 		isDispatcher,
 		openStoreRoutingDialog,
 		openShipperDispatchDialog,
+		openCreateShipperDialog,
 	};
 })();

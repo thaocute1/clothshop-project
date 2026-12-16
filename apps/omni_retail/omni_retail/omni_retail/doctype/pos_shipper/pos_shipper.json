@@ -1,0 +1,195 @@
+{
+ "actions": [],
+ "autoname": "field:shipper_user",
+ "creation": "2026-12-12 00:00:00.000000",
+ "custom": 0,
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "shipper_user",
+  "shipper_name",
+  "phone",
+  "cb1",
+  "retail_store",
+  "pos_profile",
+  "warehouse",
+  "sb_capacity",
+  "is_active",
+  "can_accept_orders",
+  "cb2",
+  "max_active_orders",
+  "priority",
+  "sb_extra",
+  "vehicle_plate",
+  "notes"
+ ],
+ "fields": [
+  {
+   "fieldname": "shipper_user",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Tài khoản Shipper",
+   "options": "User",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fetch_from": "shipper_user.full_name",
+   "fieldname": "shipper_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Họ và tên Shipper",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "shipper_user.mobile_no",
+   "fieldname": "phone",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Số điện thoại",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "retail_store",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Chi nhánh POS phụ trách",
+   "options": "Retail Store",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "retail_store.pos_profile",
+   "fieldname": "pos_profile",
+   "fieldtype": "Link",
+   "label": "POS Profile",
+   "options": "POS Profile",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "retail_store.warehouse",
+   "fieldname": "warehouse",
+   "fieldtype": "Link",
+   "label": "Kho chi nhánh",
+   "options": "Warehouse",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_capacity",
+   "fieldtype": "Section Break",
+   "label": "Trạng thái & Giới hạn điều phối"
+  },
+  {
+   "default": "1",
+   "fieldname": "is_active",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Đang hoạt động"
+  },
+  {
+   "default": "1",
+   "description": "Bỏ chọn nếu Shipper đang nghỉ ca / tạm ngưng nhận thêm đơn mới.",
+   "fieldname": "can_accept_orders",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Có khả năng nhận đơn"
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "5",
+   "description": "Số đơn tối đa Shipper được giao cùng lúc (đang giao). Đặt 0 để không giới hạn.",
+   "fieldname": "max_active_orders",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Giới hạn đơn tối đa"
+  },
+  {
+   "default": "10",
+   "description": "Số nhỏ hơn được ưu tiên hơn khi số đơn đang giao bằng nhau.",
+   "fieldname": "priority",
+   "fieldtype": "Int",
+   "label": "Độ ưu tiên"
+  },
+  {
+   "fieldname": "sb_extra",
+   "fieldtype": "Section Break",
+   "label": "Thông tin bổ sung"
+  },
+  {
+   "fieldname": "vehicle_plate",
+   "fieldtype": "Data",
+   "label": "Biển số xe"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Ghi chú"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-12 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Omni Retail",
+ "name": "POS Shipper",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Quản lý điểm bán lẻ",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Quản lý kho"
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Nhân viên bán hàng"
+  },
+  {
+   "read": 1,
+   "role": "Shipper"
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "shipper_name",
+ "track_changes": 1
+}

@@ -92,6 +92,59 @@ class TestAssistantRolesAndGuides(unittest.TestCase):
 		self.assertIn("Purchase Plan", prompt_wh)
 		self.assertNotIn("POS Opening Entry", prompt_wh)
 
+	def test_boris_guide_and_new_fallback_tools_respect_rbac(self):
+		# BORIS guide chỉ dành cho sales/manager, không hiện cho kho
+		self.assertIn("boris_return", {g["id"] for g in available_guides([ROLE_SALES_STAFF])})
+		self.assertNotIn("boris_return", {g["id"] for g in available_guides([ROLE_WAREHOUSE_MANAGER])})
+
+		# Doanh thu theo chi nhánh & khoảng ngày
+		tool, args = detect_fallback_tool("doanh thu cửa hàng quận 1 hôm nay", [ROLE_SALES_STAFF])
+		self.assertEqual(tool, "get_sales_analytics")
+		self.assertEqual(args, {"period": "today", "store": "Quận 1"})
+
+		tool, args = detect_fallback_tool("doanh thu 7 ngày qua tại Hải Châu", [ROLE_STORE_MANAGER])
+		self.assertEqual(tool, "get_sales_analytics")
+		self.assertEqual(args, {"period": "7_days", "store": "Hải Châu"})
+
+		# Nhận diện chứng từ từ route đang mở
+		tool, args = detect_fallback_tool(
+			"đơn này đang ở trạng thái nào?", [ROLE_SALES_STAFF], route="Form/Sales Order/SAL-ORD-2026-00005"
+		)
+		self.assertEqual(tool, "lookup_sales_order")
+		self.assertEqual(args, {"order_name": "SAL-ORD-2026-00005"})
+
+		# Shipper COD limit chỉ dành cho manager
+		tool, _ = detect_fallback_tool("shipper nào gần chạm trần cod?", [ROLE_SALES_STAFF])
+		self.assertIsNone(tool)
+		tool, _ = detect_fallback_tool("shipper nào gần chạm trần cod?", [ROLE_WAREHOUSE_MANAGER])
+		self.assertIsNone(tool)
+		tool, _ = detect_fallback_tool("shipper nào gần chạm trần cod?", [ROLE_STORE_MANAGER])
+		self.assertEqual(tool, "get_shipper_cod_limits")
+
+		# BORIS & Khuyến mãi chỉ dành cho sales/manager, chặn kho
+		tool, _ = detect_fallback_tool("có đơn trả hàng boris nào không?", [ROLE_WAREHOUSE_MANAGER])
+		self.assertIsNone(tool)
+		tool, _ = detect_fallback_tool("có đơn trả hàng boris nào không?", [ROLE_SALES_STAFF])
+		self.assertEqual(tool, "get_return_requests_status")
+
+		tool, _ = detect_fallback_tool("đang có mã coupon khuyến mãi nào?", [ROLE_WAREHOUSE_MANAGER])
+		self.assertIsNone(tool)
+		tool, _ = detect_fallback_tool("đang có mã coupon khuyến mãi nào?", [ROLE_SALES_STAFF])
+		self.assertEqual(tool, "get_active_promotions")
+
+		# Daily briefing & bán chạy
+		tool, _ = detect_fallback_tool("hôm nay cần làm gì?", [ROLE_WAREHOUSE_MANAGER])
+		self.assertEqual(tool, "get_daily_briefing")
+		tool, args = detect_fallback_tool("sản phẩm bán chạy ở quận 1", [ROLE_SALES_STAFF])
+		self.assertEqual(tool, "get_top_selling_and_low_stock")
+		self.assertEqual(args, {"store": "Quận 1"})
+
+	def test_system_prompt_includes_open_form_hint(self):
+		prompt = build_system_prompt(
+			[ROLE_SALES_STAFF], route="Form/Sales Order/SAL-ORD-2026-00001", user_name="Phạm Thu Bán"
+		)
+		self.assertIn("SAL-ORD-2026-00001", prompt)
+
 
 class TestLLMToolCallingLoop(unittest.TestCase):
 	def test_direct_text_reply_without_tools(self):

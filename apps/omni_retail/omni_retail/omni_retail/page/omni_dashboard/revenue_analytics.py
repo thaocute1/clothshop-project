@@ -1641,14 +1641,22 @@ def get_revenue_dashboard(
 		or user_roles.intersection({"System Manager", ROLE_STORE_MANAGER})
 	)
 	pending_dispatch = []
+	pos_shippers = []
+	shipping_count = 0
 	if can_dispatch:
-		from omni_retail.orders.dispatch import get_pending_dispatch_orders
+		from omni_retail.orders.dispatch import _get_pos_shippers_with_load, get_pending_dispatch_orders
 
 		pending_dispatch = get_pending_dispatch_orders()
+		_, pos_shippers = _get_pos_shippers_with_load(store_name=store or None, include_inactive=True)
+		shipping_filters = {"docstatus": 1, "omni_is_online": 1, "omni_status": SHIPPING}
+		if store:
+			shipping_filters["omni_assigned_store"] = store
+		shipping_count = frappe.db.count("Sales Order", shipping_filters)
 	dispatch_counts = {
 		"unassigned": sum(1 for o in pending_dispatch if not o.get("omni_assigned_store") and not o.get("omni_pickup_store")),
 		"assigned": sum(1 for o in pending_dispatch if (o.get("omni_assigned_store") or o.get("omni_pickup_store")) and o.get("omni_status") != SHIPPING),
-		"shipping": sum(1 for o in pending_dispatch if o.get("omni_status") == SHIPPING),
+		"waiting_shipper": sum(1 for o in pending_dispatch if o.get("waiting_shipper")),
+		"shipping": shipping_count or sum(1 for o in pending_dispatch if o.get("omni_status") == SHIPPING),
 		"manual": sum(1 for o in pending_dispatch if o.get("needs_manual")),
 	}
 
@@ -1838,6 +1846,7 @@ def get_revenue_dashboard(
 			"can_dispatch": can_dispatch,
 			"counts": dispatch_counts,
 			"pending_orders": pending_dispatch,
+			"pos_shippers": pos_shippers,
 		},
 		"product_analysis": product_analysis,
 		"price_comparison": price_comparison,

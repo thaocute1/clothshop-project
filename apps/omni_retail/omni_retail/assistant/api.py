@@ -181,13 +181,14 @@ def chat(message="", guide_id="", route="", history=None):
 			frappe.log_error(title="omni_retail: lỗi gọi AI Desk Assistant")
 
 	# Nhánh 3: Fallback thông minh (direct tool + rule-based guide)
-	res = _fallback_response(text, roles, ai_configured=bool(cfg.ai_enabled and cfg.api_key))
-	res["as_of"] = as_of
+	res = _fallback_response(text, roles, ai_configured=bool(cfg.ai_enabled and cfg.api_key), route=route)
+	if isinstance(res, dict) and "as_of" not in res:
+		res["as_of"] = as_of
 	return res
 
 
-def _fallback_response(text, roles, ai_configured=False):
-	tool_name, tool_args = detect_fallback_tool(text, roles)
+def _fallback_response(text, roles, ai_configured=False, route=""):
+	tool_name, tool_args = detect_fallback_tool(text, roles, route=route)
 	if tool_name:
 		res = execute_tool(tool_name, tool_args, roles)
 		return {

@@ -27,13 +27,25 @@ def get_config():
 	)
 
 
-def build_forecast(cfg, today=None):
+def _resolve_period(cfg, today, forecast_from=None, forecast_to=None):
+	start_date = getdate(forecast_from) if forecast_from else today
+	if forecast_to:
+		end_date = getdate(forecast_to)
+		horizon = (end_date - start_date).days
+		if horizon <= 0:
+			frappe.throw("Ngày dự báo đến phải lớn hơn ngày dự báo từ.")
+		return start_date, end_date, horizon, True
+	horizon = cfg.default_lead_time + cfg.cover_days
+	return start_date, add_days(start_date, horizon), horizon, False
+
+
+def build_forecast(cfg, today=None, forecast_from=None, forecast_to=None):
 	"""Tính dự báo nền cho từng SKU và gom theo sản phẩm mẫu. Không gọi AI."""
 	today = getdate(today or nowdate())
+	start_date, end_date, horizon, is_custom = _resolve_period(cfg, today, forecast_from, forecast_to)
 	items = data.purchasable_items()
 	sales = data.weekly_sales(cfg.history_weeks, today)
 	stock = data.stock_levels()
-	horizon = cfg.default_lead_time + cfg.cover_days  # kỳ dự báo hiển thị
 
 	templates = {}
 	for code, it in items.items():
@@ -63,21 +75,23 @@ def build_forecast(cfg, today=None):
 		it.daily_rate = bf["daily_rate"]
 		it.seasonal = t.seasonal
 		it.baseline = bf["forecast"]
-	return items, templates, horizon
+	return items, templates, horizon, start_date, end_date, is_custom
 
 
-def ai_adjust(cfg, templates, horizon, today, events, promotions):
+def ai_adjust(cfg, templates, horizon, today, events, promotions, forecast_from=None, forecast_to=None):
 	"""Gọi AI theo từng lô sản phẩm mẫu. Trả (summary, {template: {factor, reason}}, errors)."""
 	active = [t for t in templates.values() if sum(t.weekly) > 0]
 	active.sort(key=lambda t: (t.group or "", t.code))
 	period_ends = [str(add_days(today, -28 * i)) for i in range(12, -1, -1)]
+	start_str = str(forecast_from or today)
+	end_str = str(forecast_to or add_days(today, horizon))
 	adjustments, summaries, errors = {}, [], []
 
 	for i in range(0, len(active), CHUNK):
 		chunk = active[i : i + CHUNK]
 		payload = {
 			"hom_nay": str(today),
-			"ky_du_bao": {"tu_ngay": str(today), "den_ngay": str(add_days(today, horizon)), "so_ngay": horizon},
+			"ky_du_bao": {"tu_ngay": start_str, "den_ngay": end_str, "so_ngay": horizon},
 			"su_kien_mua_vu": events,
 			"khuyen_mai": promotions,
 			"ghi_chu_du_lieu": (
@@ -123,24 +137,41 @@ def _same_period_last_year(weekly, horizon_days):
 	return round(sum(weekly[pivot : pivot + weeks]), 1)
 
 
-def run(triggered_by=None, use_ai=True, today=None):
-	"""Tạo một Purchase Plan ở trạng thái 'Chờ duyệt'. Trả về tên chứng từ."""
-	cfg = get_config()
-	today = getdate(today or nowdate())
+def create_plan_shell(today, start_date, end_date, horizon, triggered_by=None):
+	"""Tạo sẵn Purchase Plan ở trạng thái 'Đang chạy' để hiển thị ngay trên giao diện."""
 	plan = frappe.get_doc(
 		{
 			"doctype": "Purchase Plan",
-			"title": f"Kế hoạch mua hàng {frappe.utils.formatdate(today, 'dd/MM/yyyy')}",
+			"title": (
+				f"Kế hoạch mua hàng {frappe.utils.formatdate(start_date, 'dd/MM/yyyy')}"
+				f" → {frappe.utils.formatdate(end_date, 'dd/MM/yyyy')}"
+			),
 			"status": "Đang chạy",
 			"company": frappe.defaults.get_global_default("company"),
 			"run_date": today,
+			"forecast_from": start_date,
+			"forecast_to": end_date,
+			"horizon_days": horizon,
 			"triggered_by": triggered_by or frappe.session.user,
 		}
 	).insert(ignore_permissions=True)
 	frappe.db.commit()
+	return plan
+
+
+def run(triggered_by=None, use_ai=True, today=None, forecast_from=None, forecast_to=None, plan_name=None):
+	"""Tạo một Purchase Plan ở trạng thái 'Chờ duyệt'. Trả về tên chứng từ."""
+	cfg = get_config()
+	today = getdate(today or nowdate())
+	start_date, end_date, horizon, _is_custom = _resolve_period(cfg, today, forecast_from, forecast_to)
+
+	if plan_name and frappe.db.exists("Purchase Plan", plan_name):
+		plan = frappe.get_doc("Purchase Plan", plan_name)
+	else:
+		plan = create_plan_shell(today, start_date, end_date, horizon, triggered_by=triggered_by)
 
 	try:
-		_fill_plan(plan, cfg, today, use_ai)
+		_fill_plan(plan, cfg, today, use_ai, forecast_from=start_date, forecast_to=end_date)
 	except Exception as e:
 		frappe.db.rollback()
 		frappe.log_error(title="omni_retail: lập kế hoạch mua hàng thất bại")
@@ -151,32 +182,41 @@ def run(triggered_by=None, use_ai=True, today=None):
 	return plan.name
 
 
-def _fill_plan(plan, cfg, today, use_ai):
-	items, templates, horizon = build_forecast(cfg, today)
-	events = data.upcoming_events(today, add_days(today, horizon))
-	promotions = data.upcoming_promotions(today, add_days(today, horizon))
+def _fill_plan(plan, cfg, today, use_ai, forecast_from=None, forecast_to=None):
+	items, templates, horizon, start_date, end_date, is_custom = build_forecast(
+		cfg, today, forecast_from=forecast_from, forecast_to=forecast_to
+	)
+	events = data.upcoming_events(start_date, end_date)
+	promotions = data.upcoming_promotions(start_date, end_date)
 
 	summary, adjustments, errors, ai_used = "", {}, [], False
 	if use_ai and cfg.ai_enabled:
 		if cfg.api_key:
-			summary, adjustments, errors = ai_adjust(cfg, templates, horizon, today, events, promotions)
+			summary, adjustments, errors = ai_adjust(
+				cfg, templates, horizon, today, events, promotions,
+				forecast_from=start_date, forecast_to=end_date,
+			)
 			ai_used = bool(adjustments)
 		else:
 			errors.append("Chưa cấu hình OpenRouter API key: chỉ dùng dự báo thống kê.")
+
+	days_until_start = max((start_date - today).days, 0)
+	cover_days_for_calc = horizon if is_custom else cfg.cover_days
 
 	rows = []
 	for code, it in items.items():
 		adj = adjustments.get(it.template) or {}
 		factor = flt(adj.get("factor")) or 1.0
 		daily_adjusted = it.daily_rate * it.seasonal * factor
-		forecast_qty = daily_adjusted * cfg.cover_days
+		forecast_qty = daily_adjusted * cover_days_for_calc
 		lead = it.lead_time_days or cfg.default_lead_time
+		effective_lead = max(lead - days_until_start, 0) if is_custom else lead
 		qty = baseline.suggest_order_qty(
 			daily_adjusted,
-			lead, cfg.cover_days, cfg.safety_days, it.stock, it.on_order,
+			effective_lead, cover_days_for_calc, cfg.safety_days, it.stock, it.on_order,
 			it.min_order_qty, it.moq_step,
 		)
-		lead_time_demand = daily_adjusted * lead
+		lead_time_demand = daily_adjusted * effective_lead
 		safety_stock = daily_adjusted * cfg.safety_days
 		net_requirement = forecast_qty + lead_time_demand + safety_stock - it.stock - it.on_order
 		if qty <= 0:
@@ -190,7 +230,7 @@ def _fill_plan(plan, cfg, today, use_ai):
 				"item_group": it.item_group,
 				"supplier": it.supplier or cfg.default_supplier,
 				"sold_recent": sum(it.weekly[-RECENT_WEEKS:]),
-				"baseline_forecast": round(it.daily_rate * it.seasonal * cfg.cover_days, 1),
+				"baseline_forecast": round(it.daily_rate * it.seasonal * cover_days_for_calc, 1),
 				"seasonal_factor": round(it.seasonal, 3),
 				"ai_factor": factor,
 				"ai_forecast": round(forecast_qty, 1),
@@ -214,8 +254,8 @@ def _fill_plan(plan, cfg, today, use_ai):
 	plan.update(
 		{
 			"status": "Chờ duyệt",
-			"forecast_from": today,
-			"forecast_to": add_days(today, horizon),
+			"forecast_from": start_date,
+			"forecast_to": end_date,
 			"horizon_days": horizon,
 			"ai_used": 1 if ai_used else 0,
 			"ai_model": cfg.model if ai_used else None,

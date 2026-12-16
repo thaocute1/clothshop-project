@@ -96,13 +96,21 @@
 		const assigned = frm.doc.omni_assigned_store
 			? `<div class="mt-1 small"><b>Chi nhánh điều phối:</b> <span class="indicator-pill blue">${frappe.utils.escape_html(frm.doc.omni_assigned_store)}</span>${frm.doc.omni_routing_reason ? " · " + frappe.utils.escape_html(frm.doc.omni_routing_reason) : ""}</div>`
 			: "";
+		const dispatchBadgeColor = t.shipper_dispatch_status === "Đã điều phối Shipper"
+			? "green"
+			: t.shipper_dispatch_status === "Chờ điều phối Shipper"
+				? "orange"
+				: "gray";
+		const shipperDispatch = t.shipper_dispatch_status
+			? `<div class="mt-1 small"><b>Điều phối Shipper:</b> <span class="indicator-pill ${dispatchBadgeColor}">${frappe.utils.escape_html(t.shipper_dispatch_status)}</span>${t.shipper_dispatch_note ? " · " + frappe.utils.escape_html(t.shipper_dispatch_note) : ""}</div>`
+			: "";
 		const rr = t.return_request
 			? `<div class="mt-2 small"><b>Yêu cầu khách hàng (${frappe.utils.escape_html(t.return_request.request_type)}):</b>
 				<a href="/app/return-request/${encodeURIComponent(t.return_request.name)}"><b>${frappe.utils.escape_html(t.return_request.name)}</b></a>
 				· <span class="indicator-pill blue">${frappe.utils.escape_html(t.return_request.status)}</span>
 				${t.return_request.return_method ? " · " + frappe.utils.escape_html(t.return_request.return_method) : ""}</div>`
 			: "";
-		const html = `${badge}<div class="omni-progress-steps">${steps}</div>${pay}${assigned}${rr}
+		const html = `${badge}<div class="omni-progress-steps">${steps}</div>${pay}${assigned}${shipperDispatch}${rr}
 			<h6 class="omni-timeline-title">Lịch sử trạng thái</h6><ol class="omni-timeline">${logs}</ol>`;
 		// chèn ngay đầu form (phía trên các tab) để luôn nhìn thấy
 		$(frm.layout.wrapper).find(".omni-progress").remove();
@@ -214,6 +222,29 @@
 						);
 					}
 					if (t.delivery_method === "Giao tại nhà") {
+						if (frm.doc.omni_assigned_store && !frm.doc.omni_shipper) {
+							frm.add_custom_button(
+								"Tự động điều phối Shipper",
+								() => {
+									frappe.call({
+										method: "omni_retail.orders.dispatch.auto_dispatch_shipper_for_order",
+										args: { sales_order_name: frm.doc.name, system_auto: 0 },
+										freeze: true,
+										freeze_message: "Đang tìm Shipper khả dụng thuộc chi nhánh POS...",
+									}).then((res) => {
+										const d = res.message || {};
+										frappe.show_alert({
+											message: d.dispatched
+												? `Đã tự động bàn giao cho Shipper ${d.shipper_name || d.shipper}.`
+												: `Đưa vào hàng chờ thủ công: ${d.reason || ""}`,
+											indicator: d.dispatched ? "green" : "orange",
+										});
+										frm.reload_doc();
+									});
+								},
+								"Điều phối & Giao vận"
+							);
+						}
 						frm.add_custom_button(
 							"Phân giao Shipper",
 							() => window.omni_dispatch.openShipperDispatchDialog(frm.doc.name, () => frm.reload_doc()),

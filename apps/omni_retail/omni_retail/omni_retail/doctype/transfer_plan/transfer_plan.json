@@ -11,6 +11,7 @@
   "history_from",
   "history_to",
   "source_purchase_receipt",
+  "source_purchase_plan",
   "stock_entry",
   "items"
  ],
@@ -75,11 +76,21 @@
   {
    "fieldname": "source_purchase_receipt",
    "fieldtype": "Link",
+   "label": "Phiếu nhập kho nguồn",
    "options": "Purchase Receipt",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_purchase_plan",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Kế hoạch mua hàng liên kết",
+   "options": "Purchase Plan",
    "read_only": 1
   }
  ],
  "is_submittable": 1,
+ "modified": "2026-12-12 16:50:00.000000",
  "module": "Omni Retail",
  "name": "Transfer Plan",
  "naming_rule": "Expression",

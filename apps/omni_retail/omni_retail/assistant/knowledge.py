@@ -113,6 +113,29 @@ GUIDES = {
 			{"label": "Kanban Đơn online", "route": ["List", "Sales Order", "Kanban", "Đơn hàng online"]},
 		],
 	},
+	"boris_return": {
+		"id": "boris_return",
+		"title": "Xử lý trả hàng tại quầy (BORIS) & Hoàn tiền",
+		"short_label": "Trả hàng BORIS",
+		"scope": "sales",
+		"keywords": ["boris", "tra hang", "hoan tien", "return request", "doi tra", "credit note"],
+		"live_tool": "get_return_requests_status",
+		"reply": (
+			"### Quy trình xử lý trả hàng tại quầy (BORIS)\n"
+			"Áp dụng cho đơn online đã giao `Thành công` trong hạn đổi trả (mặc định **7 ngày**):\n"
+			"1. **Quản lý duyệt yêu cầu (`Return Request`):** Mở phiếu ở trạng thái `Chờ duyệt` → kiểm tra lý do & chi nhánh nhận hàng → bấm **Duyệt yêu cầu** (chuyển sang `Chờ nhận hàng hoàn`).\n"
+			"2. **Nhân viên quầy nhận hàng hoàn:** Khi khách mang hàng ra chi nhánh, kiểm tra sản phẩm và bấm **Xác nhận đã nhận hàng**. Hệ thống tự động sinh **Delivery Note Return** (cộng tồn vào kho chi nhánh) và **Credit Note** (giảm doanh thu).\n"
+			"3. **Quản lý xác nhận hoàn tiền:** Bấm **Xác nhận hoàn tiền** để tự động tạo **Payment Entry (Pay)** tiền mặt hoặc mã VietQR, hoàn tất quy trình (`Đã hoàn tiền`)."
+		),
+		"actions": [
+			{"label": "Danh sách Return Request", "route": ["List", "Return Request"]},
+			{
+				"label": "Phiếu chờ duyệt",
+				"route": ["List", "Return Request", "List"],
+				"filters": {"status": "Chờ duyệt"},
+			},
+		],
+	},
 	"cod_remittance": {
 		"id": "cod_remittance",
 		"title": "Đối soát & nộp tiền thu hộ COD",
@@ -353,15 +376,59 @@ def match_guide(message, roles):
 	return best_guide if best_score >= 3 else None
 
 
-def detect_fallback_tool(message, roles):
+def extract_route_doc(route):
+	"""Trích xuất (doctype, docname) nếu người dùng đang mở một Form cụ thể trên Desk."""
+	raw = str(route or "").strip().strip("/")
+	if not raw:
+		return None, None
+	parts = [p for p in raw.split("/") if p]
+	if len(parts) >= 3 and parts[0].lower() == "form":
+		return parts[1], "/".join(parts[2:])
+	return None, None
+
+
+def _detect_store_keyword(text):
+	if any(k in text for k in ("quan 1", "q1", "q.1", "tp.hcm", "hcm", "sai gon")):
+		return "Quận 1"
+	if any(k in text for k in ("hai chau", "da nang")):
+		return "Hải Châu"
+	if any(k in text for k in ("cau giay", "ha noi")):
+		return "Cầu Giấy"
+	return ""
+
+
+def _detect_period_keyword(text):
+	if any(k in text for k in ("30 ngay", "thang nay", "1 thang")):
+		return "30_days"
+	if any(k in text for k in ("7 ngay", "tuan nay", "1 tuan")):
+		return "7_days"
+	return "today"
+
+
+def detect_fallback_tool(message, roles, route=""):
 	"""Khi không có LLM, nhận diện ý định tra cứu dữ liệu thật đơn giản để gọi tool trực tiếp."""
 	text = _strip_accents(message).strip()
 	caps = user_capabilities(roles)
 
-	# Tìm mã đơn hàng kiểu SAL-ORD-2026-00001
+	# Tìm mã đơn hàng kiểu SAL-ORD-2026-00001 hoặc lấy từ Form đang mở
 	so_match = re.search(r"\b(sal-ord-\d{4}-\d+)\b", text, re.I)
 	if so_match and caps["sales"]:
 		return "lookup_sales_order", {"order_name": so_match.group(1).upper()}
+	if caps["sales"] and any(k in text for k in ("don nay", "trang thai don nay", "xu ly don nay")):
+		doctype, docname = extract_route_doc(route)
+		if doctype and doctype.lower() == "sales order" and docname:
+			return "lookup_sales_order", {"order_name": docname}
+
+	# Hỏi việc cần làm / tóm tắt vận hành hôm nay
+	if caps["is_staff"] and any(
+		k in text for k in ("can lam gi", "viec can xu ly", "tong hop hom nay", "tinh hinh van hanh", "canh bao")
+	):
+		return "get_daily_briefing", {}
+
+	# Hỏi sản phẩm bán chạy / sắp hết hàng
+	if caps["is_staff"] and any(k in text for k in ("ban chay", "sap het", "dut size", "thieu hang", "top san pham")):
+		store = _detect_store_keyword(text)
+		return "get_top_selling_and_low_stock", {"store": store} if store else {}
 
 	# Hỏi tồn kho sản phẩm cụ thể
 	stock_match = re.search(r"(?:ton kho|con hang|so luong)\s+(?:cua\s+|ma\s+|san pham\s+)?([a-z0-9\-\s]{2,40})", text)
@@ -369,6 +436,10 @@ def detect_fallback_tool(message, roles):
 		query = stock_match.group(1).strip(" ?.!,")
 		if query and query not in ("kho", "chi nhanh", "the nao", "o dau", "thap", "tang"):
 			return "check_item_stock", {"query": query}
+
+	# Hỏi shipper giữ tiền / chạm trần COD
+	if any(k in text for k in ("tran cod", "qua han", "giu tien", "han muc cod", "shipper nao")):
+		return ("get_shipper_cod_limits", {}) if caps["manager"] else (None, {})
 
 	if any(k in text for k in ("chua doi soat", "cod chua nop", "tien cod", "don cod")):
 		return ("get_cod_pending_remittance", {}) if caps["manager"] else (None, {})
@@ -386,6 +457,10 @@ def detect_fallback_tool(message, roles):
 		return "get_top_selling_products", {}
 	if caps["is_staff"] and any(k in text for k in ("ton kho thap", "sap het", "het hang", "ton lau")):
 		return "get_low_stock_and_slow_moving", {}
+	if any(k in text for k in ("tra hang", "hoan tien", "boris", "return request")):
+		return ("get_return_requests_status", {}) if caps["sales"] else (None, {})
+	if any(k in text for k in ("khuyen mai", "coupon", "giam gia", "uu dai", "ma giam")):
+		return ("get_active_promotions", {}) if caps["sales"] else (None, {})
 	if caps["sales"] and any(k in text for k in ("bao nhieu don", "don cho xac nhan", "don online nao", "tinh trang don")):
 		return "get_online_order_summary", {}
 	if caps["sales"] and any(k in text for k in ("ca pos", "da mo ca", "pos dang mo")):
@@ -394,8 +469,14 @@ def detect_fallback_tool(message, roles):
 		return "get_purchase_plans_status", {}
 	if caps["warehouse"] and any(k in text for k in ("yeu cau chuyen", "transfer plan", "phieu chuyen")):
 		return "get_transfer_plans_status", {}
-	if caps["is_staff"] and any(k in text for k in ("doanh thu hom nay", "tinh hinh hom nay", "ban duoc bao nhieu")):
-		return "get_today_sales_summary", {}
+	if caps["is_staff"] and any(
+		k in text for k in ("doanh thu", "ban duoc bao nhieu", "tinh hinh hom nay", "tinh hinh kinh doanh")
+	):
+		args = {"period": _detect_period_keyword(text)}
+		store = _detect_store_keyword(text)
+		if store:
+			args["store"] = store
+		return "get_sales_analytics", args
 	return None, {}
 
 
@@ -403,13 +484,19 @@ def build_system_prompt(roles, route="", user_name=""):
 	"""System prompt cho OpenRouter LLM, lọc đúng phạm vi nghiệp vụ theo vai trò."""
 	caps = user_capabilities(roles)
 	role_text = ", ".join(role_summary_labels(roles))
+	doctype, docname = extract_route_doc(route)
+	route_hint = (
+		f" (Đang mở chứng từ `{doctype}`: `{docname}` — nếu người dùng hỏi 'đơn này/phiếu này', hãy tra cứu `{docname}`)"
+		if doctype and docname
+		else ""
+	)
 	sections = [
 		"Bạn là **Trợ lý nghiệp vụ MODAURA ERP**.",
-		f"Người dùng hiện tại: {user_name or 'Nhân viên'} | Vai trò: {role_text} | Trang đang mở: `{route or '/boss'}`.",
+		f"Người dùng hiện tại: {user_name or 'Nhân viên'} | Vai trò: {role_text} | Trang đang mở: `{route or '/boss'}`{route_hint}.",
 		"",
 		"## Nguyên tắc trả lời",
 		"- Trả lời bằng **tiếng Việt**, ngắn gọn, khách quan, đúng chuẩn ERP doanh nghiệp MODAURA.",
-		"- Mọi câu hỏi về số liệu (doanh thu, chi nhánh, tồn kho, đề xuất nhập, nhà cung cấp, công nợ, đơn chậm, COD) **BẮT BUỘC gọi tool thực tế** và nêu rõ **thời điểm lấy dữ liệu**.",
+		"- Mọi câu hỏi về số liệu (doanh thu theo chi nhánh/ngày, sản phẩm bán chạy/sắp hết, đề xuất nhập, nhà cung cấp, công nợ, trả hàng BORIS, khuyến mãi, đơn chậm, COD) **BẮT BUỘC gọi tool thực tế** và nêu rõ **thời điểm lấy dữ liệu**.",
 		"- Tuyệt đối không bịa số liệu, không tự thực hiện giao dịch thay đổi dữ liệu và tuân thủ nghiêm ngặt phạm vi quyền hạn của vai trò hiện tại.",
 		"",
 		"## Kiến thức nghiệp vụ MODAURA (ERPNext v15 + omni_retail)",
@@ -419,7 +506,8 @@ def build_system_prompt(roles, route="", user_name=""):
 		sections.extend(
 			[
 				"- **Bán hàng tại quầy (POS):** Mở ca `POS Opening Entry` → Bán hàng tại `/app/point-of-sale` (chọn SKU, khách, khuyến mãi/coupon, thanh toán tạo `POS Invoice`) → Đóng ca `POS Closing Entry`.",
-				"- **Vòng đời đơn online (`Sales Order` với `omni_is_online = 1`):** `Chờ xác nhận` → `Đang xử lý` → `Sẵn sàng giao hàng` (Giao tại nhà, Shipper giao qua `/shipper`) hoặc `Sẵn sàng nhận tại điểm bán` (Click & Collect, nhân viên giao tại quầy → `Thành công`). Đơn `Giao thất bại` có thể cho giao lại (`Sẵn sàng giao hàng`) hoặc hủy. Đơn `Thành công` có thể chuyển `Đã trả hàng`. Xem trực quan trên Kanban Board `Đơn hàng online`.",
+				"- **Vòng đời đơn online (`Sales Order` với `omni_is_online = 1`):** `Chờ xác nhận` → `Đang xử lý` → `Sẵn sàng giao hàng` (Giao tại nhà, Shipper giao qua `/shipper`) hoặc `Sẵn sàng nhận tại điểm bán` (Click & Collect, nhân viên giao tại quầy → `Thành công`). Đơn `Giao thất bại` có thể cho giao lại (`Sẵn sàng giao hàng`) hoặc hủy. Xem trực quan trên Kanban Board `Đơn hàng online`.",
+				"- **Trả hàng tại quầy (BORIS — `Return Request`):** Khách trả đơn online trong 7 ngày → Quản lý duyệt (`Chờ nhận hàng hoàn`) → Nhân viên quầy nhận hàng sinh `Delivery Note Return` + `Credit Note` (`Chờ hoàn tiền`) → Quản lý xác nhận hoàn tiền sinh `Payment Entry (Pay)`.",
 			]
 		)
 	if caps["manager"]:
