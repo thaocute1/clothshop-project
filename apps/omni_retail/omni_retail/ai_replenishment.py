@@ -64,7 +64,7 @@ def build_replenishment_recommendations(store=None, supplier=None, priority=None
 	"""Phân tích AI & thống kê nhu cầu nhập hàng cho từng SKU."""
 	cfg = planner.get_config()
 	today = getdate(nowdate())
-	items, templates, horizon = planner.build_forecast(cfg, today)
+	items, templates, horizon, *_rest = planner.build_forecast(cfg, today)
 	events = data.upcoming_events(today, add_days(today, horizon))
 	promotions = data.upcoming_promotions(today, add_days(today, horizon))
 	central_wh, wh_labels, branch_map = _branch_stock_breakdown()

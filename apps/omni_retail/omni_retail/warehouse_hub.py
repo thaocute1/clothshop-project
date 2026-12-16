@@ -85,7 +85,7 @@ def get_reorder_suggestions():
 
 	cfg = planner.get_config()
 	today = getdate(nowdate())
-	items, _templates, _horizon = planner.build_forecast(cfg, today)
+	items, _templates, _horizon, *_rest = planner.build_forecast(cfg, today)
 	img_map = _item_images_map(list(items.keys()))
 
 	suggestions = []

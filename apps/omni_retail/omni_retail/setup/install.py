@@ -989,6 +989,23 @@ def ensure_pos_shipper_shortcut():
 		workspace.flags.ignore_links = True
 		workspace.save(ignore_permissions=True)
 
+	if (
+		frappe.db.exists("User", "shipper@clothshop.local")
+		and frappe.db.exists("Retail Store", "ClothShop Quận 1")
+		and not frappe.db.exists("POS Shipper", {"shipper_user": "shipper@clothshop.local"})
+	):
+		frappe.get_doc(
+			{
+				"doctype": "POS Shipper",
+				"shipper_user": "shipper@clothshop.local",
+				"retail_store": "ClothShop Quận 1",
+				"is_active": 1,
+				"can_accept_orders": 1,
+				"max_active_orders": 5,
+				"priority": 10,
+			}
+		).insert(ignore_permissions=True)
+
 
 def ensure_language():
 	_set_single("System Settings", {"language": "vi", "time_zone": "Asia/Ho_Chi_Minh", "enable_onboarding": 0})

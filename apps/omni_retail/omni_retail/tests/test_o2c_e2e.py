@@ -136,6 +136,18 @@ class TestO2CEndToEnd(FrappeTestCase):
 		# PayOS xác nhận thanh toán
 		service.confirm_payment(so.name, reference=f"PAYOS-E2E-{so.name}")
 
+		# Đảm bảo shipper@clothshop.local thuộc chi nhánh ClothShop Quận 1 trong bộ dữ liệu test
+		from omni_retail.omni_retail.doctype.pos_shipper.pos_shipper import create_pos_shipper
+
+		create_pos_shipper(
+			"shipper@clothshop.local",
+			"Võ Văn Giao",
+			"ClothShop Quận 1",
+			is_active=1,
+			can_accept_orders=1,
+			max_active_orders=20,
+		)
+
 		# Định tuyến GPS Haversine -> chia về chi nhánh Quận 1 -> gán Shipper
 		frappe.set_user("quanly@clothshop.local")
 		suggestion = suggest_store_for_order(so.name)
@@ -171,13 +183,25 @@ class TestO2CEndToEnd(FrappeTestCase):
 
 	def test_e2e_2_webshop_cod_done_and_remittance_clears_receivable(self):
 		"""(2) Webshop + COD DONE + COD Remittance xóa công nợ phải thu."""
+		store = frappe.get_doc("Retail Store", "ClothShop Quận 1")
+		item_code = self._find_batch_stock_item(store.warehouse, min_qty=2)
 		central = frappe.db.get_single_value("Omni Retail Settings", "central_warehouse")
-		item_code = self._find_batch_stock_item(central, min_qty=2)
 
 		frappe.set_user("Administrator")
+		from omni_retail.omni_retail.doctype.pos_shipper.pos_shipper import create_pos_shipper
+
+		create_pos_shipper(
+			"shipper@clothshop.local",
+			"Võ Văn Giao",
+			store.name,
+			is_active=1,
+			can_accept_orders=1,
+			max_active_orders=20,
+		)
 		so = self._make_online_order(
 			central, item_code, qty=1, delivery_method=DELIVERY_HOME, payment_method=PAY_COD
 		)
+		assign_order_to_store(so.name, store.name, routing_reason="Test E2E COD Q1")
 		assign_shipper_to_order(so.name, "shipper@clothshop.local", dispatch_immediately=1)
 
 		frappe.set_user("shipper@clothshop.local")
@@ -285,16 +309,28 @@ class TestO2CEndToEnd(FrappeTestCase):
 	def test_e2e_5_boris_partial_return_buy_2_return_1_cash_reconciliation(self):
 		"""(5) BORIS trả hàng một phần (mua 2 trả 1) sinh đủ 3 chứng từ đảo và khớp quỹ tiền mặt ca POS."""
 		central = frappe.db.get_single_value("Omni Retail Settings", "central_warehouse")
+		q1_store = frappe.get_doc("Retail Store", "ClothShop Quận 1")
 		profile = frappe.get_doc("POS Profile", "POS ClothShop Cầu Giấy")
 		store = frappe.db.get_value("Retail Store", {"warehouse": profile.warehouse}, ["name", "warehouse"], as_dict=True)
-		item_code = self._find_batch_stock_item(central, min_qty=3)
+		item_code = self._find_batch_stock_item(q1_store.warehouse, min_qty=3)
 
 		# 1. Hoàn tất đơn Online mua SL = 2 (đã thanh toán)
 		frappe.set_user("Administrator")
+		from omni_retail.omni_retail.doctype.pos_shipper.pos_shipper import create_pos_shipper
+
+		create_pos_shipper(
+			"shipper@clothshop.local",
+			"Võ Văn Giao",
+			q1_store.name,
+			is_active=1,
+			can_accept_orders=1,
+			max_active_orders=20,
+		)
 		so = self._make_online_order(
 			central, item_code, qty=2, delivery_method=DELIVERY_HOME, payment_method=PAY_TRANSFER
 		)
 		service.confirm_payment(so.name, reference=f"PAYOS-{so.name}")
+		assign_order_to_store(so.name, q1_store.name, routing_reason="Test E2E BORIS Q1")
 		assign_shipper_to_order(so.name, "shipper@clothshop.local", dispatch_immediately=1)
 		frappe.set_user("shipper@clothshop.local")
 		shipper_action(so.name, "delivered", note="Giao đủ 2 sản phẩm")

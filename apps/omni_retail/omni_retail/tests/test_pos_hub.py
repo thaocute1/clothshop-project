@@ -170,6 +170,18 @@ class TestPosHub(FrappeTestCase):
 		customer = frappe.db.get_value("Customer", {"disabled": 0}, "name")
 
 		frappe.set_user("Administrator")
+		from omni_retail.omni_retail.doctype.pos_shipper.pos_shipper import create_pos_shipper
+
+		store_name = frappe.db.get_value("Retail Store", {"is_active": 1}, "name") or "ClothShop Quận 1"
+		create_pos_shipper(
+			"shipper@clothshop.local",
+			"Võ Văn Giao",
+			store_name,
+			is_active=1,
+			can_accept_orders=1,
+			max_active_orders=20,
+		)
+
 		so = frappe.get_doc(
 			{
 				"doctype": "Sales Order",
@@ -182,6 +194,7 @@ class TestPosHub(FrappeTestCase):
 				"omni_status": PENDING,
 				"omni_delivery_method": DELIVERY_HOME,
 				"omni_payment_method": PAY_COD,
+				"omni_assigned_store": store_name,
 				"set_warehouse": central,
 				"items": [
 					{
