@@ -25,12 +25,12 @@ doctype_list_js = {
 # Website (Webshop): checkout mở rộng + theo dõi đơn
 web_include_js = [
 	"/assets/omni_retail/js/omni_web.js",
-	"/assets/omni_retail/js/storefront.js",
+	"/assets/omni_retail/js/storefront.js?v=2",
 ]
 web_include_css = [
 	"/assets/omni_retail/css/omni_web.css",
 	"/assets/omni_retail/css/brand.css",
-	"/assets/omni_retail/css/storefront.css",
+	"/assets/omni_retail/css/storefront.css?v=2",
 ]
 app_include_js = [
 	"/assets/omni_retail/js/desk_guard.js",

@@ -7,6 +7,8 @@ from omni_retail.storefront import format_vnd
 def get_context(context):
 	context.title = "Tài khoản của tôi"
 	context.no_cache = 1
+	context.full_width = 1
+	context.active_nav = "account"
 	context.is_guest = frappe.session.user == "Guest"
 	if context.is_guest:
 		context.customer = None

@@ -52,7 +52,7 @@ def _price_map(item_codes):
 	return prices
 
 
-def _catalog_records(group=None, size=None, color=None, min_price=None, max_price=None, limit=None):
+def _catalog_records(group=None, size=None, color=None, min_price=None, max_price=None, q=None, limit=None):
 	templates = frappe.get_all(
 		"Item",
 		filters={"has_variants": 1, "is_sales_item": 1, "disabled": 0},
@@ -100,6 +100,7 @@ def _catalog_records(group=None, size=None, color=None, min_price=None, max_pric
 
 	prices = _price_map(variant_names)
 	rules = _active_pricing_rules()
+	search_needle = (q or "").strip().lower()
 	out = []
 	for item in templates:
 		item_variants = variants_by_template.get(item.name, [])
@@ -120,13 +121,22 @@ def _catalog_records(group=None, size=None, color=None, min_price=None, max_pric
 		offer = _item_offer(item, rules, base_price) if base_price is not None else {}
 		price = offer.get("sale_price", base_price)
 		web = website_by_item[item.name]
+		item_display_name = web.web_item_name or item.item_name
+		item_desc = web.short_description or item.description
+		if search_needle:
+			haystack = " ".join(
+				str(part or "")
+				for part in (item.name, item_display_name, item.item_name, item.item_group, item_desc)
+			).lower()
+			if search_needle not in haystack:
+				continue
 		out.append(
 			{
 				"item_code": item.name,
-				"item_name": web.web_item_name or item.item_name,
+				"item_name": item_display_name,
 				"item_group": item.item_group,
 				"image": web.website_image or web.thumbnail or item.image or "/assets/omni_retail/images/product-placeholder.svg",
-				"short_description": web.short_description or item.description,
+				"short_description": item_desc,
 				"route": web.route,
 				"url": f"/product?item_code={quote(item.name)}",
 				"price": price,
@@ -244,6 +254,21 @@ def _active_events():
 	return active
 
 
+def get_active_stores():
+	return frappe.get_all(
+		"Retail Store",
+		filters={"is_active": 1},
+		fields=["store_name", "address", "phone"],
+		order_by="store_name asc",
+		limit_page_length=10,
+	)
+
+
+@frappe.whitelist(allow_guest=True)
+def get_store_locations():
+	return get_active_stores()
+
+
 def get_home_data():
 	products = {row["item_code"]: row for row in _catalog_records(limit=100)}
 	best_sellers = frappe.db.sql(
@@ -274,8 +299,20 @@ def get_home_data():
 	if not popular:
 		popular = list(products.values())[:8]
 	groups = sorted({row["item_group"] for row in products.values() if row["item_group"]})
+	active_rules = _active_pricing_rules()
+	rule_names = [rule.name for rule in active_rules]
+	coupon_by_rule = {}
+	if rule_names:
+		for c in frappe.get_all(
+			"Coupon Code",
+			filters={"pricing_rule": ["in", rule_names]},
+			fields=["coupon_code", "pricing_rule"],
+			limit_page_length=100,
+		):
+			if c.pricing_rule and c.coupon_code and c.pricing_rule not in coupon_by_rule:
+				coupon_by_rule[c.pricing_rule] = c.coupon_code
 	offers = []
-	for rule in _active_pricing_rules():
+	for rule in active_rules:
 		if rule.apply_on == "Transaction" and rule.min_amt:
 			description = f"Ưu đãi cho đơn từ {format_vnd(rule.min_amt)}"
 		elif rule.rate_or_discount == "Discount Percentage" and rule.discount_percentage:
@@ -284,16 +321,16 @@ def get_home_data():
 			description = f"Giảm {format_vnd(rule.discount_amount)}"
 		else:
 			description = "Ưu đãi đang áp dụng"
-		offers.append({"title": rule.title or rule.name, "description": description})
+		offers.append(
+			{
+				"title": rule.title or rule.name,
+				"description": description,
+				"coupon_code": coupon_by_rule.get(rule.name),
+			}
+		)
 		if len(offers) == 6:
 			break
-	stores = frappe.get_all(
-		"Retail Store",
-		filters={"is_active": 1},
-		fields=["store_name", "address", "phone"],
-		order_by="store_name asc",
-		limit_page_length=3,
-	)
+	stores = get_active_stores()
 	return {
 		"events": _active_events(),
 		"groups": groups,
@@ -309,7 +346,7 @@ ALLOWED_PAGE_SIZES = (8, 12, 16, 24)
 
 def _shop_url(filters, page=1, per_page=DEFAULT_PAGE_SIZE):
 	params = []
-	for key in ("group", "size", "color", "min_price", "max_price"):
+	for key in ("q", "group", "size", "color", "min_price", "max_price"):
 		val = filters.get(key)
 		if val not in (None, ""):
 			params.append((key, str(val)))
@@ -385,9 +422,10 @@ def get_catalog_data(filters=None):
 		color=filters.get("color"),
 		min_price=filters.get("min_price"),
 		max_price=filters.get("max_price"),
+		q=filters.get("q"),
 		limit=None,
 	)
-	has_active_filter = any(filters.get(k) not in (None, "") for k in ("group", "size", "color", "min_price", "max_price"))
+	has_active_filter = any(filters.get(k) not in (None, "") for k in ("q", "group", "size", "color", "min_price", "max_price"))
 	all_for_groups = _catalog_records(limit=None) if has_active_filter else all_matching
 	products, pagination = paginate_catalog(
 		all_matching,

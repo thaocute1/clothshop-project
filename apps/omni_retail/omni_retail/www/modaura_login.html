@@ -5,15 +5,19 @@
 <link rel="stylesheet" href="/assets/omni_retail/css/portal_shell.css?v=3">
 <style>
 	:root {
+		--md-canvas: #faf6f0;
 		--md-white: #ffffff;
-		--md-cream: #f7f3eb;
+		--md-cream-top: #f8f3ec;
+		--md-cream-bottom: #f4ece1;
+		--md-cream-circle: rgba(234, 223, 209, 0.58);
 		--md-cream-border: #e9e1d5;
 		--md-navy: #1e3a5f;
 		--md-navy-hover: #162c47;
 		--md-terracotta: #d65b45;
 		--md-terracotta-hover: #bf4b36;
 		--md-ink: #0f172a;
-		--md-muted: #5b6773;
+		--md-muted: #4b5563;
+		--md-sub: #64748b;
 		--md-border: #d5dce4;
 		--md-error-bg: #fef2f2;
 		--md-error-border: #fecaca;
@@ -34,7 +38,7 @@
 
 	html,
 	body {
-		background: var(--md-white) !important;
+		background: var(--md-canvas) !important;
 		color: var(--md-ink);
 		font-family: "Be Vietnam Pro", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
 		margin: 0;
@@ -42,24 +46,60 @@
 		overflow-x: hidden;
 	}
 
-	.md-login-shell {
-		display: grid;
-		grid-template-columns: 40% 60%;
+	.md-login-page {
 		min-height: 100vh;
 		width: 100%;
-		background: var(--md-white);
+		background: var(--md-canvas);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 32px 24px;
+		box-sizing: border-box;
 	}
 
-	/* Cột trái (40%): Nhận diện thương hiệu MODAURA */
+	.md-login-card {
+		width: 100%;
+		max-width: 1120px;
+		min-height: 620px;
+		border-radius: 24px;
+		overflow: hidden;
+		background: var(--md-white);
+		box-shadow: 0 24px 60px -24px rgba(30, 58, 95, 0.14), 0 4px 16px -4px rgba(15, 23, 42, 0.05);
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		align-items: stretch;
+	}
+
+	/* Cột trái (50%): Thương hiệu MODAURA */
 	.md-brand-pane {
-		background: var(--md-cream);
+		position: relative;
+		overflow: hidden;
+		height: 100%;
+		background: linear-gradient(180deg, var(--md-cream-top) 0%, var(--md-cream-bottom) 100%);
 		border-right: 1px solid var(--md-cream-border);
-		padding: clamp(32px, 4.2vw, 56px);
+		padding: 44px 48px;
 		display: flex;
 		flex-direction: column;
 		justify-content: space-between;
-		gap: 28px;
+		gap: 24px;
 		box-sizing: border-box;
+	}
+
+	.md-brand-pane::before {
+		content: "";
+		position: absolute;
+		top: -54px;
+		right: -54px;
+		width: 240px;
+		height: 240px;
+		border-radius: 50%;
+		background: var(--md-cream-circle);
+		pointer-events: none;
+	}
+
+	.md-brand-top {
+		position: relative;
+		z-index: 1;
 	}
 
 	.md-logo-link {
@@ -77,37 +117,47 @@
 	}
 
 	.md-slogan {
-		margin: 24px 0 0;
+		margin: 22px 0 0;
 		font-size: 12px;
 		font-weight: 700;
-		letter-spacing: 0.22em;
+		letter-spacing: 0.2em;
 		text-transform: uppercase;
 		color: var(--md-terracotta);
 	}
 
+	.md-slogan-bar {
+		width: 24px;
+		height: 2px;
+		background: var(--md-terracotta);
+		margin-top: 8px;
+		border-radius: 2px;
+	}
+
 	.md-greeting-title {
-		margin: 10px 0 0;
-		font-size: clamp(24px, 2.3vw, 30px);
-		font-weight: 700;
-		line-height: 1.25;
-		letter-spacing: -0.02em;
+		margin: 14px 0 0;
+		font-size: clamp(28px, 2.6vw, 34px);
+		font-weight: 800;
+		line-height: 1.2;
+		letter-spacing: -0.025em;
 		color: var(--md-navy);
 	}
 
 	.md-greeting-sub {
 		margin: 10px 0 0;
-		font-size: 15px;
-		line-height: 1.6;
+		font-size: 15.5px;
+		line-height: 1.55;
 		color: var(--md-muted);
-		max-width: 360px;
+		max-width: 340px;
 	}
 
 	.md-editorial-frame {
-		border-radius: 14px;
+		position: relative;
+		z-index: 1;
+		border-radius: 16px;
 		overflow: hidden;
 		border: 1px solid #e3dacb;
 		background: #f2ece1;
-		box-shadow: 0 14px 32px -22px rgba(30, 58, 95, 0.28);
+		box-shadow: 0 14px 32px -22px rgba(30, 58, 95, 0.25);
 	}
 
 	.md-editorial-frame img {
@@ -117,10 +167,11 @@
 		object-fit: cover;
 	}
 
-	/* Cột phải (60%): Biểu mẫu đăng nhập */
+	/* Cột phải (50%): Biểu mẫu đăng nhập */
 	.md-form-pane {
+		height: 100%;
 		background: var(--md-white);
-		padding: clamp(28px, 4vw, 56px) 24px;
+		padding: 48px 52px;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -130,23 +181,27 @@
 
 	.md-form-wrap {
 		width: 100%;
-		max-width: 400px;
+		max-width: 420px;
+	}
+
+	.md-form-header {
+		text-align: center;
 	}
 
 	.md-form-title {
 		margin: 0;
-		font-size: 28px;
-		font-weight: 700;
-		line-height: 1.25;
-		letter-spacing: -0.02em;
+		font-size: 32px;
+		font-weight: 800;
+		line-height: 1.2;
+		letter-spacing: -0.025em;
 		color: var(--md-navy);
 	}
 
 	.md-form-subtitle {
-		margin: 8px 0 0;
+		margin: 10px 0 0;
 		font-size: 15px;
 		line-height: 1.5;
-		color: var(--md-muted);
+		color: var(--md-sub);
 	}
 
 	.md-alert {
@@ -177,7 +232,7 @@
 	}
 
 	.md-form {
-		margin-top: 28px;
+		margin-top: 30px;
 		display: flex;
 		flex-direction: column;
 		gap: 18px;
@@ -226,9 +281,20 @@
 		position: relative;
 	}
 
+	.md-input-icon {
+		position: absolute;
+		left: 14px;
+		top: 50%;
+		transform: translateY(-50%);
+		width: 18px;
+		height: 18px;
+		color: var(--md-sub);
+		pointer-events: none;
+	}
+
 	.md-input {
 		width: 100%;
-		height: 48px;
+		height: 50px;
 		padding: 0 14px;
 		border-radius: 10px;
 		border: 1px solid var(--md-border);
@@ -238,6 +304,10 @@
 		line-height: 1.4;
 		box-sizing: border-box;
 		transition: border-color 0.15s ease, box-shadow 0.15s ease;
+	}
+
+	.md-input--with-icon {
+		padding-left: 44px;
 	}
 
 	.md-input--pwd {
@@ -256,14 +326,14 @@
 
 	.md-pwd-toggle {
 		position: absolute;
-		right: 6px;
+		right: 7px;
 		top: 50%;
 		transform: translateY(-50%);
 		width: 36px;
 		height: 36px;
 		border: none;
 		background: transparent;
-		color: var(--md-muted);
+		color: var(--md-sub);
 		border-radius: 8px;
 		display: inline-flex;
 		align-items: center;
@@ -284,13 +354,13 @@
 
 	.md-submit-btn {
 		width: 100%;
-		height: 48px;
-		margin-top: 4px;
+		height: 52px;
+		margin-top: 6px;
 		border: none;
-		border-radius: 10px;
+		border-radius: 12px;
 		background: var(--md-navy);
 		color: var(--md-white);
-		font-size: 15px;
+		font-size: 15.5px;
 		font-weight: 700;
 		cursor: pointer;
 		display: inline-flex;
@@ -321,12 +391,12 @@
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 10px;
-		margin-top: 4px;
+		margin-top: 6px;
 	}
 
 	.md-btn-secondary {
-		height: 48px;
-		border-radius: 10px;
+		height: 52px;
+		border-radius: 12px;
 		border: 1px solid var(--md-border);
 		background: var(--md-white);
 		color: var(--md-ink);
@@ -364,7 +434,7 @@
 	}
 
 	.md-form-footer {
-		margin-top: 32px;
+		margin-top: 36px;
 		padding-top: 20px;
 		border-top: 1px solid #eef2f6;
 		display: flex;
@@ -372,7 +442,7 @@
 		justify-content: space-between;
 		gap: 16px;
 		font-size: 13.5px;
-		color: var(--md-muted);
+		color: var(--md-sub);
 	}
 
 	.md-explore-link {
@@ -390,20 +460,27 @@
 	}
 
 	@media (max-width: 959px) {
-		.md-login-shell {
+		.md-login-page {
+			padding: 20px 16px;
+		}
+
+		.md-login-card {
 			grid-template-columns: 1fr;
-			min-height: 100vh;
+			max-width: 560px;
+			min-height: auto;
+			border-radius: 20px;
 		}
 
 		.md-brand-pane {
+			height: auto;
 			border-right: none;
 			border-bottom: 1px solid var(--md-cream-border);
-			padding: 24px 20px;
+			padding: 28px 24px;
 			gap: 0;
 		}
 
 		.md-logo-link img {
-			height: 42px;
+			height: 44px;
 		}
 
 		.md-slogan {
@@ -411,11 +488,11 @@
 		}
 
 		.md-greeting-title {
-			font-size: 22px;
+			font-size: 24px;
 		}
 
 		.md-greeting-sub {
-			font-size: 14px;
+			font-size: 14.5px;
 		}
 
 		.md-editorial-frame {
@@ -423,133 +500,166 @@
 		}
 
 		.md-form-pane {
+			height: auto;
 			justify-content: flex-start;
-			padding: 32px 20px 36px;
+			padding: 32px 24px 28px;
+		}
+
+		.md-form-header {
+			text-align: left;
 		}
 
 		.md-form-title {
-			font-size: 24px;
+			font-size: 26px;
+		}
+	}
+
+	@media (max-width: 639px) {
+		.md-login-page {
+			padding: 0;
+			background: var(--md-white);
+			align-items: stretch;
+		}
+
+		.md-login-card {
+			max-width: 100%;
+			min-height: 100vh;
+			border-radius: 0;
+			box-shadow: none;
+			grid-template-rows: auto 1fr;
+		}
+
+		.md-form-pane {
+			padding: 28px 20px 32px;
 		}
 	}
 </style>
 {% endblock %}
 
 {% block page_content %}
-<div class="md-login-shell">
-	<!-- Bên trái (40%): Thương hiệu MODAURA -->
-	<section class="md-brand-pane" aria-label="Giới thiệu MODAURA">
-		<div>
-			<a href="/" class="md-logo-link" aria-label="Trang chủ MODAURA">
-				<img src="/assets/omni_retail/images/modaura-logo.jpg" alt="MODAURA">
-			</a>
-			<p class="md-slogan">WEAR YOUR STYLE</p>
-			<h1 class="md-greeting-title">Chào mừng trở lại</h1>
-			<p class="md-greeting-sub">Hệ thống mua sắm và quản trị thời trang MODAURA.</p>
-		</div>
+<div class="md-login-page">
+	<div class="md-login-card">
+		<!-- Bên trái (50%): Thương hiệu MODAURA -->
+		<section class="md-brand-pane" aria-label="Giới thiệu MODAURA">
+			<div class="md-brand-top">
+				<a href="/" class="md-logo-link" aria-label="Trang chủ MODAURA">
+					<img src="/assets/omni_retail/images/modaura-logo.jpg" alt="MODAURA">
+				</a>
+				<p class="md-slogan">WEAR YOUR STYLE</p>
+				<div class="md-slogan-bar" aria-hidden="true"></div>
+				<h1 class="md-greeting-title">Chào mừng trở lại</h1>
+				<p class="md-greeting-sub">Hệ thống mua sắm và quản trị thời trang MODAURA.</p>
+			</div>
 
-		<div class="md-editorial-frame">
-			<img src="/assets/omni_retail/images/modaura-login-editorial.png" alt="Minh họa thời trang MODAURA">
-		</div>
-	</section>
+			<div class="md-editorial-frame">
+				<img src="/assets/omni_retail/images/modaura-login-editorial.png" alt="Minh họa thời trang MODAURA">
+			</div>
+		</section>
 
-	<!-- Bên phải (60%): Form đăng nhập -->
-	<main class="md-form-pane">
-		<div class="md-form-wrap">
-			<header>
-				<h2 class="md-form-title">Đăng nhập tài khoản</h2>
-				<p class="md-form-subtitle">Nhập thông tin tài khoản của bạn để tiếp tục.</p>
-			</header>
+		<!-- Bên phải (50%): Form đăng nhập căn giữa -->
+		<main class="md-form-pane">
+			<div class="md-form-wrap">
+				<header class="md-form-header">
+					<h2 class="md-form-title">Đăng nhập tài khoản</h2>
+					<p class="md-form-subtitle">Nhập thông tin tài khoản của bạn để tiếp tục.</p>
+				</header>
 
-			<div id="md-login-alert" class="md-alert" role="alert" aria-live="polite"></div>
+				<div id="md-login-alert" class="md-alert" role="alert" aria-live="polite"></div>
 
-			<form id="md-login-form" class="md-form" novalidate>
-				<input type="hidden" id="md-redirect-to" value="{{ redirect_to or '' }}">
+				<form id="md-login-form" class="md-form" novalidate>
+					<input type="hidden" id="md-redirect-to" value="{{ redirect_to or '' }}">
 
-				<div>
-					<label for="md-usr" class="md-label">Email hoặc tên đăng nhập</label>
-					<input
-						id="md-usr"
-						name="usr"
-						type="text"
-						autocomplete="username"
-						required
-						placeholder="vd: email@modaura.vn"
-						class="md-input"
-					>
-				</div>
-
-				<div>
-					<div class="md-field-head">
-						<label for="md-pwd" class="md-label">Mật khẩu</label>
-						<button type="button" id="md-toggle-forgot" class="md-link-btn">Quên mật khẩu?</button>
+					<div>
+						<label for="md-usr" class="md-label">Email hoặc tên đăng nhập</label>
+						<div class="md-input-wrap">
+							<svg class="md-input-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+								<path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+							</svg>
+							<input
+								id="md-usr"
+								name="usr"
+								type="text"
+								autocomplete="username"
+								required
+								placeholder="vd: email@modaura.vn"
+								class="md-input md-input--with-icon"
+							>
+						</div>
 					</div>
-					<div class="md-input-wrap">
+
+					<div>
+						<div class="md-field-head">
+							<label for="md-pwd" class="md-label">Mật khẩu</label>
+							<button type="button" id="md-toggle-forgot" class="md-link-btn">Quên mật khẩu?</button>
+						</div>
+						<div class="md-input-wrap">
+							<input
+								id="md-pwd"
+								name="pwd"
+								type="password"
+								autocomplete="current-password"
+								required
+								placeholder="••••••••"
+								class="md-input md-input--pwd"
+							>
+							<button
+								type="button"
+								id="md-toggle-pwd"
+								aria-label="Hiện mật khẩu"
+								aria-pressed="false"
+								class="md-pwd-toggle"
+							>
+								<svg id="md-eye-open" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+									<path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+									<circle cx="12" cy="12" r="3" />
+								</svg>
+								<svg id="md-eye-closed" style="display:none;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+									<path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.584 10.587a2 2 0 002.828 2.828M9.363 5.365A9.466 9.466 0 0112 5c4.478 0 8.268 2.943 9.542 7a9.73 9.73 0 01-2.063 3.35M6.228 6.228A9.777 9.777 0 002.458 12c1.274 4.057 5.065 7 9.542 7 1.72 0 3.337-.434 4.749-1.199" />
+								</svg>
+							</button>
+						</div>
+					</div>
+
+					<button type="submit" id="md-login-submit" class="md-submit-btn">
+						<svg class="md-spinner" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+							<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.3" stroke-width="3"></circle>
+							<path d="M21 12a9 9 0 00-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"></path>
+						</svg>
+						<span id="md-login-btn-text">Đăng nhập</span>
+					</button>
+				</form>
+
+				<!-- Form quên mật khẩu -->
+				<form id="md-forgot-form" class="md-form is-hidden" novalidate>
+					<p class="md-forgot-note">Nhập email tài khoản để nhận hướng dẫn đặt lại mật khẩu.</p>
+					<div>
+						<label for="md-forgot-email" class="md-label">Email tài khoản</label>
 						<input
-							id="md-pwd"
-							name="pwd"
-							type="password"
-							autocomplete="current-password"
+							id="md-forgot-email"
+							type="email"
 							required
-							placeholder="••••••••"
-							class="md-input md-input--pwd"
+							placeholder="name@example.com"
+							class="md-input"
 						>
-						<button
-							type="button"
-							id="md-toggle-pwd"
-							aria-label="Hiện mật khẩu"
-							aria-pressed="false"
-							class="md-pwd-toggle"
-						>
-							<svg id="md-eye-open" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
-								<path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-								<circle cx="12" cy="12" r="3" />
-							</svg>
-							<svg id="md-eye-closed" style="display:none;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
-								<path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.584 10.587a2 2 0 002.828 2.828M9.363 5.365A9.466 9.466 0 0112 5c4.478 0 8.268 2.943 9.542 7a9.73 9.73 0 01-2.063 3.35M6.228 6.228A9.777 9.777 0 002.458 12c1.274 4.057 5.065 7 9.542 7 1.72 0 3.337-.434 4.749-1.199" />
-							</svg>
+					</div>
+					<div class="md-btn-row">
+						<button type="button" id="md-back-login" class="md-btn-secondary">Quay lại</button>
+						<button type="submit" id="md-forgot-submit" class="md-submit-btn md-submit-btn--terracotta" style="margin-top:0;">
+							Gửi yêu cầu
 						</button>
 					</div>
-				</div>
+				</form>
 
-				<button type="submit" id="md-login-submit" class="md-submit-btn">
-					<svg class="md-spinner" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-						<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.3" stroke-width="3"></circle>
-						<path d="M21 12a9 9 0 00-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"></path>
-					</svg>
-					<span id="md-login-btn-text">Đăng nhập</span>
-				</button>
-			</form>
-
-			<!-- Form quên mật khẩu -->
-			<form id="md-forgot-form" class="md-form is-hidden" novalidate>
-				<p class="md-forgot-note">Nhập email tài khoản để nhận hướng dẫn đặt lại mật khẩu.</p>
-				<div>
-					<label for="md-forgot-email" class="md-label">Email tài khoản</label>
-					<input
-						id="md-forgot-email"
-						type="email"
-						required
-						placeholder="name@example.com"
-						class="md-input"
-					>
+				<div class="md-form-footer">
+					<span>© MODAURA</span>
+					<a href="/shop" class="md-explore-link">
+						<span>Khám phá cửa hàng</span>
+						<span aria-hidden="true">→</span>
+					</a>
 				</div>
-				<div class="md-btn-row">
-					<button type="button" id="md-back-login" class="md-btn-secondary">Quay lại</button>
-					<button type="submit" id="md-forgot-submit" class="md-submit-btn md-submit-btn--terracotta" style="margin-top:0;">
-						Gửi yêu cầu
-					</button>
-				</div>
-			</form>
-
-			<div class="md-form-footer">
-				<span>© MODAURA</span>
-				<a href="/shop" class="md-explore-link">
-					<span>Khám phá cửa hàng</span>
-					<span aria-hidden="true">→</span>
-				</a>
 			</div>
-		</div>
-	</main>
+		</main>
+	</div>
 </div>
 
 <script>
