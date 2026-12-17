@@ -6,9 +6,16 @@ MAX_TOOL_ROUNDS = 3
 
 
 def _default_post(url, headers, payload, timeout):
+	import socket
 	import requests
+	import urllib3.util.connection as urllib3_cn
 
-	resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+	orig_gai = urllib3_cn.allowed_gai_family
+	urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
+	try:
+		resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+	finally:
+		urllib3_cn.allowed_gai_family = orig_gai
 	if resp.status_code >= 400:
 		raise RuntimeError(f"OpenRouter HTTP {resp.status_code}: {resp.text[:300]}")
 	data = resp.json()

@@ -1894,7 +1894,7 @@ frappe.ready(function () {
 				frappe.msgprint({
 					title: "Đã tạo vận đơn GHN",
 					indicator: "green",
-					message: `Đơn <b>${esc(so)}</b> đã được đẩy sang GHN.<br>Mã vận đơn: <b>${esc(d.order_code)}</b><br>Phí vận chuyển dự kiến: <b>${money(d.total_fee)}</b>`,
+					message: `Đơn <b>${esc(so)}</b> đã được đẩy sang GHN.<br>Chi nhánh lấy hàng: <b>${esc(d.branch_name || "")}</b> (Shop ID: <b>${esc(d.shop_id || "")}</b>)<br>Mã vận đơn: <b>${esc(d.order_code)}</b><br>Phí vận chuyển dự kiến: <b>${money(d.total_fee)}</b>`,
 				});
 				loadSection("delivery");
 			}).catch(showErr);
