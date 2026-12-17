@@ -1,5 +1,10 @@
 // Khóa thanh tìm kiếm Awesomebar & tự đưa các vai trò vận hành ra đúng cổng Zero-ERP nếu trượt vào /app
 (function () {
+	const replenishmentUrl = "/#replenishment";
+	document.addEventListener("click", (event) => {
+		if (event.target.closest("[data-replenishment]")) window.location.assign(replenishmentUrl);
+	});
+
 	function targetPortalForRoles() {
 		if (!window.frappe || !frappe.session) return null;
 		const user = frappe.session.user;

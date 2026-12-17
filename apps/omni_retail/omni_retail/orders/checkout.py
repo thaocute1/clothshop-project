@@ -13,6 +13,26 @@ def _cart():
 	return _get_cart_quotation()
 
 
+@frappe.whitelist(methods=["POST"])
+def update_cart(item_code, qty, additional_notes=None, with_items=False):
+	from webshop.webshop.shopping_cart import cart
+
+	# Webshop reads quotation.name after deleting the last line's quotation.
+	if flt(qty) == 0 and not cint(with_items):
+		quotation = _cart()
+		items = quotation.get("items") or []
+		if not any(row.item_code == item_code for row in items):
+			return {"name": quotation.name}
+		if all(row.item_code == item_code for row in items):
+			quotation.flags.ignore_permissions = True
+			with cart.system_permissions():
+				quotation.delete()
+			cart.set_cart_count()
+			return {"name": None}
+
+	return cart.update_cart(item_code, qty, additional_notes, with_items)
+
+
 def _shortages(quotation, warehouse):
 	"""Danh sách mặt hàng trong giỏ không đủ tồn khả dụng tại `warehouse`."""
 	out = []

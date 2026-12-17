@@ -49,8 +49,8 @@ frappe.ready(function () {
 	};
 
 	const ALL_SECTIONS = IS_ADMIN
-		? ["dashboard", "sales", "products", "inventory", "suppliers", "replenishment", "delivery", "finance", "branches", "reports", "users", "system"]
-		: ["dashboard", "sales", "products", "inventory", "suppliers", "replenishment", "delivery", "finance", "branches", "reports"];
+		? ["dashboard", "sales", "products", "inventory", "stock-entry", "suppliers", "replenishment", "delivery", "finance", "branches", "reports", "users", "system"]
+		: ["dashboard", "sales", "products", "inventory", "stock-entry", "suppliers", "replenishment", "delivery", "finance", "branches", "reports"];
 
 	function showErr(err, sec) {
 		const msg = (err && err.message) || "Không thể tải hoặc cập nhật dữ liệu. Vui lòng thử lại.";
@@ -146,6 +146,9 @@ frappe.ready(function () {
 	function setActiveSection(sec, pushHash = true) {
 		if (!ALL_SECTIONS.includes(sec)) sec = "dashboard";
 		state.section = sec;
+		$("#adm-report-filters").toggle(sec !== "replenishment" && sec !== "stock-entry");
+		$("#adm-export-xlsx-btn, #adm-export-pdf-btn").toggle(sec !== "stock-entry");
+		$("#purchase-plans").toggleClass("hidden", sec !== "replenishment");
 		$(".adm-panel").addClass("hidden");
 		$(`#panel-${sec}`).removeClass("hidden");
 		$("[data-portal-nav]").removeClass("is-active");
@@ -189,6 +192,10 @@ frappe.ready(function () {
 				});
 				state.cache.inventory = r.message || {};
 				renderInventory(state.cache.inventory);
+			} else if (sec === "stock-entry") {
+				const r = await frappe.call({ method: "omni_retail.admin_console.get_stock_transfers" });
+				state.cache.transfers = r.message || [];
+				renderTransfers();
 			} else if (sec === "suppliers") {
 				const r = await frappe.call({
 					method: "omni_retail.admin_console.get_suppliers_module",
@@ -203,10 +210,11 @@ frappe.ready(function () {
 				state.cache.suppliers = r.message || {};
 				renderSuppliers(state.cache.suppliers);
 			} else if (sec === "replenishment") {
+				$("#purchase-plans").trigger("plans:refresh");
 				const r = await frappe.call({
 					method: "omni_retail.admin_console.get_ai_replenishment_module",
 					args: {
-						store: state.repStore || state.store || undefined,
+						store: state.repStore || undefined,
 						supplier: state.repSupplier || undefined,
 						priority: state.repPriority || "all",
 						search: state.repSearch || "",
@@ -977,6 +985,83 @@ frappe.ready(function () {
 	// =========================================================================
 	// 4. RENDER KHO VẬN
 	// =========================================================================
+	function renderTransfers() {
+		const rows = state.cache.transfers;
+		const labels = ["Nháp", "Đã ghi sổ", "Đã hủy"];
+		const tones = ["warning", "success", "danger"];
+		const query = (state.transferSearch || "").trim().toLowerCase();
+		const status = state.transferStatus || "";
+		const matches = rows.filter(r => {
+			if (status && String(r.status) !== status) return false;
+			return !query || r.name.toLowerCase().includes(query) || r.lines.some(l =>
+				[l.code, l.name, l.source, l.target].join(" ").toLowerCase().includes(query));
+		});
+		const pg = paginateArr(matches, state.transferPage, 10);
+		const warehouses = (r, key) => [...new Set(r.lines.map(l => l[key]).filter(Boolean))].join(", ") || "—";
+		const stats = [["Tổng phiếu", rows.length], ...labels.map((label, i) => [label, rows.filter(r => r.status === i).length])];
+		$("#panel-stock-entry").html(`
+			<div class="flex flex-wrap items-center justify-between gap-3">
+				<h2 class="text-xl font-extrabold m-0">Yêu cầu chuyển hàng</h2>
+				${IS_ADMIN ? '<a class="md-btn md-btn-secondary" href="/app/stock-entry">Tất cả phiếu kho ↗</a>' : ""}
+			</div>
+			<div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+				${stats.map(([label, count]) => `<div class="md-kpi-card">
+					<span class="md-kpi-label">${label}</span><strong class="md-kpi-value">${num(count)}</strong>
+				</div>`).join("")}
+			</div>
+			<div class="md-card p-4 sm:p-5 space-y-4">
+				<form id="transfer-filters" class="flex flex-wrap gap-3">
+					<input class="md-input flex-1 min-w-0 w-full" type="search" name="search" aria-label="Tìm phiếu chuyển hàng" placeholder="Mã phiếu, SKU, sản phẩm hoặc kho">
+					<select class="md-select" name="status" aria-label="Trạng thái phiếu">
+						<option value="">Tất cả trạng thái</option>
+						${labels.map((label, i) => `<option value="${i}">${label}</option>`).join("")}
+					</select>
+					<button class="md-btn md-btn-primary" type="submit">Tìm kiếm</button>
+					<button class="md-btn md-btn-secondary" type="reset">Xóa lọc</button>
+				</form>
+				<div class="md-table-wrap">
+					<table class="md-table">
+						<thead><tr><th>Mã phiếu</th><th>Ngày ghi sổ</th><th>Kho đi</th><th>Kho đến</th><th>Số SKU</th><th>Trạng thái</th></tr></thead>
+						<tbody>${pg.items.map((r, i) => `<tr>
+							<td><button type="button" class="transfer-toggle font-bold underline underline-offset-4 whitespace-nowrap" aria-expanded="false" aria-controls="transfer-lines-${i}">${esc(r.name)}</button></td>
+							<td class="whitespace-nowrap">${esc(r.date)}</td>
+							<td>${esc(warehouses(r, "source"))}</td><td>${esc(warehouses(r, "target"))}</td>
+							<td>${new Set(r.lines.map(l => l.code)).size}</td>
+							<td><span class="md-badge md-badge-${tones[r.status]}">${labels[r.status]}</span></td>
+						</tr>
+						<tr id="transfer-lines-${i}" hidden><td colspan="6">
+							<div class="flex justify-between items-center mb-3">
+								<strong>Chi tiết ${esc(r.name)}</strong>
+								${IS_ADMIN ? `<a class="md-btn md-btn-sm md-btn-secondary" href="/app/stock-entry/${encodeURIComponent(r.name)}">Mở phiếu gốc ↗</a>` : ""}
+							</div>
+							<div class="md-table-wrap max-h-96"><table class="md-table">
+								<thead><tr><th>SKU</th><th>Sản phẩm</th><th>Kho đi</th><th>Kho đến</th><th class="text-right">Số lượng</th></tr></thead>
+								<tbody>${r.lines.map(l => `<tr><td>${esc(l.code)}</td><td>${esc(l.name)}</td>
+									<td>${esc(l.source)}</td><td>${esc(l.target)}</td>
+									<td class="text-right whitespace-nowrap font-bold">${Number(l.qty).toLocaleString("vi-VN")} ${esc(l.uom)}</td></tr>`).join("")}</tbody>
+							</table></div>
+						</td></tr>`).join("") || '<tr><td colspan="6" class="text-center">Không có phiếu chuyển hàng phù hợp.</td></tr>'}</tbody>
+					</table>
+				</div>
+				${pagerHtml("transferPage", pg)}
+			</div>`);
+		$("#transfer-filters [name=search]").val(state.transferSearch || "");
+		$("#transfer-filters [name=status]").val(status);
+	}
+
+	$root.on("submit reset", "#transfer-filters", function (e) {
+		e.preventDefault();
+		state.transferSearch = e.type === "reset" ? "" : this.elements.search.value.trim();
+		state.transferStatus = e.type === "reset" ? "" : this.elements.status.value;
+		state.transferPage = 1;
+		renderTransfers();
+	});
+	$root.on("click", ".transfer-toggle", function () {
+		const lines = document.getElementById(this.getAttribute("aria-controls"));
+		lines.hidden = !lines.hidden;
+		this.setAttribute("aria-expanded", String(!lines.hidden));
+	});
+
 	function renderInventory(d) {
 		const s = d.summary || {};
 		const rows = d.rows || [];
@@ -1176,83 +1261,89 @@ frappe.ready(function () {
 		const s = d.summary || {};
 		const recs = d.recommendations || [];
 		const fltOpts = d.filters || {};
-		const prioBadge = (p) => {
-			if (p === "Khẩn cấp") return "bg-[#FCEEEE] text-[#C24141]";
-			if (p === "Cao") return "bg-[#FBF0EC] text-[#C86446]";
-			if (p === "Trung bình") return "bg-[#EEF4FA] text-[#1B2A4A]";
-			return "bg-[#F2ECE3] text-[#5A657C]";
-		};
-		const confBadge = (c) => {
-			if (c === "Cao") return "text-[#2E7D5B]";
-			if (c === "Trung bình") return "text-[#1B2A4A]";
-			return "text-[#9A6418]";
-		};
+		const prioBadge = (p) => ({
+			"Khẩn cấp": "md-badge-danger", "Cao": "md-badge-terracotta", "Trung bình": "md-badge-info",
+		}[p] || "md-badge-neutral");
+		const confBadge = (c) => c === "Cao" ? "text-[#2E7D5B]" : c === "Thấp" ? "text-[#9A6418]" : "text-[#1B2A4A]";
+		const metrics = [
+			["SKU đã phân tích", num(s.total_skus_analyzed), "navy"],
+			["SKU cần nhập", num(s.recommended_count), "navy"],
+			["Ưu tiên cao hoặc khẩn cấp", num(s.urgent_count), "danger"],
+			["Số lượng đề xuất", num(s.total_suggested_qty), "success"],
+			["Chi phí dự kiến", money(s.estimated_cost), "terracotta"],
+		];
 
 		$("#panel-replenishment").html(`
-			<div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
-				<div class="cs-card p-4"><div class="text-sm font-bold text-[#5A657C]">SKU phân tích</div><div class="text-2xl font-extrabold cs-num mt-1">${num(s.total_skus_analyzed)}</div></div>
-				<div class="cs-card p-4"><div class="text-sm font-bold text-[#5A657C]">SKU đề xuất nhập</div><div class="text-2xl font-extrabold text-[#1B2A4A] cs-num mt-1">${num(s.recommended_count)}</div></div>
-				<div class="cs-card p-4"><div class="text-sm font-bold text-[#5A657C]">Mức độ Khẩn / Cao</div><div class="text-2xl font-extrabold text-[#C24141] cs-num mt-1">${num(s.urgent_count)}</div></div>
-				<div class="cs-card p-4"><div class="text-sm font-bold text-[#5A657C]">Tổng SL đề xuất</div><div class="text-2xl font-extrabold text-[#2E7D5B] cs-num mt-1">${num(s.total_suggested_qty)} SP</div></div>
-				<div class="cs-card p-4"><div class="text-sm font-bold text-[#5A657C]">Ngân sách nhập dự kiến</div><div class="text-2xl font-extrabold text-[#C86446] cs-num mt-1">${money(s.estimated_cost)}</div></div>
-			</div>
-
-			<div class="cs-card p-4 bg-blue-50/50 border border-blue-200 flex flex-wrap items-center justify-between gap-3 text-sm">
+			<div class="flex flex-wrap items-center justify-between gap-3">
 				<div>
-					<b>Minh bạch dự báo AI (cập nhật ${esc(d.as_of || "")}):</b> Kỳ dự báo <b>${d.cover_days || 30} ngày</b> + lead time.
-					${s.insufficient_data_count ? `<span class="text-[#9A6418] font-semibold"> Có ${s.insufficient_data_count} SKU chưa đủ lịch sử bán (độ tin cậy Thấp, tham chiếu ngưỡng an toàn).</span>` : ""}
-					<div class="text-xs text-[#5A657C] mt-0.5">Hệ thống chỉ tạo <b>Đơn đặt hàng (PO) Nháp</b> khi quản lý có thẩm quyền rà soát và phê duyệt — không tự động đặt hàng.</div>
+					<h2 class="text-xl font-extrabold">Đề xuất nhập hàng AI</h2>
+					<p class="md-kpi-meta mt-1">Cập nhật ${esc(d.as_of)} · Dự báo cho ${num(d.cover_days || 30)} ngày và thời gian giao hàng</p>
 				</div>
-				<button type="button" id="rep-create-po-btn" class="cs-btn cs-btn-sm cs-btn-success">Tạo Đơn đặt hàng (Nháp) từ các dòng đã chọn</button>
+				<button type="button" id="rep-create-po-btn" class="md-btn md-btn-primary">Tạo đơn nháp</button>
 			</div>
-
-			<div class="cs-card p-5 space-y-4">
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<div class="flex flex-wrap items-center gap-2">
-						<input id="rep-search-inp" type="text" value="${esc(state.repSearch)}" placeholder="Tìm SKU / tên / NCC..." class="min-h-[40px] px-3 text-sm border border-[#D4C8B8] rounded-xl w-52">
-						<select id="rep-store-sel" class="min-h-[40px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white">
-							<option value="">Toàn hệ thống (ưu tiên kho thiếu nhất)</option>
+			<div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
+				${metrics.map(([label, value, tone]) => `<div class="md-kpi-card min-w-0 last:col-span-2 md:last:col-span-1">
+					<span class="md-kpi-label">${label}</span>
+					<strong class="md-kpi-value break-words" style="color:var(--md-${tone})">${esc(value)}</strong>
+				</div>`).join("")}
+			</div>
+			<div class="md-card p-4 sm:p-5 space-y-4 min-w-0">
+				<form id="rep-filters" class="flex flex-wrap items-end gap-3">
+					<label class="flex flex-col gap-1 flex-auto min-w-0 text-sm font-semibold">Sản phẩm
+						<input id="rep-search-inp" type="search" value="${esc(state.repSearch)}" placeholder="Mã SKU, tên hoặc nhà cung cấp" class="md-input min-w-0">
+					</label>
+					<label class="flex flex-col gap-1 flex-auto min-w-0 text-sm font-semibold">Kho / chi nhánh
+						<select id="rep-store-sel" class="md-select min-w-0">
+							<option value="">Toàn hệ thống</option>
 							${(fltOpts.stores || []).map((st) => `<option value="${esc(st.value)}" ${state.repStore === st.value ? "selected" : ""}>${esc(st.label)}</option>`).join("")}
 						</select>
-						<select id="rep-sup-sel" class="min-h-[40px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white">
+					</label>
+					<label class="flex flex-col gap-1 flex-auto min-w-0 text-sm font-semibold">Nhà cung cấp
+						<select id="rep-sup-sel" class="md-select min-w-0">
 							<option value="">Tất cả nhà cung cấp</option>
 							${(fltOpts.suppliers || []).map((sp) => `<option value="${esc(sp)}" ${state.repSupplier === sp ? "selected" : ""}>${esc(sp)}</option>`).join("")}
 						</select>
-						<select id="rep-prio-sel" class="min-h-[40px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white">
+					</label>
+					<label class="flex flex-col gap-1 flex-auto min-w-0 text-sm font-semibold">Mức ưu tiên
+						<select id="rep-prio-sel" class="md-select min-w-0">
 							<option value="all" ${state.repPriority === "all" ? "selected" : ""}>Tất cả mức ưu tiên</option>
 							${(fltOpts.priorities || []).map((p) => `<option value="${esc(p)}" ${state.repPriority === p ? "selected" : ""}>${esc(p)}</option>`).join("")}
 						</select>
-						<button type="button" id="rep-filter-go" class="cs-btn cs-btn-sm cs-btn-primary">Phân tích lại</button>
-					</div>
+					</label>
+					<button type="submit" class="md-btn md-btn-secondary">Áp dụng</button>
+				</form>
+				<div class="flex flex-wrap justify-between items-center gap-2">
+					<strong id="rep-selection" aria-live="polite"></strong>
+					${s.insufficient_data_count ? `<span class="md-badge md-badge-warning">${num(s.insufficient_data_count)} SKU thiếu lịch sử bán</span>` : ""}
 				</div>
-				<div class="overflow-x-auto">
-					<table class="w-full text-sm">
+				<div class="md-table-wrap">
+					<table class="md-table min-w-[1080px]">
 						<thead>
 							<tr class="border-b border-[#E5DDD2] text-left text-[#5A657C]">
-								<th class="py-2 w-8"><input type="checkbox" id="rep-check-all"></th>
+								<th class="py-2 w-8"><input type="checkbox" id="rep-check-all" aria-label="Chọn tất cả"></th>
 								<th class="py-2">Sản phẩm</th>
-								<th class="py-2 text-right">Tồn hiện tại (Thực)</th>
-								<th class="py-2 text-right">Nhu cầu dự báo (AI)</th>
+								<th class="py-2 text-right">Tồn kho</th>
+								<th class="py-2 text-right">Dự báo</th>
 								<th class="py-2 text-right">Đề xuất nhập</th>
-								<th class="py-2">NCC &amp; Thời điểm</th>
-								<th class="py-2">Ưu tiên &amp; Độ tin cậy</th>
-								<th class="py-2">Lý do AI</th>
+								<th class="py-2">Nhà cung cấp</th>
+								<th class="py-2">Ưu tiên</th>
+								<th class="py-2">Cơ sở đề xuất</th>
 							</tr>
 						</thead>
 						<tbody>
-							${!recs.length ? '<tr><td colspan="8" class="py-8 text-center text-[#2E7D5B] font-bold">Hiện không có sản phẩm nào cần bổ sung thêm theo ngưỡng phân tích.</td></tr>' :
+							${!recs.length ? '<tr><td colspan="8" class="py-8 text-center text-[#2E7D5B] font-bold">Không có đề xuất phù hợp với bộ lọc.</td></tr>' :
 							recs.map((r) => {
 								const qtyVal = state.repEdits[r.item_code] !== undefined ? state.repEdits[r.item_code] : r.suggested_qty;
 								const checked = state.repSelected[r.item_code] !== undefined ? state.repSelected[r.item_code] : (r.priority === "Khẩn cấp" || r.priority === "Cao");
 								return `<tr class="border-b border-[#E5DDD2]">
-									<td class="py-2.5"><input type="checkbox" class="rep-row-chk" data-code="${esc(r.item_code)}" ${checked ? "checked" : ""}></td>
+									<td class="py-2.5"><input type="checkbox" class="rep-row-chk" aria-label="Chọn ${esc(r.item_code)}" data-code="${esc(r.item_code)}" ${checked ? "checked" : ""}></td>
 									<td class="py-2.5"><div class="font-bold text-[#1B2A4A]">${esc(r.item_name)}</div><div class="text-xs text-[#5A657C]">${esc(r.item_code)} · Thiếu nhất: <b>${esc(r.target_store_label)}</b></div></td>
 									<td class="py-2.5 text-right cs-num"><div class="font-extrabold">${num(r.current_stock)} SP</div><div class="text-[11px] text-[#5A657C]">Đang về PO: ${num(r.on_order)}</div></td>
 									<td class="py-2.5 text-right cs-num"><div class="font-bold text-[#1B2A4A]">${r.forecast_demand} SP</div><div class="text-[11px] text-[#5A657C]">~${r.daily_rate}/ngày (x${r.seasonal_factor})</div></td>
-									<td class="py-2.5 text-right"><input type="number" min="0" step="1" class="rep-qty-inp w-20 min-h-[36px] px-2 text-right font-extrabold border border-[#D4C8B8] rounded-lg cs-num" data-code="${esc(r.item_code)}" value="${qtyVal}"></td>
+									<td class="py-2.5 text-right"><input type="number" aria-label="Số lượng nhập ${esc(r.item_code)}" min="0" step="1" class="rep-qty-inp md-input w-20 text-right cs-num" data-code="${esc(r.item_code)}" value="${qtyVal}"></td>
 									<td class="py-2.5 text-xs"><div><b>${esc(r.supplier || "Chưa gán NCC")}</b></div><div class="text-[#5A657C]">Nhập trước ${esc(r.order_by_date)} (LT ${r.lead_time_days}d)</div></td>
-									<td class="py-2.5 text-xs"><span class="px-2 py-0.5 rounded-full font-bold ${prioBadge(r.priority)}">${esc(r.priority)}</span><div class="font-bold mt-1 ${confBadge(r.confidence)}">Tin cậy: ${esc(r.confidence)} (${r.confidence_pct}%)</div></td>
-									<td class="py-2.5 text-xs text-[#5A657C] max-w-xs">${esc(r.reason)}${r.insufficient_data ? `<div class="text-[#9A6418] font-semibold mt-0.5">${esc(r.confidence_note)}</div>` : ""}</td>
+									<td class="py-2.5 text-xs"><span class="md-badge ${prioBadge(r.priority)}">${esc(r.priority)}</span><div class="font-bold mt-1 ${confBadge(r.confidence)}">Tin cậy: ${esc(r.confidence)} (${r.confidence_pct}%)</div></td>
+									<td class="py-2.5 text-xs text-[#5A657C] min-w-[210px]">${esc(r.reason)}${r.insufficient_data ? `<div class="text-[#9A6418] font-semibold mt-0.5">${esc(r.confidence_note)}</div>` : ""}</td>
 								</tr>`;
 							}).join("")}
 						</tbody>
@@ -1260,6 +1351,16 @@ frappe.ready(function () {
 				</div>
 			</div>
 		`);
+		syncRepSelection();
+	}
+
+	function syncRepSelection() {
+		const rows = $(".rep-row-chk");
+		const count = rows.filter(":checked").length;
+		$("#rep-check-all").prop("checked", count > 0 && count === rows.length)
+			.prop("indeterminate", count > 0 && count < rows.length);
+		$("#rep-selection").text(`Đã chọn ${count} / ${rows.length} SKU`);
+		$("#rep-create-po-btn").prop("disabled", !count);
 	}
 
 	// =========================================================================
@@ -1494,7 +1595,7 @@ frappe.ready(function () {
 							<option value="inventory" ${state.reportType === "inventory" ? "selected" : ""}>Tồn kho chi nhánh</option>
 							<option value="suppliers" ${state.reportType === "suppliers" ? "selected" : ""}>Nhà cung cấp &amp; Công nợ</option>
 							<option value="promotions" ${state.reportType === "promotions" ? "selected" : ""}>Hiệu quả Khuyến mãi &amp; Coupon</option>
-							<option value="replenishment" ${state.reportType === "replenishment" ? "selected" : ""}>AI Đề xuất nhập hàng</option>
+							<option value="replenishment" ${state.reportType === "replenishment" ? "selected" : ""}>Đề xuất nhập hàng AI</option>
 							<option value="cod" ${state.reportType === "cod" ? "selected" : ""}>Đối soát COD</option>
 							<option value="staff" ${state.reportType === "staff" ? "selected" : ""}>Hiệu suất Nhân viên</option>
 						</select>
@@ -1672,14 +1773,16 @@ frappe.ready(function () {
 
 	async function openAiDrawer() {
 		state.aiOpen = true;
+		$("#adm-ai-open-btn").attr("aria-expanded", "true").hide();
 		$("#adm-ai-drawer").removeClass("hidden");
+		$("#adm-ai-input").trigger("focus");
 		renderAiMessages();
 		if (!state.aiPromptsLoaded) {
 			try {
 				const r = await frappe.call({ method: "omni_retail.assistant.api.get_assistant_context", args: { route: "boss" } });
 				const ctx = r.message || {};
 				state.aiPromptsLoaded = true;
-				$("#adm-ai-subtitle").text(ctx.ai_ready ? "AI OpenRouter + Truy vấn ERP trực tiếp" : "Truy vấn ERP trực tiếp (Read-only)");
+				$("#adm-ai-subtitle").text(ctx.ai_ready ? "Trợ lý AI và tra cứu ERP" : "Truy vấn ERP trực tiếp (Read-only)");
 				$("#adm-ai-prompts").html(
 					(ctx.quick_prompts || [])
 						.map((p) => `<button type="button" class="adm-ai-chip px-2.5 py-1 rounded-full text-xs font-bold bg-white border border-[#D4C8B8] text-[#1B2A4A] hover:bg-[#F2ECE3]" data-msg="${esc(p.message || p.label)}" data-guide="${esc(p.guide_id || "")}">${esc(p.label)}</button>`)
@@ -1726,14 +1829,14 @@ frappe.ready(function () {
 	// GLOBAL & SECTION EVENTS
 	// =========================================================================
 	function downloadReport(kind) {
-		const rt = state.section === "reports" ? state.reportType : "summary";
+		const rt = state.section === "replenishment" ? "replenishment" : state.section === "reports" ? state.reportType : "summary";
 		const endpoint = kind === "xlsx" ? "omni_retail.admin_console.export_admin_report_xlsx" : "omni_retail.admin_console.export_admin_report_pdf";
 		const qs = $.param({
 			report_type: rt,
 			preset: state.preset,
 			from_date: state.preset === "custom" ? state.fromDate : "",
 			to_date: state.preset === "custom" ? state.toDate : "",
-			store: state.store || "",
+			store: state.section === "replenishment" ? state.repStore : state.store || "",
 		});
 		window.open(`/api/method/${endpoint}?${qs}`, "_blank");
 	}
@@ -1760,7 +1863,15 @@ frappe.ready(function () {
 	});
 
 	$("#adm-ai-open-btn").on("click", openAiDrawer);
-	$("#adm-ai-close").on("click", () => { state.aiOpen = false; $("#adm-ai-drawer").addClass("hidden"); });
+	function closeAiDrawer() {
+		state.aiOpen = false;
+		$("#adm-ai-drawer").addClass("hidden");
+		$("#adm-ai-open-btn").attr("aria-expanded", "false").show().trigger("focus");
+	}
+	$("#adm-ai-close").on("click", closeAiDrawer);
+	$(document).on("keydown", (event) => {
+		if (state.aiOpen && event.key === "Escape") closeAiDrawer();
+	});
 	$("#adm-ai-prompts").on("click", ".adm-ai-chip", function () {
 		sendAiQuestion($(this).data("msg"), $(this).data("guide"));
 	});
@@ -1803,6 +1914,7 @@ frappe.ready(function () {
 		state[key] = pg;
 		if (state.section === "sales" && state.cache.sales) renderSales(state.cache.sales);
 		if (state.section === "products" && state.cache.products) renderProducts(state.cache.products);
+		if (state.section === "stock-entry" && state.cache.transfers) renderTransfers();
 		if (state.section === "inventory" && state.cache.inventory) renderInventory(state.cache.inventory);
 		if (state.section === "suppliers" && state.cache.suppliers) renderSuppliers(state.cache.suppliers);
 	});
@@ -1959,7 +2071,7 @@ frappe.ready(function () {
 		const plan = $(this).data("plan");
 		frappe.confirm("Duyệt kế hoạch nhập hàng và tạo đơn đặt hàng NCC?", () => {
 			frappe.call({ method: "omni_retail.boss_hub.boss_approve_purchase_plan", args: { plan_name: plan }, freeze: true })
-				.then(() => { frappe.show_alert({ message: "Đã duyệt kế hoạch nhập hàng", indicator: "green" }); loadSection("inventory"); })
+				.then(() => { frappe.show_alert({ message: "Đã duyệt kế hoạch nhập hàng", indicator: "green" }); loadSection(state.section); })
 				.catch(showErr);
 		});
 	});
@@ -1967,7 +2079,7 @@ frappe.ready(function () {
 		const plan = $(this).data("plan");
 		frappe.confirm("Từ chối kế hoạch nhập hàng này?", () => {
 			frappe.call({ method: "omni_retail.boss_hub.boss_reject_purchase_plan", args: { plan_name: plan } })
-				.then(() => { frappe.show_alert({ message: "Đã từ chối kế hoạch", indicator: "orange" }); loadSection("inventory"); })
+				.then(() => { frappe.show_alert({ message: "Đã từ chối kế hoạch", indicator: "orange" }); loadSection(state.section); })
 				.catch(showErr);
 		});
 	});
@@ -2036,7 +2148,8 @@ frappe.ready(function () {
 	});
 
 	// AI Replenishment interactions
-	$root.on("click", "#rep-filter-go", function () {
+	$root.on("submit", "#rep-filters", function (e) {
+		e.preventDefault();
 		state.repSearch = $("#rep-search-inp").val() || "";
 		state.repStore = $("#rep-store-sel").val() || "";
 		state.repSupplier = $("#rep-sup-sel").val() || "";
@@ -2048,6 +2161,7 @@ frappe.ready(function () {
 	});
 	$root.on("change", ".rep-row-chk", function () {
 		state.repSelected[$(this).data("code")] = $(this).is(":checked");
+		syncRepSelection();
 	});
 	$root.on("change", "#rep-check-all", function () {
 		const checked = $(this).is(":checked");
@@ -2055,6 +2169,7 @@ frappe.ready(function () {
 			$(this).prop("checked", checked);
 			state.repSelected[$(this).data("code")] = checked;
 		});
+		syncRepSelection();
 	});
 	$root.on("click", "#rep-create-po-btn", function () {
 		const recs = (state.cache.replenishment && state.cache.replenishment.recommendations) || [];
@@ -2231,7 +2346,9 @@ frappe.ready(function () {
 			.catch(showErr);
 	});
 
-	// Init from hash
-	const initHash = (window.location.hash || "").replace("#", "");
-	setActiveSection(ALL_SECTIONS.includes(initHash) ? initHash : "dashboard", false);
+	function openHashSection() {
+		setActiveSection(window.location.hash.slice(1), false);
+	}
+	window.addEventListener("hashchange", openHashSection);
+	openHashSection();
 });

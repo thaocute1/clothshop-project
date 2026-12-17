@@ -407,7 +407,7 @@ def _get_stores():
 	return stores
 
 
-def _ensure_pos_opening_entry(store, first_invoice_date):
+def _ensure_pos_opening_entry(store, first_invoice_date, fallback_cashier="Administrator"):
 	profile = frappe.get_doc("POS Profile", store.pos_profile)
 	existing = frappe.get_all(
 		"POS Opening Entry",
@@ -430,7 +430,7 @@ def _ensure_pos_opening_entry(store, first_invoice_date):
 	)
 	cashier = next((row.user for row in cashiers if row.default), None)
 	if not cashier:
-		cashier = cashiers[0].user if cashiers else "Administrator"
+		cashier = cashiers[0].user if cashiers else fallback_cashier
 	start = get_datetime(f"{first_invoice_date} 08:00:00")
 	opening = frappe.get_doc(
 		{
@@ -928,7 +928,7 @@ class _ItemPicker:
 		return [pool.pop() for _ in range(count)]
 
 
-def _create_order(index, spec, customer, stores, picker, company, central_warehouse):
+def _create_order(index, spec, customer, stores, picker, company, central_warehouse, marker=None):
 	address = _ensure_customer_address(customer, spec["customer"] + 1)
 	city = CUSTOMERS[spec["customer"]][3]
 	is_pickup = spec["delivery"] == DELIVERY_PICKUP
@@ -946,7 +946,7 @@ def _create_order(index, spec, customer, stores, picker, company, central_wareho
 			"order_type": "Shopping Cart",
 			"transaction_date": order_date,
 			"delivery_date": delivery_date,
-			"po_no": _order_marker(index),
+			"po_no": marker or _order_marker(index),
 			"customer_address": address.name,
 			"shipping_address_name": address.name,
 			"address_display": address_display,

@@ -80,6 +80,9 @@ def run_chat_with_tools(
 			"temperature": 0.25,
 			"max_tokens": 1200,
 		}
+		# The portal keeps only text history between tool-assisted turns.
+		if base_url.rstrip("/") == "https://api.deepseek.com":
+			payload["thinking"] = {"type": "disabled"}
 		if tools:
 			payload["tools"] = tools
 			payload["tool_choice"] = "auto"

@@ -108,8 +108,9 @@ def _admin_nav_groups(is_admin):
 				{"key": "sales", "label": "Kinh doanh", "href": "#sales", "icon": "pos"},
 				{"key": "products", "label": "Sản phẩm", "href": "#products", "icon": "tag"},
 				{"key": "inventory", "label": "Kho vận", "href": "#inventory", "icon": "box"},
+				{"key": "stock-entry", "label": "Yêu cầu chuyển hàng", "href": "#stock-entry", "icon": "truck"},
 				{"key": "suppliers", "label": "Nhà cung cấp", "href": "#suppliers", "icon": "store"},
-				{"key": "replenishment", "label": "AI Đề xuất nhập", "href": "#replenishment", "icon": "clipboard"},
+				{"key": "replenishment", "label": "Kế hoạch mua hàng AI", "href": "#replenishment", "icon": "clipboard"},
 				{"key": "delivery", "label": "Giao hàng & COD", "href": "#delivery", "icon": "truck"},
 			],
 		},
@@ -188,6 +189,7 @@ def build_portal_context(context, active_nav, page_title, allowed_roles, current
 			{"key": "dashboard", "label": "Dashboard", "href": "#dashboard", "icon": "chart"},
 			{"key": "sales", "label": "Kinh doanh", "href": "#sales", "icon": "pos"},
 			{"key": "inventory", "label": "Kho vận", "href": "#inventory", "icon": "box"},
+			{"key": "stock-entry", "label": "Chuyển hàng", "href": "#stock-entry", "icon": "truck"},
 			{"key": "delivery", "label": "Giao hàng", "href": "#delivery", "icon": "truck"},
 		]
 		if is_boss_console
@@ -197,4 +199,5 @@ def build_portal_context(context, active_nav, page_title, allowed_roles, current
 	context.portal_active_nav = admin_nav_map.get(active_nav, active_nav) if (is_admin or is_boss_console) else active_nav
 	context.portal_is_shipper = ROLE_SHIPPER in roles and "System Manager" not in roles
 	context.portal_is_admin = is_admin
+	context.can_run_forecast = is_admin or ROLE_WAREHOUSE_MANAGER in roles
 	return context

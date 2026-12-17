@@ -594,7 +594,7 @@ def _get_purchase_plans_status():
 		lines.append("- Hiện không có `Purchase Plan` nào ở trạng thái `Chờ duyệt` hoặc `Đã tạo PO`.")
 
 	actions = [
-		{"label": "Kế hoạch mua hàng (AI)", "route": ["List", "Purchase Plan"]},
+		{"label": "Kế hoạch mua hàng AI", "url": "/#replenishment"},
 		{"label": "Đơn đặt hàng (PO)", "route": ["List", "Purchase Order"]},
 	]
 	if plans:
@@ -1291,7 +1291,7 @@ def _get_daily_briefing(roles=None):
 		tp_cnt = frappe.db.count("Transfer Plan", {"docstatus": 0})
 		lines.append(f"- **Kho & Mua hàng:** {pp_cnt} Kế hoạch mua hàng (AI) chờ duyệt · {tp_cnt} Phiếu chuyển kho đang Nháp.")
 		data.update({"pending_purchase_plans": pp_cnt, "draft_transfer_plans": tp_cnt})
-		actions.append({"label": "Kế hoạch mua hàng (AI)", "route": ["List", "Purchase Plan"]})
+		actions.append({"label": "Kế hoạch mua hàng AI", "url": "/#replenishment"})
 
 	if caps["manager"]:
 		cod = _get_cod_pending_remittance()["data"]
