@@ -1,4 +1,4 @@
-/* MODAURA ERP Interactive SVG Charts (Zero External Dependencies, Tooltip & Responsive) */
+/* MODAURA Design System Interactive SVG Charts (Zero External Dependencies, Tooltip & Responsive) */
 (function (global) {
 	const esc = (v) =>
 		String(v == null ? "" : v)
@@ -34,8 +34,8 @@
 			el = document.createElement("div");
 			el.id = "modaura-chart-tooltip";
 			el.style.cssText =
-				"position:fixed;z-index:9999;pointer-events:none;display:none;background:#0F172A;color:#FFF;" +
-				"padding:8px 12px;border-radius:10px;font-size:12px;line-height:1.45;box-shadow:0 8px 24px rgba(15,23,42,.28);max-width:280px;";
+				"position:fixed;z-index:9999;pointer-events:none;display:none;background:#1B2A4A;color:#FFFFFF;" +
+				"padding:8px 12px;border-radius:10px;font-size:12px;line-height:1.45;box-shadow:0 8px 24px rgba(27,42,74,.28);max-width:280px;";
 			document.body.appendChild(el);
 		}
 		return el;
@@ -63,13 +63,13 @@
 	}
 
 	function renderEmpty(el, msg) {
-		el.innerHTML = `<div class="py-10 text-center text-sm text-[#475569] bg-slate-50 rounded-xl border border-dashed border-slate-200">${esc(
+		el.innerHTML = `<div class="md-empty-state text-sm">${esc(
 			msg || "Chưa có dữ liệu phát sinh trong bộ lọc hiện tại."
 		)}</div>`;
 	}
 
 	function renderLegend(series) {
-		return `<div class="flex flex-wrap items-center gap-3 text-xs font-bold text-[#475569] mb-2">
+		return `<div class="flex flex-wrap items-center gap-3 text-xs font-bold text-[#5A657C] mb-2">
 			${series
 				.map(
 					(s) =>
@@ -109,8 +109,8 @@
 		for (let g = 0; g <= 4; g++) {
 			const y = pad.t + plotH - (plotH * g) / 4;
 			const v = (maxVal * g) / 4;
-			grid += `<line x1="${pad.l}" y1="${y}" x2="${W - pad.r}" y2="${y}" stroke="#E2E8F0" stroke-dasharray="3 3"/>`;
-			grid += `<text x="${pad.l - 6}" y="${y + 4}" text-anchor="end" fill="#64748B" font-size="10">${esc(shortAxisVal(v))}</text>`;
+			grid += `<line x1="${pad.l}" y1="${y}" x2="${W - pad.r}" y2="${y}" stroke="#E5DDD2" stroke-dasharray="3 3"/>`;
+			grid += `<text x="${pad.l - 6}" y="${y + 4}" text-anchor="end" fill="#8A94A6" font-size="10">${esc(shortAxisVal(v))}</text>`;
 		}
 
 		let bars = "";
@@ -134,11 +134,84 @@
 			tipLines.push(`<div style="border-top:1px solid rgba(255,255,255,.2);margin-top:4px;padding-top:3px">Tổng: <b>${esc(fmtVal(totals[i], unit))}</b></div>`);
 			bars += `<rect x="${(pad.l + i * slotW).toFixed(1)}" y="${pad.t}" width="${slotW.toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:pointer" data-chart-tip="${esc(tipLines.join(""))}"/>`;
 			if (i % stepLabel === 0 || i === labels.length - 1) {
-				bars += `<text x="${(pad.l + i * slotW + slotW / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#475569" font-size="10">${esc(shortLabel(lbl))}</text>`;
+				bars += `<text x="${(pad.l + i * slotW + slotW / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#5A657C" font-size="10">${esc(shortLabel(lbl))}</text>`;
 			}
 		});
 
 		el.innerHTML = `${renderLegend(series)}<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto overflow-visible">${grid}${bars}</svg>`;
+		bindTooltips(el);
+	}
+
+	function renderComboBarLineChart(target, cfg) {
+		const el = typeof target === "string" ? document.getElementById(target) : target;
+		if (!el) return;
+		const labels = cfg.labels || [];
+		const barValues = (cfg.barValues || []).map((v) => Math.max(0, Number(v || 0)));
+		const lineValues = (cfg.lineValues || []).map((v) => Math.max(0, Number(v || 0)));
+		const barName = cfg.barName || "Doanh thu";
+		const lineName = cfg.lineName || "Lợi nhuận gộp";
+		const barColor = cfg.barColor || "#1B2A4A";
+		const lineColor = cfg.lineColor || "#C86446";
+		const unit = cfg.unit || "đ";
+		if (!labels.length || (!barValues.some((v) => v > 0) && !lineValues.some((v) => v > 0))) {
+			return renderEmpty(el, cfg.emptyText);
+		}
+
+		const maxVal = Math.max(1, ...barValues, ...lineValues);
+		const W = 680;
+		const H = cfg.height || 230;
+		const pad = { l: 56, r: 16, t: 14, b: 30 };
+		const plotW = W - pad.l - pad.r;
+		const plotH = H - pad.t - pad.b;
+		const slotW = plotW / Math.max(1, labels.length);
+		const barW = Math.max(6, Math.min(30, slotW * 0.56));
+		const stepLabel = Math.max(1, Math.ceil(labels.length / 10));
+
+		let grid = "";
+		for (let g = 0; g <= 4; g++) {
+			const y = pad.t + plotH - (plotH * g) / 4;
+			const v = (maxVal * g) / 4;
+			grid += `<line x1="${pad.l}" y1="${y}" x2="${W - pad.r}" y2="${y}" stroke="#E5DDD2" stroke-dasharray="3 3"/>`;
+			grid += `<text x="${pad.l - 6}" y="${y + 4}" text-anchor="end" fill="#8A94A6" font-size="10">${esc(shortAxisVal(v))}</text>`;
+		}
+
+		let bars = "";
+		const pts = [];
+		let dots = "";
+		let hitAreas = "";
+		labels.forEach((lbl, i) => {
+			const cx = pad.l + i * slotW + slotW / 2;
+			const bv = barValues[i] || 0;
+			const lv = lineValues[i] || 0;
+			const bh = (bv / maxVal) * plotH;
+			const bx = cx - barW / 2;
+			const by = pad.t + plotH - bh;
+			if (bh > 0) {
+				bars += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" fill="${esc(barColor)}" opacity="0.88" rx="3"/>`;
+			}
+			const ly = pad.t + plotH - (lv / maxVal) * plotH;
+			pts.push(`${cx.toFixed(1)},${ly.toFixed(1)}`);
+			dots += `<circle cx="${cx.toFixed(1)}" cy="${ly.toFixed(1)}" r="3.5" fill="#FFFFFF" stroke="${esc(lineColor)}" stroke-width="2.2"/>`;
+
+			const tip = `<div style="font-weight:700;margin-bottom:4px">${esc(lbl)}</div>` +
+				`<div><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${esc(barColor)};margin-right:6px"></span>${esc(barName)}: <b>${esc(fmtVal(bv, unit))}</b></div>` +
+				`<div><span style="display:inline-block;width:8px;height:8px;border-radius:99px;background:${esc(lineColor)};margin-right:6px"></span>${esc(lineName)}: <b>${esc(fmtVal(lv, unit))}</b></div>`;
+			hitAreas += `<rect x="${(pad.l + i * slotW).toFixed(1)}" y="${pad.t}" width="${slotW.toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:pointer" data-chart-tip="${esc(tip)}"/>`;
+			if (i % stepLabel === 0 || i === labels.length - 1) {
+				bars += `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#5A657C" font-size="10">${esc(shortLabel(lbl))}</text>`;
+			}
+		});
+
+		const polyline = pts.length > 1
+			? `<polyline fill="none" stroke="${esc(lineColor)}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="${pts.join(" ")}"/>`
+			: "";
+
+		const legend = `<div class="flex flex-wrap items-center gap-4 text-xs font-bold text-[#5A657C] mb-2">
+			<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm inline-block" style="background:${esc(barColor)}"></span>${esc(barName)}</span>
+			<span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 inline-block" style="background:${esc(lineColor)}"></span>${esc(lineName)}</span>
+		</div>`;
+
+		el.innerHTML = `${legend}<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto overflow-visible">${grid}${bars}${polyline}${dots}${hitAreas}</svg>`;
 		bindTooltips(el);
 	}
 
@@ -167,8 +240,8 @@
 		for (let g = 0; g <= 4; g++) {
 			const y = pad.t + plotH - (plotH * g) / 4;
 			const v = (maxVal * g) / 4;
-			grid += `<line x1="${pad.l}" y1="${y}" x2="${W - pad.r}" y2="${y}" stroke="#E2E8F0" stroke-dasharray="3 3"/>`;
-			grid += `<text x="${pad.l - 6}" y="${y + 4}" text-anchor="end" fill="#64748B" font-size="10">${esc(shortAxisVal(v))}</text>`;
+			grid += `<line x1="${pad.l}" y1="${y}" x2="${W - pad.r}" y2="${y}" stroke="#E5DDD2" stroke-dasharray="3 3"/>`;
+			grid += `<text x="${pad.l - 6}" y="${y + 4}" text-anchor="end" fill="#8A94A6" font-size="10">${esc(shortAxisVal(v))}</text>`;
 		}
 
 		let bars = "";
@@ -193,7 +266,7 @@
 			bars += `<rect x="${(pad.l + i * slotW).toFixed(1)}" y="${pad.t}" width="${slotW.toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:pointer" data-chart-tip="${esc(tipLines.join(""))}"/>`;
 			const stepLabel = labels.length > 10 ? Math.ceil(labels.length / 8) : 1;
 			if (i % stepLabel === 0 || i === labels.length - 1) {
-				bars += `<text x="${(pad.l + i * slotW + slotW / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" fill="#475569" font-size="10.5">${esc(shortLabel(lbl))}</text>`;
+				bars += `<text x="${(pad.l + i * slotW + slotW / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" fill="#5A657C" font-size="10.5">${esc(shortLabel(lbl))}</text>`;
 			}
 		});
 
@@ -210,20 +283,20 @@
 			return renderEmpty(el, cfg.emptyText);
 		}
 		const maxVal = Math.max(1, ...rows.map((r) => Math.max(0, Number(r.value || 0))));
-		const color = cfg.color || "#1E3A5F";
+		const color = cfg.color || "#1B2A4A";
 
 		el.innerHTML = `<div class="space-y-2.5">${rows
 			.map((r) => {
 				const v = Math.max(0, Number(r.value || 0));
 				const pct = Math.max(3, Math.round((v / maxVal) * 100));
-				const tip = `<div style="font-weight:700">${esc(r.label)}</div>${r.sub ? `<div style="color:#CBD5E1;font-size:11px">${esc(r.sub)}</div>` : ""}<div>Giá trị: <b>${esc(fmtVal(v, unit))}</b></div>`;
+				const tip = `<div style="font-weight:700">${esc(r.label)}</div>${r.sub ? `<div style="color:#E5DDD2;font-size:11px">${esc(r.sub)}</div>` : ""}<div>Giá trị: <b>${esc(fmtVal(v, unit))}</b></div>`;
 				return `<div class="group cursor-pointer" data-chart-tip="${esc(tip)}">
 					<div class="flex items-center justify-between text-xs mb-1 gap-2">
-						<span class="font-bold text-[#0F172A] truncate">${esc(r.label)}</span>
-						<span class="font-extrabold text-[#1E3A5F] cs-num shrink-0">${esc(fmtVal(v, unit))}</span>
+						<span class="font-bold text-[#1B2A4A] truncate">${esc(r.label)}</span>
+						<span class="font-extrabold text-[#1B2A4A] md-num shrink-0">${esc(fmtVal(v, unit))}</span>
 					</div>
-					${r.sub ? `<div class="text-[11px] text-[#475569] mb-1 truncate">${esc(r.sub)}</div>` : ""}
-					<div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+					${r.sub ? `<div class="text-[11px] text-[#5A657C] mb-1 truncate">${esc(r.sub)}</div>` : ""}
+					<div class="w-full h-2.5 bg-[#F2ECE3] rounded-full overflow-hidden">
 						<div class="h-full rounded-full transition-all" style="width:${pct}%;background:${esc(r.color || color)}"></div>
 					</div>
 				</div>`;
@@ -263,18 +336,18 @@
 				const v = Number(s.value || 0);
 				const pct = ((v / total) * 100).toFixed(1);
 				return `<div class="flex items-center justify-between gap-3 text-sm">
-					<span class="inline-flex items-center gap-2 font-semibold text-[#0F172A]"><span class="w-3 h-3 rounded-sm" style="background:${esc(
+					<span class="inline-flex items-center gap-2 font-semibold text-[#1B2A4A]"><span class="w-3 h-3 rounded-sm" style="background:${esc(
 						s.color
 					)}"></span>${esc(s.label)}</span>
-					<span class="font-bold cs-num text-[#1E3A5F]">${esc(fmtVal(v, unit))} <span class="text-xs text-[#475569]">(${pct}%)</span></span>
+					<span class="font-bold md-num text-[#1B2A4A]">${esc(fmtVal(v, unit))} <span class="text-xs text-[#5A657C]">(${pct}%)</span></span>
 				</div>`;
 			})
 			.join("");
 
 		el.innerHTML = `<div class="flex flex-col sm:flex-row items-center gap-5">
 			<svg viewBox="0 0 150 150" class="w-36 h-36 shrink-0">${circles}
-				<text x="75" y="72" text-anchor="middle" fill="#475569" font-size="10" font-weight="700">${esc(cfg.centerLabel || "Tổng")}</text>
-				<text x="75" y="88" text-anchor="middle" fill="#0F172A" font-size="12" font-weight="800">${esc(shortAxisVal(total))}</text>
+				<text x="75" y="72" text-anchor="middle" fill="#5A657C" font-size="10" font-weight="700">${esc(cfg.centerLabel || "Tổng")}</text>
+				<text x="75" y="88" text-anchor="middle" fill="#1B2A4A" font-size="12" font-weight="800">${esc(shortAxisVal(total))}</text>
 			</svg>
 			<div class="flex-1 w-full space-y-2.5">${legend}</div>
 		</div>`;
@@ -283,6 +356,7 @@
 
 	global.ModauraCharts = {
 		renderStackedBarChart,
+		renderComboBarLineChart,
 		renderGroupedBarChart,
 		renderHorizontalBarChart,
 		renderDonutChart,

@@ -1,0 +1,89 @@
+/* ==========================================================================
+   MODAURA Design System — Design Tokens (Phase 1)
+   Brand Identity: Kem (#FAF7F2) · Trắng (#FFFFFF) · Navy (#1B2A4A) · Terracotta (#C86446)
+   ========================================================================== */
+
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
+
+:root {
+	/* Brand Surfaces & Canvas */
+	--md-bg-canvas: #FAF7F2;
+	--md-bg-subtle: #F2ECE3;
+	--md-bg-surface: #FFFFFF;
+
+	/* Brand Primary & Accent */
+	--md-navy: #1B2A4A;
+	--md-navy-hover: #13203B;
+	--md-navy-soft: #EBF0F7;
+
+	--md-terracotta: #C86446;
+	--md-terracotta-hover: #B05236;
+	--md-terracotta-soft: #FBF0EC;
+
+	/* Borders */
+	--md-border: #E5DDD2;
+	--md-border-strong: #D4C8B8;
+
+	/* Typography Colors */
+	--md-text-primary: #1B2A4A;
+	--md-text-secondary: #5A657C;
+	--md-text-muted: #8A94A6;
+
+	/* Semantic Status Colors (Warm-harmonized with Kem–Navy–Terracotta) */
+	--md-success: #2E7D5B;
+	--md-success-bg: #EBF5F0;
+	--md-warning: #C98A2E;
+	--md-warning-bg: #FDF6E9;
+	--md-danger: #C24141;
+	--md-danger-bg: #FCEEEE;
+	--md-info: #3B6B9B;
+	--md-info-bg: #EEF4FA;
+
+	/* Typography Scale */
+	--md-font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+	--md-font-size-base: 15px;
+	--md-font-size-portal: 16px;
+
+	/* Spacing Scale */
+	--md-space-1: 4px;
+	--md-space-2: 8px;
+	--md-space-3: 12px;
+	--md-space-4: 16px;
+	--md-space-5: 20px;
+	--md-space-6: 24px;
+	--md-space-8: 32px;
+
+	/* Border Radius */
+	--md-radius-sm: 8px;
+	--md-radius-md: 12px;
+	--md-radius-lg: 16px;
+	--md-radius-pill: 9999px;
+
+	/* Warm Shadows */
+	--md-shadow-sm: 0 1px 3px rgba(27, 42, 74, 0.06), 0 1px 2px rgba(27, 42, 74, 0.04);
+	--md-shadow-md: 0 6px 20px rgba(27, 42, 74, 0.08), 0 2px 6px rgba(27, 42, 74, 0.04);
+	--md-shadow-lg: 0 18px 40px rgba(27, 42, 74, 0.14);
+
+	/* Backward-Compatibility Aliases (Storefront, Desk & Portal Shell) */
+	--brand-primary: var(--md-navy);
+	--brand-accent: var(--md-terracotta);
+	--brand-bg: var(--md-bg-canvas);
+	--brand-status-waiting: var(--md-text-secondary);
+	--brand-status-processing: var(--md-info);
+	--brand-status-success: var(--md-success);
+	--brand-status-failed: var(--md-warning);
+	--brand-status-cancelled: var(--md-danger);
+	--primary: var(--md-navy);
+	--primary-color: var(--md-navy);
+
+	--cs-bg: var(--md-bg-canvas);
+	--cs-card: var(--md-bg-surface);
+	--cs-border: var(--md-border);
+	--cs-text: var(--md-text-primary);
+	--cs-muted: var(--md-text-secondary);
+	--cs-brand: var(--md-navy);
+	--cs-brand-dark: var(--md-navy-hover);
+	--cs-accent: var(--md-terracotta);
+	--cs-success: var(--md-success);
+	--cs-danger: var(--md-danger);
+}

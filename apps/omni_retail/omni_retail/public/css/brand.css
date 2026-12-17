@@ -1,58 +1,45 @@
-@import url("https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap");
-
-:root {
-	--brand-primary: #243746;
-	--brand-accent: #d65b45;
-	--brand-bg: #fbf8f2;
-	--brand-status-waiting: #737b84;
-	--brand-status-processing: #2874b8;
-	--brand-status-success: #24844f;
-	--brand-status-failed: #c87719;
-	--brand-status-cancelled: #c33b36;
-	--primary: var(--brand-primary);
-	--primary-color: var(--brand-primary);
-}
-
+/* MODAURA Brand Bridge CSS (inherits Design Tokens from modaura_tokens.css) */
 html,
 body,
 button,
 input,
 select,
 textarea {
-	font-family: "Be Vietnam Pro", sans-serif;
+	font-family: var(--md-font-sans, "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif);
 }
 
 body {
-	background-color: var(--brand-bg);
+	background-color: var(--md-bg-canvas, #FAF7F2);
+	color: var(--md-text-primary, #1B2A4A);
 }
 
 .omni-status--waiting {
-	color: var(--brand-status-waiting);
-	background: #eef0f2;
+	color: var(--md-text-secondary, #5A657C);
+	background: var(--md-bg-subtle, #F2ECE3);
 }
 
 .omni-status--processing {
-	color: var(--brand-status-processing);
-	background: #e8f2fb;
+	color: var(--md-info, #3B6B9B);
+	background: var(--md-info-bg, #EEF4FA);
 }
 
 .omni-status--success {
-	color: var(--brand-status-success);
-	background: #e8f5ee;
+	color: var(--md-success, #2E7D5B);
+	background: var(--md-success-bg, #EBF5F0);
 }
 
 .omni-status--failed {
-	color: var(--brand-status-failed);
-	background: #fff3e4;
+	color: #9A6418;
+	background: var(--md-warning-bg, #FDF6E9);
 }
 
 .omni-status--cancelled {
-	color: var(--brand-status-cancelled);
-	background: #fdeceb;
+	color: var(--md-danger, #C24141);
+	background: var(--md-danger-bg, #FCEEEE);
 }
 
 .omni-sale-price {
-	color: var(--brand-accent);
+	color: var(--md-terracotta, #C86446);
 }
 
 .omni-progress-steps {
@@ -90,7 +77,7 @@ body {
 	left: -6px;
 	width: 10px;
 	height: 10px;
-	border: 2px solid #fff;
+	border: 2px solid var(--md-bg-surface, #FFFFFF);
 	border-radius: 50%;
 	background: currentColor;
 }
@@ -114,21 +101,21 @@ body {
 
 .omni-timeline-note {
 	margin-top: .2rem;
-	color: var(--text-muted, #6c7680);
+	color: var(--md-text-muted, #8A94A6);
 }
 
 .ai-factor-adjusted .grid-row,
 .ai-factor-adjusted {
-	border-left: 3px solid var(--brand-accent);
-	background: #fff7f3;
+	border-left: 3px solid var(--md-terracotta, #C86446);
+	background: var(--md-terracotta-soft, #FBF0EC);
 }
 
 .omni-purchase-plan-visuals {
 	margin: 1rem 0;
 	padding: 1rem;
-	border: 1px solid #e6e1d8;
-	border-radius: 10px;
-	background: #fff;
+	border: 1px solid var(--md-border, #E5DDD2);
+	border-radius: var(--md-radius-md, 12px);
+	background: var(--md-bg-surface, #FFFFFF);
 }
 
 .omni-purchase-plan-visuals h4 {
@@ -148,11 +135,11 @@ body {
 	align-items: baseline;
 	margin-top: .75rem;
 	padding: .75rem;
-	border-radius: 8px;
-	background: #f2f6f7;
-	color: var(--brand-primary);
+	border-radius: var(--md-radius-sm, 8px);
+	background: var(--md-navy-soft, #EBF0F7);
+	color: var(--md-navy, #1B2A4A);
 }
 
 .omni-mape-previous small {
-	color: #64707b;
+	color: var(--md-text-secondary, #5A657C);
 }

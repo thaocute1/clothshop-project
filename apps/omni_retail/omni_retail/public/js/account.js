@@ -159,8 +159,8 @@
 									(it) => `<div class="acc-full-order-line">
 										<img src="${esc(it.image)}" alt="${esc(it.item_name)}" loading="lazy">
 										<div style="flex:1;min-width:0;">
-											<div style="font-size:13.5px;font-weight:600;color:#243746;">${esc(it.item_name)}</div>
-											<div style="font-size:12px;color:#77828b;">Số lượng: ${esc(it.qty)} · ${esc(it.rate_text)}</div>
+											<div style="font-size:13.5px;font-weight:600;color:var(--md-navy, #1B2A4A);">${esc(it.item_name)}</div>
+											<div style="font-size:12px;color:var(--md-text-secondary, #5A657C);">Số lượng: ${esc(it.qty)} · ${esc(it.rate_text)}</div>
 										</div>
 									</div>`
 								)
@@ -168,8 +168,8 @@
 						</div>
 						<div class="acc-full-order-foot">
 							<div>
-								<span style="font-size:12.5px;color:#65717a;">${esc(o.payment_method)}${o.payment_confirmed ? " · Đã thanh toán" : ""}</span>
-								<strong style="margin-left:10px;color:#d65b45;font-size:15px;">${esc(o.total_text)}</strong>
+								<span style="font-size:12.5px;color:var(--md-text-secondary, #5A657C);">${esc(o.payment_method)}${o.payment_confirmed ? " · Đã thanh toán" : ""}</span>
+								<strong style="margin-left:10px;color:var(--md-terracotta, #C86446);font-size:15px;" class="md-num">${esc(o.total_text)}</strong>
 							</div>
 							<a class="acc-btn-outline" href="${esc(o.track_url)}">Theo dõi / Yêu cầu hỗ trợ <span aria-hidden="true">›</span></a>
 						</div>
@@ -277,7 +277,7 @@
 									<small>${esc(h.date_text)} · ${h.payment_confirmed ? "Đã thanh toán" : "Chưa thanh toán"} (${esc(h.status)})</small>
 								</div>
 								<div style="text-align:right;">
-									<strong style="color:#d65b45;">${esc(h.total_text)}</strong>
+									<strong style="color:var(--md-terracotta, #C86446);" class="md-num">${esc(h.total_text)}</strong>
 									<a class="acc-link-btn" href="${esc(h.track_url)}">Chi tiết ›</a>
 								</div>
 							</div>`
@@ -337,7 +337,7 @@
 								<small>Ngày áp dụng: ${esc(h.date_text)} · ${esc(h.status)}</small>
 							</div>
 							<div style="text-align:right;">
-								<strong style="color:#24844f;">-${esc(h.discount_text)}</strong>
+								<strong style="color:var(--md-success, #2E7D5B);" class="md-num">-${esc(h.discount_text)}</strong>
 								${h.url ? `<a class="acc-link-btn" href="${esc(h.url)}">Xem đơn ›</a>` : ""}
 							</div>
 						</div>`
@@ -351,12 +351,12 @@
 		const l = state.loyalty || {};
 		$("#acc-loyalty-banner").html(`
 			<div>
-				<p class="sf-eyebrow" style="color:#d6e0e6;">${esc(l.program || "THÀNH VIÊN MODAURA")}</p>
+				<p class="sf-eyebrow" style="color:var(--md-navy-soft, #EBF0F7);">${esc(l.program || "THÀNH VIÊN MODAURA")}</p>
 				<h2>${esc(l.total_points || 0)} điểm</h2>
 				<p>Hạng hiện tại: <b>${esc(l.current_tier || "Thành viên")}</b> · Giá trị quy đổi ước tính: <b>${esc(l.equivalent_vnd_text || "0 đ")}</b></p>
 			</div>
 			<div>
-				<div style="display:flex;justify-content:space-between;font-size:12.5px;color:#e2ebef;">
+				<div style="display:flex;justify-content:space-between;font-size:12.5px;color:var(--md-navy-soft, #EBF0F7);">
 					<span>Chi tiêu tích lũy: <b>${esc(l.total_spent_text || "0 đ")}</b></span>
 					<span>${l.next_tier ? `Còn ${esc(l.next_tier_remaining_text)} lên hạng ${esc(l.next_tier)}` : "Đã đạt hạng cao nhất"}</span>
 				</div>
@@ -373,9 +373,9 @@
 							(r) => `<div class="acc-tier-row ${r.tier_name === l.current_tier ? "is-current" : ""}">
 								<div>
 									<strong>Hạng ${esc(r.tier_name)}</strong>
-									<div style="font-size:12px;color:#6b7680;">Chi tiêu từ ${esc(r.min_spent_text)}</div>
+									<div style="font-size:12px;color:var(--md-text-muted, #8A94A6);">Chi tiêu từ ${esc(r.min_spent_text)}</div>
 								</div>
-								<span style="font-size:12.5px;font-weight:600;color:#243746;">${esc(r.rate_hint)}</span>
+								<span style="font-size:12.5px;font-weight:600;color:var(--md-navy, #1B2A4A);">${esc(r.rate_hint)}</span>
 							</div>`
 						)
 						.join("")
@@ -392,7 +392,7 @@
 									<strong>${esc(h.invoice || h.name)}</strong>
 									<small>Ngày: ${esc(h.posting_date_text)} · Giá trị đơn: ${esc(h.purchase_amount_text)}${h.is_expired ? " · Đã hết hạn" : ""}</small>
 								</div>
-								<strong style="color:${h.points >= 0 ? "#24844f" : "#c33b36"};">${esc(h.points_text)} điểm</strong>
+								<strong style="color:${h.points >= 0 ? "var(--md-success, #2E7D5B)" : "var(--md-danger, #C24141)"};" class="md-num">${esc(h.points_text)} điểm</strong>
 							</div>`
 						)
 						.join("")}</div>`

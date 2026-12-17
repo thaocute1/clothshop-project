@@ -1,17 +1,17 @@
 {% extends "omni_retail/templates/portal_base.html" %}
 
 {% block portal_header_actions %}
-<button type="button" id="st-target-btn" class="cs-btn cs-btn-sm cs-btn-outline border-slate-300">Thiết lập mục tiêu</button>
+<button type="button" id="st-target-btn" class="cs-btn cs-btn-sm cs-btn-outline">Thiết lập mục tiêu</button>
 <button type="button" id="st-replenish-btn" class="cs-btn cs-btn-sm cs-btn-accent">+ Yêu cầu bổ sung hàng</button>
 <button type="button" id="st-refresh-btn" class="cs-btn cs-btn-sm cs-btn-primary">Làm mới</button>
 {% endblock %}
 
 {% block portal_content %}
 <div id="store-dashboard-root" class="space-y-5">
-	<div class="cs-card p-8 text-center text-[#475569] font-semibold">Đang tải Dashboard Điểm bán lẻ...</div>
+	<div class="cs-card p-8 text-center text-[#5A657C] font-semibold">Đang tải Dashboard Điểm bán lẻ...</div>
 </div>
 {% endblock %}
 
 {% block portal_script %}
-<script src="/assets/omni_retail/js/store_dashboard.js?v=1"></script>
+<script src="/assets/omni_retail/js/store_dashboard.js?v=2"></script>
 {% endblock %}

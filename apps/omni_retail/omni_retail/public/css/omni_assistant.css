@@ -3,7 +3,7 @@
 	right: 20px;
 	bottom: 20px;
 	z-index: 1030;
-	font-family: "Be Vietnam Pro", var(--font-stack, sans-serif);
+	font-family: "Plus Jakarta Sans", "Inter", var(--font-stack, sans-serif);
 }
 
 .omni-bot-fab {
@@ -13,19 +13,19 @@
 	padding: 10px 16px;
 	border: none;
 	border-radius: 999px;
-	background: var(--brand-primary, #243746);
+	background: var(--md-navy);
 	color: #fff;
 	font-size: 13px;
 	font-weight: 600;
-	box-shadow: 0 8px 24px rgba(36, 55, 70, 0.28);
+	box-shadow: 0 8px 24px rgba(27, 42, 74, 0.28);
 	cursor: pointer;
 	transition: transform 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
 }
 
 .omni-bot-fab:hover {
-	background: var(--brand-accent, #d65b45);
+	background: var(--md-terracotta);
 	transform: translateY(-2px);
-	box-shadow: 0 10px 26px rgba(214, 91, 69, 0.34);
+	box-shadow: 0 10px 26px rgba(200, 100, 70, 0.34);
 }
 
 .omni-bot-root.is-open .omni-bot-fab {
@@ -40,7 +40,7 @@
 	height: 560px;
 	max-height: calc(100vh - 36px);
 	background: #fff;
-	border: 1px solid #e2e6ea;
+	border: 1px solid var(--md-border);
 	border-radius: 16px;
 	box-shadow: 0 18px 48px rgba(20, 33, 45, 0.22);
 	overflow: hidden;
@@ -56,7 +56,7 @@
 	justify-content: space-between;
 	gap: 8px;
 	padding: 12px 14px;
-	background: var(--brand-primary, #243746);
+	background: var(--md-navy);
 	color: #fff;
 }
 
@@ -79,12 +79,12 @@
 	width: 7px;
 	height: 7px;
 	border-radius: 50%;
-	background: #f5b942;
+	background: var(--md-warning);
 	flex-shrink: 0;
 }
 
 .omni-bot-dot.is-ai {
-	background: #4cd98a;
+	background: var(--md-success);
 }
 
 .omni-bot-header-actions {
@@ -113,8 +113,8 @@
 
 .omni-bot-guides-drawer {
 	padding: 10px 12px;
-	background: #f8f9fb;
-	border-bottom: 1px solid #e6eaee;
+	background: var(--md-bg-subtle);
+	border-bottom: 1px solid var(--md-border);
 	max-height: 190px;
 	overflow-y: auto;
 }
@@ -124,7 +124,7 @@
 	font-weight: 700;
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
-	color: #6b7682;
+	color: var(--md-text-secondary);
 	margin-bottom: 6px;
 }
 
@@ -134,10 +134,10 @@
 	text-align: left;
 	padding: 7px 10px;
 	margin-bottom: 4px;
-	border: 1px solid #e2e6ea;
+	border: 1px solid var(--md-border);
 	border-radius: 8px;
 	background: #fff;
-	color: #243746;
+	color: var(--md-navy);
 	font-size: 12.5px;
 	font-weight: 500;
 	cursor: pointer;
@@ -145,7 +145,7 @@
 }
 
 .omni-bot-guide-item:hover {
-	border-color: var(--brand-accent, #d65b45);
+	border-color: var(--md-terracotta);
 	background: #fff7f5;
 }
 
@@ -153,7 +153,7 @@
 	flex: 1;
 	padding: 14px 12px;
 	overflow-y: auto;
-	background: var(--brand-bg, #fbf8f2);
+	background: var(--md-bg-canvas);
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
@@ -172,7 +172,7 @@
 .omni-bot-welcome-title {
 	font-weight: 700;
 	font-size: 14px;
-	color: var(--brand-primary, #243746);
+	color: var(--md-navy);
 	margin-bottom: 4px;
 }
 
@@ -182,7 +182,7 @@
 
 .omni-bot-welcome-hint {
 	font-size: 12px;
-	color: #6c7680;
+	color: var(--md-text-secondary);
 }
 
 .omni-bot-msg {
@@ -207,14 +207,14 @@
 }
 
 .omni-bot-msg.is-user .omni-bot-bubble {
-	background: var(--brand-primary, #243746);
+	background: var(--md-navy);
 	color: #fff;
 	border-bottom-right-radius: 4px;
 }
 
 .omni-bot-msg.is-bot .omni-bot-bubble {
 	background: #fff;
-	color: #243746;
+	color: var(--md-navy);
 	border: 1px solid #e6e2da;
 	border-bottom-left-radius: 4px;
 }
@@ -226,15 +226,15 @@
 	gap: 4px;
 	margin-bottom: 6px;
 	font-size: 11px;
-	color: #6c7680;
+	color: var(--md-text-secondary);
 }
 
 .omni-bot-tool-pill {
 	display: inline-block;
 	padding: 1px 7px;
 	border-radius: 999px;
-	background: #eef4fa;
-	color: #2874b8;
+	background: var(--md-info-bg);
+	color: var(--md-info);
 	font-weight: 600;
 }
 
@@ -249,7 +249,7 @@
 .omni-bot-h3 {
 	font-size: 13.5px;
 	font-weight: 700;
-	color: var(--brand-primary, #243746);
+	color: var(--md-navy);
 	margin: 2px 0 6px;
 }
 
@@ -270,13 +270,13 @@
 	padding: 1px 5px;
 	border-radius: 4px;
 	background: #f1f3f5;
-	color: #c33b36;
+	color: var(--md-danger);
 	font-size: 12px;
 }
 
 .omni-bot-hr {
 	border: none;
-	border-top: 1px dashed #dcd7cd;
+	border-top: 1px dashed var(--md-border-strong);
 	margin: 8px 0;
 }
 
@@ -291,10 +291,10 @@
 
 .omni-bot-action-btn {
 	padding: 4px 9px;
-	border: 1px solid var(--brand-primary, #243746);
+	border: 1px solid var(--md-navy);
 	border-radius: 8px;
 	background: #fff;
-	color: var(--brand-primary, #243746);
+	color: var(--md-navy);
 	font-size: 12px;
 	font-weight: 600;
 	cursor: pointer;
@@ -302,7 +302,7 @@
 }
 
 .omni-bot-action-btn:hover {
-	background: var(--brand-primary, #243746);
+	background: var(--md-navy);
 	color: #fff;
 }
 
@@ -319,8 +319,8 @@
 	padding: 5px 10px;
 	border: 1px solid #d9dfe5;
 	border-radius: 999px;
-	background: #f8fafc;
-	color: #243746;
+	background: var(--md-bg-subtle);
+	color: var(--md-navy);
 	font-size: 11.5px;
 	font-weight: 500;
 	cursor: pointer;
@@ -328,9 +328,9 @@
 }
 
 .omni-bot-chip:hover {
-	border-color: var(--brand-accent, #d65b45);
+	border-color: var(--md-terracotta);
 	background: #fff4f1;
-	color: var(--brand-accent, #d65b45);
+	color: var(--md-terracotta);
 }
 
 .omni-bot-input-bar {
@@ -339,7 +339,7 @@
 	gap: 8px;
 	padding: 10px;
 	background: #fff;
-	border-top: 1px solid #e6eaee;
+	border-top: 1px solid var(--md-border);
 }
 
 .omni-bot-input {
@@ -355,7 +355,7 @@
 }
 
 .omni-bot-input:focus {
-	border-color: var(--brand-primary, #243746);
+	border-color: var(--md-navy);
 }
 
 .omni-bot-send {
@@ -366,7 +366,7 @@
 	height: 36px;
 	border: none;
 	border-radius: 10px;
-	background: var(--brand-accent, #d65b45);
+	background: var(--md-terracotta);
 	color: #fff;
 	cursor: pointer;
 	flex-shrink: 0;

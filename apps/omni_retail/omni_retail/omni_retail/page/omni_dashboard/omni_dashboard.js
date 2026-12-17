@@ -958,13 +958,13 @@ class OmniDashboard {
 		let caption = "So sánh bán tại quầy và cửa hàng online · Đơn vị VND";
 		let datasets = [];
 		let type = "line";
-		let colors = ["#bd2f62", "#d65b45", "#1f8a5b"];
+		let colors = ["#1B2A4A", "#C86446", "#2E7D5B"];
 
 		if (this.chartMode === "channel") {
 			title = "So sánh doanh thu theo kênh bán (POS vs Online)";
 			caption = "Đơn vị: VND · Đồng bộ theo bộ lọc kỳ báo cáo & điểm bán đang chọn";
 			type = "bar";
-			colors = ["#243746", "#2563eb"];
+			colors = ["#1B2A4A", "#3B6B9B"];
 			datasets = [
 				{ name: "Bán tại quầy (POS)", values: t.pos || [] },
 				{ name: "Bán Online", values: t.web || [] },
@@ -973,7 +973,7 @@ class OmniDashboard {
 			title = "Doanh thu theo từng cửa hàng theo thời gian";
 			caption = "Đơn vị: VND · Mỗi chuỗi thể hiện doanh thu thuần của từng điểm bán / kho trung tâm";
 			type = "bar";
-			colors = ["#243746", "#2563eb", "#1f8a5b", "#d65b45", "#c87719", "#7c3aed"];
+			colors = ["#1B2A4A", "#3B6B9B", "#2E7D5B", "#C86446", "#C98A2E", "#C86446"];
 			datasets = t.by_store || [];
 		} else {
 			datasets = [{ name: "Tổng doanh thu", values: t.revenue || [] }];
@@ -1094,7 +1094,7 @@ class OmniDashboard {
 				{
 					type: "donut",
 					height: 210,
-					colors: ["#243746", "#2563eb", "#1f8a5b", "#d65b45", "#c87719", "#7c3aed", "#64748b"],
+					colors: ["#1B2A4A", "#3B6B9B", "#2E7D5B", "#C86446", "#C98A2E", "#C86446", "#5A657C"],
 					tooltipOptions: {
 						formatTooltipY: (v) => {
 							const pct = oa.total > 0 ? ((Number(v) / oa.total) * 100).toFixed(1) : "0.0";
@@ -1263,7 +1263,7 @@ class OmniDashboard {
 				{
 					type: "bar",
 					height: 230,
-					colors: ["#243746", "#2563eb", "#1f8a5b"],
+					colors: ["#1B2A4A", "#3B6B9B", "#2E7D5B"],
 					barOptions: { spaceRatio: 0.35 },
 					tooltipOptions: { formatTooltipY: (v) => format_vnd(v) },
 				}
@@ -1777,7 +1777,7 @@ class OmniDashboard {
 						<div class="small text-muted">
 							📍 ${esc(suggestion.customer_address || order.city || "Chưa có địa chỉ giao hàng")}
 						</div>
-						${order.omni_routing_reason ? `<div class="small" style="margin-top:4px;color:${order.needs_manual ? "#b91c1c" : "#1d4f7a"};"><b>Lý do hiện tại:</b> ${esc(order.omni_routing_reason)}</div>` : ""}
+						${order.omni_routing_reason ? `<div class="small" style="margin-top:4px;color:${order.needs_manual ? "#C24141" : "#3B6B9B"};"><b>Lý do hiện tại:</b> ${esc(order.omni_routing_reason)}</div>` : ""}
 					</div>
 					<div class="omni-detail-total">
 						<span>Tổng đơn</span>

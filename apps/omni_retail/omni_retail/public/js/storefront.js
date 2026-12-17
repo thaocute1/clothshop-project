@@ -292,8 +292,8 @@
 						.map(
 							(item) => `<div class="sf-cart-line-item">
 								<div style="min-width:0;flex:1;">
-									<div style="font-weight:600;color:#243746;">${esc(item.item_name)}</div>
-									<div style="font-size:12.5px;color:#64707b;">${money(item.rate)} &times; ${esc(item.qty)} = <b>${money(item.amount)}</b></div>
+									<div style="font-weight:600;color:var(--md-navy, #1B2A4A);">${esc(item.item_name)}</div>
+									<div style="font-size:12.5px;color:var(--md-text-secondary, #5A657C);">${money(item.rate)} &times; ${esc(item.qty)} = <b>${money(item.amount)}</b></div>
 								</div>
 								<div class="sf-cart-line-actions">
 									<button type="button" class="sf-qty-btn sf-co-dec" data-code="${esc(item.item_code)}" data-qty="${esc(item.qty)}" aria-label="Giảm">&minus;</button>

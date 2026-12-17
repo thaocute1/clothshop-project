@@ -28,9 +28,11 @@ web_include_js = [
 	"/assets/omni_retail/js/storefront.js?v=4",
 ]
 web_include_css = [
+	"/assets/omni_retail/css/modaura_tokens.css?v=1",
+	"/assets/omni_retail/css/modaura_components.css?v=1",
 	"/assets/omni_retail/css/omni_web.css",
 	"/assets/omni_retail/css/brand.css",
-	"/assets/omni_retail/css/storefront.css?v=3",
+	"/assets/omni_retail/css/storefront.css?v=4",
 ]
 app_include_js = [
 	"/assets/omni_retail/js/desk_guard.js",
@@ -41,10 +43,12 @@ app_include_js = [
 	"/assets/omni_retail/js/omni_dispatch.js",
 ]
 app_include_css = [
+	"/assets/omni_retail/css/modaura_tokens.css?v=1",
+	"/assets/omni_retail/css/modaura_components.css?v=1",
 	"/assets/omni_retail/css/omni_dashboard.css",
 	"/assets/omni_retail/css/brand.css",
 	"/assets/omni_retail/css/omni_assistant.css",
-	"/assets/omni_retail/css/omni_pos.css?v=4",
+	"/assets/omni_retail/css/omni_pos.css?v=5",
 ]
 
 # Trang chủ: Website Settings.home_page = "index"; điều hướng tự động theo Role khi đăng nhập

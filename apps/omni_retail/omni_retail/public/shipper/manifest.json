@@ -8,8 +8,8 @@
 	"scope": "/",
 	"display": "standalone",
 	"orientation": "portrait",
-	"background_color": "#fbf8f2",
-	"theme_color": "#243746",
+	"background_color": "#FAF7F2",
+	"theme_color": "#1B2A4A",
 	"icons": [
 		{
 			"src": "/assets/omni_retail/shipper/icon-192.png",

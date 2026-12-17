@@ -1,8 +1,8 @@
 {% extends "omni_retail/templates/portal_base.html" %}
 
 {% block portal_header_actions %}
-<span id="hub-shift-badge" class="px-3 py-1.5 rounded-full text-sm font-bold bg-slate-100 text-[#0F172A]">Đang kiểm tra ca...</span>
-<select id="hub-profile-select" class="hidden min-h-[44px] px-3 text-base border border-slate-300 rounded-xl bg-white text-[#0F172A]"></select>
+<span id="hub-shift-badge" class="px-3 py-1.5 rounded-full text-sm font-bold bg-[#F2ECE3] text-[#1B2A4A]">Đang kiểm tra ca...</span>
+<select id="hub-profile-select" class="hidden min-h-[44px] px-3 text-base border border-[#D4C8B8] rounded-xl bg-white text-[#1B2A4A]"></select>
 <button type="button" id="btn-open-shift" class="hidden cs-btn cs-btn-sm cs-btn-success">
 	<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
 	<span>Mở ca làm việc</span>
@@ -16,7 +16,7 @@
 {% block portal_content %}
 <div class="space-y-4">
 	<!-- 3 TAB NGHIỆP VỤ POS -->
-	<div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+	<div class="md-card p-2 grid grid-cols-1 md:grid-cols-3 gap-2">
 		<button type="button" class="pos-tab-btn cs-btn cs-btn-primary justify-between px-4" data-tab="quick_pos">
 			<span class="flex items-center gap-2">
 				<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
@@ -28,7 +28,7 @@
 				<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
 				<span>Bàn giao BOPIS</span>
 			</span>
-			<span id="bopis-count-badge" class="px-2.5 py-0.5 rounded-full text-sm bg-slate-200 text-[#0F172A]">0</span>
+			<span id="bopis-count-badge" class="md-badge md-badge-terracotta">0</span>
 		</button>
 		<button type="button" class="pos-tab-btn cs-btn cs-btn-outline justify-between px-4" data-tab="boris">
 			<span class="flex items-center gap-2">
@@ -41,96 +41,96 @@
 	<!-- TAB 1: BÁN HÀNG TẠI QUẦY -->
 	<section id="panel-quick_pos" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
 		<!-- Danh sách sản phẩm kèm ảnh to rõ -->
-		<div class="lg:col-span-7 xl:col-span-8 cs-card p-4 space-y-4">
-			<div class="flex flex-wrap items-center gap-3">
+		<div class="lg:col-span-7 xl:col-span-8 md-card p-4 space-y-4">
+			<div class="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-[#FAF7F2] border border-[#E5DDD2]">
 				<input id="pos-search" type="text" placeholder="Quét mã vạch, nhập SKU hoặc tên sản phẩm..."
-					class="flex-1 min-w-[240px] min-h-[48px] px-4 text-base border border-slate-300 rounded-xl bg-white focus:outline-none focus:border-[#1E3A5F]">
-				<select id="pos-item-group" class="min-h-[48px] px-4 text-base border border-slate-300 rounded-xl bg-white">
+					class="md-input flex-1 min-w-[220px] min-h-[46px] text-base">
+				<select id="pos-item-group" class="md-select min-h-[46px] text-base">
 					<option value="">Tất cả loại hàng</option>
 				</select>
 				<button type="button" id="btn-pos-reload" class="cs-btn cs-btn-sm cs-btn-outline">Làm mới</button>
 			</div>
 
 			<div id="pos-catalog-grid" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 max-h-[calc(100vh-270px)] overflow-y-auto pr-1">
-				<div class="col-span-full py-12 text-center text-[#475569]">Đang tải danh sách sản phẩm...</div>
+				<div class="col-span-full py-12 text-center text-[#5A657C]">Đang tải danh sách sản phẩm...</div>
 			</div>
 		</div>
 
 		<!-- Giỏ hàng & Thanh toán bên phải -->
 		<div class="lg:col-span-5 xl:col-span-4 cs-card p-4 flex flex-col gap-4">
-			<div class="flex items-center justify-between border-b border-slate-200 pb-3">
-				<h2 class="text-[20px] font-extrabold text-[#0F172A] m-0">Giỏ hàng</h2>
-				<button type="button" id="btn-clear-cart" class="text-base font-bold text-[#B91C1C] hover:underline">Làm trống</button>
+			<div class="flex items-center justify-between border-b border-[#E5DDD2] pb-3">
+				<h2 class="text-[20px] font-extrabold text-[#1B2A4A] m-0">Giỏ hàng</h2>
+				<button type="button" id="btn-clear-cart" class="text-base font-bold text-[#C24141] hover:underline">Làm trống</button>
 			</div>
 
 			<!-- Tìm khách thành viên -->
-			<div class="bg-slate-50 rounded-xl p-3 border border-slate-200 space-y-2">
+			<div class="bg-[#FAF7F2] rounded-xl p-3 border border-[#E5DDD2] space-y-2">
 				<div class="flex items-center gap-2">
 					<input id="pos-cust-phone" type="text" placeholder="Số điện thoại khách hàng..."
-						class="flex-1 min-h-[44px] px-3 text-base border border-slate-300 rounded-xl bg-white">
+						class="flex-1 min-h-[44px] px-3 text-base border border-[#D4C8B8] rounded-xl bg-white">
 					<button type="button" id="btn-lookup-cust" class="cs-btn cs-btn-sm cs-btn-primary">Tìm</button>
 				</div>
-				<div id="pos-cust-display" class="text-base text-[#475569]">
-					Khách hàng: <b class="text-[#0F172A]">Khách lẻ</b>
+				<div id="pos-cust-display" class="text-base text-[#5A657C]">
+					Khách hàng: <b class="text-[#1B2A4A]">Khách lẻ</b>
 				</div>
 			</div>
 
 			<!-- Danh sách món trong giỏ -->
 			<div id="pos-cart-list" class="flex-1 min-h-[180px] max-h-[280px] overflow-y-auto divide-y divide-slate-200">
-				<div class="py-10 text-center text-[#475569]">Giỏ hàng trống.</div>
+				<div class="py-10 text-center text-[#5A657C]">Giỏ hàng trống.</div>
 			</div>
 
 			<!-- Tổng tiền & Mã ưu đãi & 2 nút thanh toán nổi bật -->
-			<div class="border-t border-slate-200 pt-3 space-y-3">
-				<div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+			<div class="border-t border-[#E5DDD2] pt-3 space-y-3">
+				<div class="bg-[#FAF7F2] p-3 rounded-xl border border-[#E5DDD2] space-y-2">
 					<div class="flex items-center justify-between gap-2">
-						<span class="text-sm font-bold text-[#475569]">Mã giảm giá / Voucher</span>
+						<span class="text-sm font-bold text-[#5A657C]">Mã giảm giá / Voucher</span>
 						<div id="pos-quick-coupons" class="flex flex-wrap gap-1 justify-end"></div>
 					</div>
 					<div class="flex gap-2">
 						<input id="pos-coupon-input" type="text" placeholder="Nhập mã ưu đãi..."
-							class="flex-1 min-h-[42px] px-3 text-sm font-bold uppercase border border-slate-300 rounded-xl bg-white">
+							class="flex-1 min-h-[42px] px-3 text-sm font-bold uppercase border border-[#D4C8B8] rounded-xl bg-white">
 						<button type="button" id="btn-pos-apply-coupon" class="cs-btn cs-btn-sm cs-btn-outline">Áp dụng</button>
-						<button type="button" id="btn-pos-clear-coupon" class="hidden cs-btn cs-btn-sm cs-btn-outline text-[#B91C1C]">Gỡ</button>
+						<button type="button" id="btn-pos-clear-coupon" class="hidden cs-btn cs-btn-sm cs-btn-outline text-[#C24141]">Gỡ</button>
 					</div>
-					<div id="pos-coupon-status" class="text-xs font-semibold text-[#15803D] hidden"></div>
+					<div id="pos-coupon-status" class="text-xs font-semibold text-[#2E7D5B] hidden"></div>
 				</div>
 
-				<div class="flex justify-between items-center text-base text-[#475569]">
+				<div class="flex justify-between items-center text-base text-[#5A657C]">
 					<span>Tổng số lượng:</span>
-					<b id="pos-total-qty" class="text-[#0F172A] cs-num">0</b>
+					<b id="pos-total-qty" class="text-[#1B2A4A] cs-num">0</b>
 				</div>
-				<div class="flex justify-between items-center text-base text-[#475569]">
+				<div class="flex justify-between items-center text-base text-[#5A657C]">
 					<span>Tạm tính:</span>
-					<b id="pos-subtotal" class="text-[#0F172A] cs-num">0 đ</b>
+					<b id="pos-subtotal" class="text-[#1B2A4A] cs-num">0 đ</b>
 				</div>
-				<div id="pos-discount-row" class="hidden flex justify-between items-center text-base text-[#15803D]">
+				<div id="pos-discount-row" class="hidden flex justify-between items-center text-base text-[#2E7D5B]">
 					<span>Giảm giá ưu đãi:</span>
 					<b id="pos-discount-amt" class="cs-num">-0 đ</b>
 				</div>
-				<div class="flex justify-between items-center text-[24px] font-extrabold text-[#1E3A5F]">
+				<div class="flex justify-between items-center text-[24px] font-extrabold text-[#1B2A4A]">
 					<span>Tổng thanh toán:</span>
 					<span id="pos-grand-total" class="cs-num">0 đ</span>
 				</div>
 
-				<div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+				<div class="bg-[#FAF7F2] p-3 rounded-xl border border-[#E5DDD2] space-y-2">
 					<div class="flex items-center justify-between gap-2">
-						<label class="text-base font-semibold text-[#475569]">Tiền khách đưa:</label>
+						<label class="text-base font-semibold text-[#5A657C]">Tiền khách đưa:</label>
 						<input id="pos-cash-given" type="number" min="0" step="1000" placeholder="0"
-							class="w-40 min-h-[44px] px-3 text-right text-lg font-extrabold border border-slate-300 rounded-xl bg-white cs-num">
+							class="w-40 min-h-[44px] px-3 text-right text-lg font-extrabold border border-[#D4C8B8] rounded-xl bg-white cs-num">
 					</div>
 					<div class="flex items-center justify-between text-base">
-						<span class="text-[#475569]">Tiền trả lại:</span>
-						<b id="pos-cash-change" class="text-[#15803D] text-lg cs-num">0 đ</b>
+						<span class="text-[#5A657C]">Tiền trả lại:</span>
+						<b id="pos-cash-change" class="text-[#2E7D5B] text-lg cs-num">0 đ</b>
 					</div>
 				</div>
 
 				<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-					<button type="button" id="btn-pay-cash" class="cs-btn cs-btn-success min-h-[54px] text-base">
+					<button type="button" id="btn-pay-cash" class="cs-btn cs-btn-primary min-h-[54px] text-base">
 						<svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
 						<span>Thu tiền mặt</span>
 					</button>
-					<button type="button" id="btn-pay-qr" class="cs-btn cs-btn-primary min-h-[54px] text-base">
+					<button type="button" id="btn-pay-qr" class="cs-btn cs-btn-accent min-h-[54px] text-base">
 						<svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
 						<span>Hiện mã QR PayOS</span>
 					</button>
@@ -143,13 +143,13 @@
 	<section id="panel-bopis" class="hidden cs-card p-5 space-y-4">
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<div>
-				<h2 class="text-[22px] font-extrabold text-[#0F172A] m-0">Bàn giao đơn nhận tại cửa hàng (BOPIS)</h2>
-				<p class="text-base text-[#475569] m-0 mt-0.5">Tra cứu theo mã đơn hàng hoặc 4 số cuối số điện thoại</p>
+				<h2 class="text-[22px] font-extrabold text-[#1B2A4A] m-0">Bàn giao đơn nhận tại cửa hàng (BOPIS)</h2>
+				<p class="text-base text-[#5A657C] m-0 mt-0.5">Tra cứu theo mã đơn hàng hoặc 4 số cuối số điện thoại</p>
 			</div>
 			<div class="flex flex-wrap items-center gap-3">
 				<input id="bopis-search" type="text" placeholder="Nhập 4 số cuối SĐT hoặc mã đơn..."
-					class="w-72 min-h-[48px] px-4 text-base border border-slate-300 rounded-xl">
-				<label class="text-base text-[#475569] flex items-center gap-2 cursor-pointer">
+					class="w-72 min-h-[48px] px-4 text-base border border-[#D4C8B8] rounded-xl">
+				<label class="text-base text-[#5A657C] flex items-center gap-2 cursor-pointer">
 					<input id="bopis-all-stores" type="checkbox" class="w-5 h-5 rounded"> Xem tất cả chi nhánh
 				</label>
 				<button type="button" id="btn-bopis-search" class="cs-btn cs-btn-primary">Tìm đơn</button>
@@ -162,12 +162,12 @@
 	<section id="panel-boris" class="hidden cs-card p-5 space-y-4">
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<div>
-				<h2 class="text-[22px] font-extrabold text-[#0F172A] m-0">Đổi trả &amp; Hoàn tiền tại quầy (BORIS)</h2>
-				<p class="text-base text-[#475569] m-0 mt-0.5">Áp dụng cho đơn hoàn tất trong 7 ngày</p>
+				<h2 class="text-[22px] font-extrabold text-[#1B2A4A] m-0">Đổi trả &amp; Hoàn tiền tại quầy (BORIS)</h2>
+				<p class="text-base text-[#5A657C] m-0 mt-0.5">Áp dụng cho đơn hoàn tất trong 7 ngày</p>
 			</div>
 			<div class="flex flex-wrap items-center gap-3">
 				<input id="boris-search" type="text" placeholder="Nhập 4 số cuối SĐT hoặc mã đơn..."
-					class="w-72 min-h-[48px] px-4 text-base border border-slate-300 rounded-xl">
+					class="w-72 min-h-[48px] px-4 text-base border border-[#D4C8B8] rounded-xl">
 				<button type="button" id="btn-boris-search" class="cs-btn cs-btn-primary">Tìm đơn</button>
 			</div>
 		</div>
@@ -176,14 +176,14 @@
 </div>
 
 <!-- Modal Mã QR PayOS -->
-<div id="modal-payos" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-	<div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+<div id="modal-payos" class="hidden md-modal-backdrop">
+	<div class="md-modal max-w-md p-6 space-y-4">
 		<div class="flex justify-between items-center">
-			<h3 class="text-[20px] font-extrabold text-[#0F172A] m-0">Thanh toán QR PayOS</h3>
-			<button type="button" id="btn-payos-cancel" class="text-slate-400 hover:text-[#0F172A] font-bold text-2xl">&times;</button>
+			<h3 class="text-[20px] font-extrabold text-[#1B2A4A] m-0">Thanh toán QR PayOS</h3>
+			<button type="button" id="btn-payos-cancel" class="text-[#8A94A6] hover:text-[#1B2A4A] font-bold text-2xl">&times;</button>
 		</div>
 		<div id="payos-qr-body" class="text-center space-y-2 py-2"></div>
-		<div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200">
+		<div class="grid grid-cols-2 gap-3 pt-2 border-t border-[#E5DDD2]">
 			<button type="button" id="btn-payos-check" class="cs-btn cs-btn-outline">Kiểm tra giao dịch</button>
 			<button type="button" id="btn-payos-manual-confirm" class="cs-btn cs-btn-success">Ghi nhận đã thu</button>
 		</div>
@@ -191,14 +191,14 @@
 </div>
 
 <!-- Modal Chốt ca cuối ngày -->
-<div id="modal-close-shift" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-	<div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-		<div class="flex justify-between items-center border-b border-slate-200 pb-3">
-			<h3 class="text-[20px] font-extrabold text-[#0F172A] m-0">Chốt ca &amp; Kiểm đếm quỹ tiền mặt</h3>
-			<button type="button" id="btn-close-modal-x" class="text-slate-400 hover:text-[#0F172A] font-bold text-2xl">&times;</button>
+<div id="modal-close-shift" class="hidden md-modal-backdrop">
+	<div class="md-modal max-w-lg p-6 space-y-4">
+		<div class="flex justify-between items-center border-b border-[#E5DDD2] pb-3">
+			<h3 class="text-[20px] font-extrabold text-[#1B2A4A] m-0">Chốt ca &amp; Kiểm đếm quỹ tiền mặt</h3>
+			<button type="button" id="btn-close-modal-x" class="text-[#8A94A6] hover:text-[#1B2A4A] font-bold text-2xl">&times;</button>
 		</div>
 		<div id="close-shift-body" class="space-y-3 text-base"></div>
-		<div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200">
+		<div class="grid grid-cols-2 gap-3 pt-2 border-t border-[#E5DDD2]">
 			<button type="button" id="btn-close-shift-cancel" class="cs-btn cs-btn-outline">Hủy</button>
 			<button type="button" id="btn-close-shift-submit" class="cs-btn cs-btn-accent">Hoàn tất chốt ca</button>
 		</div>
@@ -206,13 +206,13 @@
 </div>
 
 <!-- Modal Mở ca -->
-<div id="modal-open-shift" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-	<div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
-		<h3 class="text-[20px] font-extrabold text-[#0F172A] m-0">Mở ca bán hàng</h3>
+<div id="modal-open-shift" class="hidden md-modal-backdrop">
+	<div class="md-modal max-w-sm p-6 space-y-4">
+		<h3 class="text-[20px] font-extrabold text-[#1B2A4A] m-0">Mở ca bán hàng</h3>
 		<div>
-			<label class="block text-base font-bold text-[#0F172A] mb-2">Tiền lẻ đầu ca trong két (đ)</label>
+			<label class="block text-base font-bold text-[#1B2A4A] mb-2">Tiền lẻ đầu ca trong két (đ)</label>
 			<input id="open-shift-cash" type="number" min="0" step="10000" value="1000000"
-				class="w-full min-h-[48px] px-4 border border-slate-300 rounded-xl text-lg font-extrabold text-right cs-num">
+				class="md-input w-full min-h-[48px] px-4 text-lg font-extrabold text-right cs-num">
 		</div>
 		<div class="grid grid-cols-2 gap-3">
 			<button type="button" id="btn-open-shift-cancel" class="cs-btn cs-btn-outline">Hủy</button>
@@ -222,39 +222,39 @@
 </div>
 
 <!-- Modal Chọn Size & Màu sản phẩm POS -->
-<div id="modal-pos-variant" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-	<div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-		<div class="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+<div id="modal-pos-variant" class="hidden md-modal-backdrop">
+	<div class="md-modal max-w-lg p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+		<div class="flex items-start justify-between gap-3 border-b border-[#E5DDD2] pb-3">
 			<div class="flex items-center gap-3 min-w-0">
-				<img id="pv-img" src="" alt="" class="w-16 h-16 rounded-xl object-cover bg-slate-100 border border-slate-200 shrink-0">
+				<img id="pv-img" src="" alt="" class="w-16 h-16 rounded-xl object-cover bg-[#F2ECE3] border border-[#E5DDD2] shrink-0">
 				<div class="min-w-0">
-					<h3 id="pv-name" class="text-lg font-extrabold text-[#0F172A] m-0 leading-snug"></h3>
-					<div id="pv-sku" class="text-xs text-[#475569] mt-0.5 cs-num"></div>
+					<h3 id="pv-name" class="text-lg font-extrabold text-[#1B2A4A] m-0 leading-snug"></h3>
+					<div id="pv-sku" class="text-xs text-[#5A657C] mt-0.5 cs-num"></div>
 					<div class="flex items-center gap-2 mt-1">
-						<span id="pv-price" class="text-lg font-extrabold text-[#D65B45] cs-num"></span>
+						<span id="pv-price" class="text-lg font-extrabold text-[#C86446] cs-num"></span>
 						<span id="pv-stock" class="px-2.5 py-0.5 rounded-full text-xs font-bold"></span>
 					</div>
 				</div>
 			</div>
-			<button type="button" id="btn-pv-close" class="text-slate-400 hover:text-[#0F172A] font-bold text-2xl leading-none">&times;</button>
+			<button type="button" id="btn-pv-close" class="text-[#8A94A6] hover:text-[#1B2A4A] font-bold text-2xl leading-none">&times;</button>
 		</div>
 
 		<div id="pv-colors-wrap" class="space-y-2">
-			<div class="text-sm font-bold text-[#0F172A]">Chọn Màu sắc</div>
+			<div class="text-sm font-bold text-[#1B2A4A]">Chọn Màu sắc</div>
 			<div id="pv-colors" class="flex flex-wrap gap-2"></div>
 		</div>
 
 		<div id="pv-sizes-wrap" class="space-y-2">
-			<div class="text-sm font-bold text-[#0F172A]">Chọn Kích cỡ (Size)</div>
+			<div class="text-sm font-bold text-[#1B2A4A]">Chọn Kích cỡ (Size)</div>
 			<div id="pv-sizes" class="flex flex-wrap gap-2"></div>
 		</div>
 
-		<div class="flex items-center justify-between gap-3 pt-2 border-t border-slate-200">
+		<div class="flex items-center justify-between gap-3 pt-2 border-t border-[#E5DDD2]">
 			<div class="flex items-center gap-2">
-				<span class="text-sm font-bold text-[#0F172A]">Số lượng:</span>
-				<button type="button" id="pv-qty-dec" class="w-10 h-10 rounded-xl border border-slate-300 bg-slate-50 text-lg font-extrabold">&minus;</button>
+				<span class="text-sm font-bold text-[#1B2A4A]">Số lượng:</span>
+				<button type="button" id="pv-qty-dec" class="w-10 h-10 rounded-xl border border-[#D4C8B8] bg-[#FAF7F2] text-lg font-extrabold">&minus;</button>
 				<span id="pv-qty-val" class="w-8 text-center text-base font-extrabold cs-num">1</span>
-				<button type="button" id="pv-qty-inc" class="w-10 h-10 rounded-xl border border-slate-300 bg-slate-50 text-lg font-extrabold">+</button>
+				<button type="button" id="pv-qty-inc" class="w-10 h-10 rounded-xl border border-[#D4C8B8] bg-[#FAF7F2] text-lg font-extrabold">+</button>
 			</div>
 			<button type="button" id="btn-pv-add" class="cs-btn cs-btn-primary flex-1">Thêm vào giỏ</button>
 		</div>
@@ -262,23 +262,23 @@
 </div>
 
 <!-- Modal Hóa đơn bán lẻ (Bill POS) -->
-<div id="modal-pos-bill" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-	<div class="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
-		<div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+<div id="modal-pos-bill" class="hidden md-modal-backdrop">
+	<div class="md-modal max-w-md overflow-hidden flex flex-col max-h-[92vh]">
+		<div class="flex items-center justify-between px-5 py-3.5 border-b border-[#E5DDD2] bg-[#FAF7F2]">
 			<div class="flex items-center gap-2">
-				<span class="inline-flex w-6 h-6 rounded-full bg-emerald-100 text-[#15803D] items-center justify-center font-bold text-sm">&#10003;</span>
-				<h3 class="text-base font-extrabold text-[#0F172A] m-0">Thanh toán thành công · Hóa đơn POS</h3>
+				<span class="inline-flex w-6 h-6 rounded-full bg-[#EBF5F0] text-[#2E7D5B] items-center justify-center font-bold text-sm">&#10003;</span>
+				<h3 class="text-base font-extrabold text-[#1B2A4A] m-0">Thanh toán thành công · Hóa đơn POS</h3>
 			</div>
-			<button type="button" id="btn-bill-x" class="text-slate-400 hover:text-[#0F172A] font-bold text-2xl leading-none">&times;</button>
+			<button type="button" id="btn-bill-x" class="text-[#8A94A6] hover:text-[#1B2A4A] font-bold text-2xl leading-none">&times;</button>
 		</div>
 
-		<div class="p-5 overflow-y-auto bg-slate-100 flex justify-center">
-			<div id="pos-bill-paper" class="bg-white w-full max-w-[340px] p-5 rounded-xl shadow-sm border border-slate-200 text-[#0F172A] text-[13px] leading-snug">
+		<div class="p-5 overflow-y-auto bg-[#F2ECE3] flex justify-center">
+			<div id="pos-bill-paper" class="bg-white w-full max-w-[340px] p-5 rounded-xl shadow-sm border border-[#E5DDD2] text-[#1B2A4A] text-[13px] leading-snug">
 				<!-- Nội dung bill được render động -->
 			</div>
 		</div>
 
-		<div class="grid grid-cols-2 gap-3 p-4 border-t border-slate-200 bg-white">
+		<div class="grid grid-cols-2 gap-3 p-4 border-t border-[#E5DDD2] bg-white">
 			<button type="button" id="btn-bill-close" class="cs-btn cs-btn-outline">Đóng (Đơn mới)</button>
 			<button type="button" id="btn-bill-print" class="cs-btn cs-btn-primary">
 				<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
@@ -349,15 +349,15 @@ frappe.ready(function () {
 		if (ctx.opening_entry) {
 			$("#hub-shift-badge")
 				.text("Ca đang mở")
-				.removeClass("bg-amber-100 text-amber-800")
-				.addClass("bg-emerald-100 text-[#15803D]");
+				.removeClass("bg-[#FDF6E9] text-[#9A6418]")
+				.addClass("bg-[#EBF5F0] text-[#2E7D5B]");
 			$("#btn-open-shift").addClass("hidden");
 			$("#btn-close-shift").removeClass("hidden");
 		} else {
 			$("#hub-shift-badge")
 				.text("Chưa mở ca")
-				.removeClass("bg-emerald-100 text-[#15803D]")
-				.addClass("bg-amber-100 text-amber-800");
+				.removeClass("bg-[#EBF5F0] text-[#2E7D5B]")
+				.addClass("bg-[#FDF6E9] text-[#9A6418]");
 			$("#btn-open-shift").removeClass("hidden");
 		}
 
@@ -383,7 +383,7 @@ frappe.ready(function () {
 			state.availableCoupons = (r.message && r.message.coupons) || [];
 			$("#pos-quick-coupons").html(
 				state.availableCoupons.slice(0, 4).map((c) =>
-					`<button type="button" class="pos-coupon-pill px-2 py-0.5 text-xs font-bold rounded-full border border-slate-300 bg-white hover:bg-slate-100 text-[#1E3A5F]" data-code="${esc(c.coupon_code)}">${esc(c.coupon_code)} (${esc(c.short_label)})</button>`
+					`<button type="button" class="pos-coupon-pill px-2 py-0.5 text-xs font-bold rounded-full border border-[#D4C8B8] bg-white hover:bg-[#F2ECE3] text-[#1B2A4A]" data-code="${esc(c.coupon_code)}">${esc(c.coupon_code)} (${esc(c.short_label)})</button>`
 				).join("")
 			);
 		} catch (e) {}
@@ -442,7 +442,7 @@ frappe.ready(function () {
 	function renderCatalog() {
 		const $grid = $("#pos-catalog-grid");
 		if (!state.catalogGroups.length) {
-			$grid.html('<div class="col-span-full py-12 text-center text-[#475569]">Không tìm thấy sản phẩm phù hợp.</div>');
+			$grid.html('<div class="col-span-full py-12 text-center text-[#5A657C]">Không tìm thấy sản phẩm phù hợp.</div>');
 			return;
 		}
 		$grid.html(
@@ -450,8 +450,8 @@ frappe.ready(function () {
 				.map((g) => {
 					const outOfStock = g.is_stock_item && g.total_available <= 0;
 					const qtyBadge = outOfStock
-						? '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-[#B91C1C]">Hết hàng</span>'
-						: `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-[#15803D]">Còn ${g.total_available}</span>`;
+						? '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#FCEEEE] text-[#C24141]">Hết hàng</span>'
+						: `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#EBF5F0] text-[#2E7D5B]">Còn ${g.total_available}</span>`;
 					const hasVariants = g.variants.length > 1 || g.sizes.length > 0 || g.colors.length > 0;
 					const attrSummary = [
 						g.colors.length ? `${g.colors.length} màu` : "",
@@ -460,14 +460,14 @@ frappe.ready(function () {
 					const priceText = g.min_rate !== g.max_rate
 						? `${money(g.min_rate)} - ${money(g.max_rate)}`
 						: money(g.min_rate);
-					return `<button type="button" class="pos-add-item text-left border border-slate-200 rounded-2xl p-2.5 hover:border-[#1E3A5F] hover:shadow-md transition flex flex-col justify-between gap-2 bg-white ${outOfStock ? "opacity-55" : ""}" data-group="${esc(g.group_key)}">
+					return `<button type="button" class="pos-add-item text-left border border-[#E5DDD2] rounded-2xl p-2.5 hover:border-[#1B2A4A] hover:shadow-md transition flex flex-col justify-between gap-2 bg-white ${outOfStock ? "opacity-55" : ""}" data-group="${esc(g.group_key)}">
 						<div>
-							<img src="${esc(g.image)}" alt="${esc(g.item_name)}" class="w-full h-36 object-cover rounded-xl bg-slate-100 mb-2">
-							<div class="text-base font-bold text-[#0F172A] leading-snug line-clamp-2">${esc(g.item_name)}</div>
-							<div class="text-xs text-[#475569] mt-0.5">${hasVariants ? esc(attrSummary || `${g.variants.length} phân loại`) : esc(g.group_key)}</div>
+							<img src="${esc(g.image)}" alt="${esc(g.item_name)}" class="w-full h-36 object-cover rounded-xl bg-[#F2ECE3] mb-2">
+							<div class="text-base font-bold text-[#1B2A4A] leading-snug line-clamp-2">${esc(g.item_name)}</div>
+							<div class="text-xs text-[#5A657C] mt-0.5">${hasVariants ? esc(attrSummary || `${g.variants.length} phân loại`) : esc(g.group_key)}</div>
 						</div>
 						<div class="flex items-center justify-between gap-1 pt-1">
-							<span class="text-base font-extrabold text-[#D65B45] cs-num">${priceText}</span>
+							<span class="text-base font-extrabold text-[#C86446] cs-num">${priceText}</span>
 							${qtyBadge}
 						</div>
 					</button>`;
@@ -509,11 +509,11 @@ frappe.ready(function () {
 
 		const $stock = $("#pv-stock");
 		if (!matched) {
-			$stock.text("Không có").attr("class", "px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600");
+			$stock.text("Không có").attr("class", "px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#F2ECE3] text-[#5A657C]");
 		} else if (matched.is_stock_item && matched.available_qty <= 0) {
-			$stock.text("Hết hàng").attr("class", "px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-[#B91C1C]");
+			$stock.text("Hết hàng").attr("class", "px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#FCEEEE] text-[#C24141]");
 		} else {
-			$stock.text(`Còn ${matched.available_qty}`).attr("class", "px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-[#15803D]");
+			$stock.text(`Còn ${matched.available_qty}`).attr("class", "px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#EBF5F0] text-[#2E7D5B]");
 		}
 
 		if (g.colors.length) {
@@ -524,8 +524,8 @@ frappe.ready(function () {
 					const hasStock = g.variants.some((v) => v.color === c && (!v.is_stock_item || v.available_qty > 0));
 					return `<button type="button" class="pv-color-btn px-3.5 py-2 rounded-xl border text-sm font-bold transition ${
 						active
-							? "border-[#1E3A5F] bg-[#1E3A5F] text-white"
-							: "border-slate-300 bg-white text-[#0F172A] hover:border-[#1E3A5F]"
+							? "border-[#1B2A4A] bg-[#1B2A4A] text-white"
+							: "border-[#D4C8B8] bg-white text-[#1B2A4A] hover:border-[#1B2A4A]"
 					} ${hasStock ? "" : "opacity-45"}" data-color="${esc(c)}">${esc(c)}</button>`;
 				}).join("")
 			);
@@ -543,8 +543,8 @@ frappe.ready(function () {
 					const inStock = pair && (!pair.is_stock_item || pair.available_qty > 0);
 					return `<button type="button" class="pv-size-btn min-w-[52px] px-3.5 py-2 rounded-xl border text-sm font-bold transition ${
 						active
-							? "border-[#D65B45] bg-[#D65B45] text-white"
-							: "border-slate-300 bg-white text-[#0F172A] hover:border-[#D65B45]"
+							? "border-[#C86446] bg-[#C86446] text-white"
+							: "border-[#D4C8B8] bg-white text-[#1B2A4A] hover:border-[#C86446]"
 					} ${!exists ? "opacity-30 line-through" : !inStock ? "opacity-50" : ""}" data-size="${esc(s)}" ${!exists ? "disabled" : ""}>${esc(s)}</button>`;
 				}).join("")
 			);
@@ -593,7 +593,7 @@ frappe.ready(function () {
 	function renderCart() {
 		const $list = $("#pos-cart-list");
 		if (!state.cart.length) {
-			$list.html('<div class="py-10 text-center text-[#475569]">Chưa chọn sản phẩm nào.</div>');
+			$list.html('<div class="py-10 text-center text-[#5A657C]">Chưa chọn sản phẩm nào.</div>');
 			$("#pos-total-qty").text("0");
 			$("#pos-subtotal").text("0 đ");
 			$("#pos-discount-row").addClass("hidden");
@@ -613,15 +613,15 @@ frappe.ready(function () {
 						.join(" · ");
 					return `<div class="py-3 flex items-center justify-between gap-2">
 						<div class="min-w-0 flex-1">
-							<div class="text-base font-bold text-[#0F172A] truncate">${esc(c.item_name)}</div>
-							${attrBadge ? `<div class="text-xs font-semibold text-[#1E3A5F]">${esc(attrBadge)}</div>` : ""}
-							<div class="text-sm text-[#475569] cs-num">${money(c.rate)} &times; ${c.qty} = <b class="text-[#0F172A]">${money(c.qty * c.rate)}</b></div>
+							<div class="text-base font-bold text-[#1B2A4A] truncate">${esc(c.item_name)}</div>
+							${attrBadge ? `<div class="text-xs font-semibold text-[#1B2A4A]">${esc(attrBadge)}</div>` : ""}
+							<div class="text-sm text-[#5A657C] cs-num">${money(c.rate)} &times; ${c.qty} = <b class="text-[#1B2A4A]">${money(c.qty * c.rate)}</b></div>
 						</div>
 						<div class="flex items-center gap-1.5">
-							<button type="button" class="cart-dec w-10 h-10 rounded-xl border border-slate-300 bg-slate-50 text-lg font-extrabold" data-idx="${idx}">&minus;</button>
+							<button type="button" class="cart-dec w-10 h-10 rounded-xl border border-[#D4C8B8] bg-[#FAF7F2] text-lg font-extrabold" data-idx="${idx}">&minus;</button>
 							<span class="w-7 text-center text-base font-extrabold cs-num">${c.qty}</span>
-							<button type="button" class="cart-inc w-10 h-10 rounded-xl border border-slate-300 bg-slate-50 text-lg font-extrabold" data-idx="${idx}">+</button>
-							<button type="button" class="cart-del ml-1 w-9 h-10 text-[#B91C1C] text-xl font-extrabold" data-idx="${idx}">&times;</button>
+							<button type="button" class="cart-inc w-10 h-10 rounded-xl border border-[#D4C8B8] bg-[#FAF7F2] text-lg font-extrabold" data-idx="${idx}">+</button>
+							<button type="button" class="cart-del ml-1 w-9 h-10 text-[#C24141] text-xl font-extrabold" data-idx="${idx}">&times;</button>
 						</div>
 					</div>`;
 				})
@@ -665,7 +665,7 @@ frappe.ready(function () {
 			state.couponCode = "";
 			state.couponDiscount = 0;
 			state.couponDesc = "";
-			$("#pos-coupon-status").text(res.message || "Mã không hợp lệ").removeClass("hidden text-[#15803D]").addClass("text-[#B91C1C]");
+			$("#pos-coupon-status").text(res.message || "Mã không hợp lệ").removeClass("hidden text-[#2E7D5B]").addClass("text-[#C24141]");
 			$("#btn-pos-clear-coupon").addClass("hidden");
 			renderCart();
 			return;
@@ -673,7 +673,7 @@ frappe.ready(function () {
 		state.couponCode = res.coupon_code;
 		state.couponDiscount = Number(res.discount_amount || 0);
 		state.couponDesc = res.description || "";
-		$("#pos-coupon-status").text(`Đã áp dụng ${res.coupon_code} (${res.description}: -${money(res.discount_amount)})`).removeClass("hidden text-[#B91C1C]").addClass("text-[#15803D]");
+		$("#pos-coupon-status").text(`Đã áp dụng ${res.coupon_code} (${res.description}: -${money(res.discount_amount)})`).removeClass("hidden text-[#C24141]").addClass("text-[#2E7D5B]");
 		$("#btn-pos-clear-coupon").removeClass("hidden");
 		renderCart();
 	}
@@ -702,12 +702,12 @@ frappe.ready(function () {
 				const qty = Number(it.qty || 0);
 				const rate = Number(it.rate || 0);
 				const amt = Number(it.amount != null ? it.amount : qty * rate);
-				return `<div class="py-1.5 border-b border-dashed border-slate-200">
-					<div class="font-bold text-[#0F172A]">${esc(it.item_name)}</div>
-					${meta ? `<div class="text-[11px] text-[#475569]">${esc(meta)}</div>` : ""}
-					<div class="flex justify-between text-[12px] text-[#334155] cs-num mt-0.5">
+				return `<div class="py-1.5 border-b border-dashed border-[#E5DDD2]">
+					<div class="font-bold text-[#1B2A4A]">${esc(it.item_name)}</div>
+					${meta ? `<div class="text-[11px] text-[#5A657C]">${esc(meta)}</div>` : ""}
+					<div class="flex justify-between text-[12px] text-[#5A657C] cs-num mt-0.5">
 						<span>${qty} &times; ${money(rate)}</span>
-						<span class="font-bold text-[#0F172A]">${money(amt)}</span>
+						<span class="font-bold text-[#1B2A4A]">${money(amt)}</span>
 					</div>
 				</div>`;
 			})
@@ -721,19 +721,19 @@ frappe.ready(function () {
 		const changeAmt = Math.max(0, Number(res.change_amount || (paidAmt - grandTotal)));
 
 		$("#pos-bill-paper").html(`
-			<div class="text-center pb-3 border-b border-dashed border-slate-300">
+			<div class="text-center pb-3 border-b border-dashed border-[#D4C8B8]">
 				<img src="/assets/omni_retail/images/modaura-logo.jpg" alt="MODAURA" class="h-9 mx-auto object-contain mb-1">
 				<div class="font-extrabold text-sm tracking-wide uppercase">${esc(res.store_name || "MODAURA STORE")}</div>
-				${res.store_address ? `<div class="text-[11px] text-[#475569] mt-0.5">${esc(res.store_address)}</div>` : ""}
-				${res.store_phone ? `<div class="text-[11px] text-[#475569]">ĐT: ${esc(res.store_phone)}</div>` : ""}
+				${res.store_address ? `<div class="text-[11px] text-[#5A657C] mt-0.5">${esc(res.store_address)}</div>` : ""}
+				${res.store_phone ? `<div class="text-[11px] text-[#5A657C]">ĐT: ${esc(res.store_phone)}</div>` : ""}
 			</div>
 
-			<div class="text-center py-2.5 border-b border-dashed border-slate-300">
+			<div class="text-center py-2.5 border-b border-dashed border-[#D4C8B8]">
 				<div class="font-extrabold text-base tracking-wide">HÓA ĐƠN BÁN LẺ</div>
-				<div class="text-[11px] text-[#475569] cs-num mt-0.5">Số HĐ: <b class="text-[#0F172A]">${esc(res.name || "")}</b></div>
+				<div class="text-[11px] text-[#5A657C] cs-num mt-0.5">Số HĐ: <b class="text-[#1B2A4A]">${esc(res.name || "")}</b></div>
 			</div>
 
-			<div class="py-2 text-[12px] space-y-0.5 border-b border-dashed border-slate-300 text-[#334155]">
+			<div class="py-2 text-[12px] space-y-0.5 border-b border-dashed border-[#D4C8B8] text-[#5A657C]">
 				<div class="flex justify-between"><span>Ngày giờ:</span><span class="cs-num font-semibold">${esc(res.posting_date || "")} ${esc(res.posting_time || "")}</span></div>
 				<div class="flex justify-between"><span>Thu ngân:</span><span class="font-semibold">${esc(res.cashier || "")}</span></div>
 				<div class="flex justify-between"><span>Khách hàng:</span><span class="font-semibold">${esc(res.customer_name || res.customer || "Khách lẻ")}</span></div>
@@ -741,21 +741,21 @@ frappe.ready(function () {
 
 			<div class="py-1.5">${itemRows}</div>
 
-			<div class="pt-2.5 space-y-1 text-[12.5px] border-t border-slate-300">
+			<div class="pt-2.5 space-y-1 text-[12.5px] border-t border-[#D4C8B8]">
 				<div class="flex justify-between"><span>Tạm tính:</span><span class="cs-num font-semibold">${money(subTotal)}</span></div>
-				${discountAmt > 0 ? `<div class="flex justify-between text-[#15803D]"><span>Giảm giá${res.coupon_code ? ` (${esc(res.coupon_code)})` : ""}:</span><span class="cs-num font-semibold">-${money(discountAmt)}</span></div>` : ""}
-				<div class="flex justify-between text-base font-extrabold text-[#0F172A] pt-1 border-t border-dashed border-slate-300">
+				${discountAmt > 0 ? `<div class="flex justify-between text-[#2E7D5B]"><span>Giảm giá${res.coupon_code ? ` (${esc(res.coupon_code)})` : ""}:</span><span class="cs-num font-semibold">-${money(discountAmt)}</span></div>` : ""}
+				<div class="flex justify-between text-base font-extrabold text-[#1B2A4A] pt-1 border-t border-dashed border-[#D4C8B8]">
 					<span>TỔNG CỘNG:</span>
 					<span class="cs-num">${money(grandTotal)}</span>
 				</div>
 				<div class="flex justify-between pt-1 text-[12px]"><span>Thanh toán:</span><span class="font-bold">${esc(payLabel)}</span></div>
-				${res.payos_reference ? `<div class="flex justify-between text-[11px] text-[#475569]"><span>Mã giao dịch:</span><span class="cs-num font-semibold">${esc(res.payos_reference)}</span></div>` : ""}
+				${res.payos_reference ? `<div class="flex justify-between text-[11px] text-[#5A657C]"><span>Mã giao dịch:</span><span class="cs-num font-semibold">${esc(res.payos_reference)}</span></div>` : ""}
 				${!res.is_transfer ? `<div class="flex justify-between text-[12px]"><span>Khách đưa:</span><span class="cs-num font-semibold">${money(paidAmt)}</span></div>
 				<div class="flex justify-between text-[12px]"><span>Tiền thừa:</span><span class="cs-num font-semibold">${money(changeAmt)}</span></div>` : ""}
 			</div>
 
-			<div class="mt-4 pt-3 border-t border-dashed border-slate-300 text-center text-[11px] text-[#475569] space-y-0.5">
-				<div class="font-bold text-[#0F172A]">Cảm ơn quý khách đã mua sắm tại MODAURA!</div>
+			<div class="mt-4 pt-3 border-t border-dashed border-[#D4C8B8] text-center text-[11px] text-[#5A657C] space-y-0.5">
+				<div class="font-bold text-[#1B2A4A]">Cảm ơn quý khách đã mua sắm tại MODAURA!</div>
 				<div>Hỗ trợ đổi trả trong vòng 7 ngày kèm hóa đơn.</div>
 			</div>
 		`);
@@ -866,10 +866,10 @@ frappe.ready(function () {
 		}
 		state.payosOrderCode = data.order_code || null;
 		$("#payos-qr-body").html(`
-			<img src="${esc(data.qr_url)}" class="w-60 h-60 mx-auto rounded-xl border border-slate-200 object-contain bg-white p-1">
-			<div class="text-2xl font-extrabold text-[#D65B45] cs-num">${money(data.amount)}</div>
-			<div class="text-sm text-[#475569]">${esc(data.bank_id || "")} · ${esc(data.account_no || "")} · ${esc(data.account_name || "")}</div>
-			${data.provider === "payos" ? '<div class="text-base text-[#15803D] font-bold animate-pulse">Đang chờ khách quét mã thanh toán...</div>' : ""}
+			<img src="${esc(data.qr_url)}" class="w-60 h-60 mx-auto rounded-xl border border-[#E5DDD2] object-contain bg-white p-1">
+			<div class="text-2xl font-extrabold text-[#C86446] cs-num">${money(data.amount)}</div>
+			<div class="text-sm text-[#5A657C]">${esc(data.bank_id || "")} · ${esc(data.account_no || "")} · ${esc(data.account_name || "")}</div>
+			${data.provider === "payos" ? '<div class="text-base text-[#2E7D5B] font-bold animate-pulse">Đang chờ khách quét mã thanh toán...</div>' : ""}
 		`);
 		$("#modal-payos").removeClass("hidden");
 
@@ -913,7 +913,7 @@ frappe.ready(function () {
 		$("#bopis-count-badge").text(rows.length);
 		const $list = $("#bopis-list");
 		if (!rows.length) {
-			$list.html('<div class="col-span-full py-10 text-center text-[#475569]">Không có đơn nào đang chờ khách đến lấy.</div>');
+			$list.html('<div class="col-span-full py-10 text-center text-[#5A657C]">Không có đơn nào đang chờ khách đến lấy.</div>');
 			return;
 		}
 		$list.html(
@@ -921,19 +921,19 @@ frappe.ready(function () {
 				.map((o) => {
 					const itemsHtml = (o.items || []).map((i) => `<li>${esc(i.item_name)} &times; <b>${i.qty}</b></li>`).join("");
 					const payBadge = o.collect_amount > 0
-						? `<span class="px-3 py-1 rounded-full text-sm font-bold bg-amber-100 text-amber-800">Thu thêm tại quầy: ${money(o.collect_amount)}</span>`
-						: '<span class="px-3 py-1 rounded-full text-sm font-bold bg-emerald-100 text-[#15803D]">Khách đã trả tiền</span>';
-					return `<div class="border border-slate-200 rounded-2xl p-4 bg-slate-50/50 space-y-3">
+						? `<span class="px-3 py-1 rounded-full text-sm font-bold bg-[#FDF6E9] text-[#9A6418]">Thu thêm tại quầy: ${money(o.collect_amount)}</span>`
+						: '<span class="px-3 py-1 rounded-full text-sm font-bold bg-[#EBF5F0] text-[#2E7D5B]">Khách đã trả tiền</span>';
+					return `<div class="border border-[#E5DDD2] rounded-2xl p-4 bg-[#FAF7F2] space-y-3">
 						<div class="flex flex-wrap items-start justify-between gap-2">
 							<div>
-								<div class="text-lg font-extrabold text-[#0F172A]">${esc(o.customer_name)}</div>
-								<div class="text-sm text-[#475569]">SĐT: <b>${esc(o.phone || "—")}</b> · Mã đơn: ${esc(o.name)}</div>
+								<div class="text-lg font-extrabold text-[#1B2A4A]">${esc(o.customer_name)}</div>
+								<div class="text-sm text-[#5A657C]">SĐT: <b>${esc(o.phone || "—")}</b> · Mã đơn: ${esc(o.name)}</div>
 							</div>
 							${payBadge}
 						</div>
-						<ul class="text-base text-[#0F172A] list-disc pl-5 space-y-1">${itemsHtml}</ul>
-						<div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200">
-							<span class="text-xl font-extrabold text-[#D65B45] cs-num">${money(o.grand_total)}</span>
+						<ul class="text-base text-[#1B2A4A] list-disc pl-5 space-y-1">${itemsHtml}</ul>
+						<div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E5DDD2]">
+							<span class="text-xl font-extrabold text-[#C86446] cs-num">${money(o.grand_total)}</span>
 							<button type="button" class="btn-bopis-handover cs-btn cs-btn-sm cs-btn-success" data-order="${esc(o.name)}">
 								Hoàn tất bàn giao BOPIS
 							</button>
@@ -953,7 +953,7 @@ frappe.ready(function () {
 		const rows = r.message || [];
 		const $list = $("#boris-list");
 		if (!rows.length) {
-			$list.html('<div class="py-10 text-center text-[#475569]">Không tìm thấy đơn hàng nào trong hạn đổi trả 7 ngày.</div>');
+			$list.html('<div class="py-10 text-center text-[#5A657C]">Không tìm thấy đơn hàng nào trong hạn đổi trả 7 ngày.</div>');
 			return;
 		}
 		$list.html(
@@ -961,51 +961,51 @@ frappe.ready(function () {
 				.map((o) => {
 					const itemRows = (o.items || [])
 						.map(
-							(it) => `<tr class="border-b border-slate-100">
-								<td class="py-2 pr-3 font-bold text-[#0F172A]">${esc(it.item_name)}<div class="text-sm font-normal text-[#475569]">${esc(it.item_code)}</div></td>
+							(it) => `<tr class="border-b border-[#E5DDD2]">
+								<td class="py-2 pr-3 font-bold text-[#1B2A4A]">${esc(it.item_name)}<div class="text-sm font-normal text-[#5A657C]">${esc(it.item_code)}</div></td>
 								<td class="py-2 text-center cs-num">${it.purchased_qty}</td>
-								<td class="py-2 text-center text-[#475569] cs-num">${it.already_returned_qty}</td>
+								<td class="py-2 text-center text-[#5A657C] cs-num">${it.already_returned_qty}</td>
 								<td class="py-2 text-right cs-num">${money(it.rate)}</td>
 								<td class="py-2 text-right">
 									<input type="number" min="0" max="${it.returnable_qty}" step="1" value="0"
-										class="boris-qty-input w-20 min-h-[44px] px-2 text-right border border-slate-300 rounded-xl font-extrabold cs-num"
+										class="boris-qty-input w-20 min-h-[44px] px-2 text-right border border-[#D4C8B8] rounded-xl font-extrabold cs-num"
 										data-order="${esc(o.name)}" data-code="${esc(it.item_code)}" data-rate="${it.rate}">
 								</td>
 							</tr>`
 						)
 						.join("");
-					return `<div class="border border-slate-200 rounded-2xl p-4 bg-white space-y-3" data-boris-card="${esc(o.name)}">
+					return `<div class="border border-[#E5DDD2] rounded-2xl p-4 bg-white space-y-3" data-boris-card="${esc(o.name)}">
 						<div class="flex flex-wrap items-center justify-between gap-2">
 							<div>
-								<div class="text-lg font-extrabold text-[#0F172A]">${esc(o.customer_name)} · ${esc(o.phone || "—")}</div>
-								<div class="text-sm text-[#475569]">Mã đơn: ${esc(o.name)}</div>
+								<div class="text-lg font-extrabold text-[#1B2A4A]">${esc(o.customer_name)} · ${esc(o.phone || "—")}</div>
+								<div class="text-sm text-[#5A657C]">Mã đơn: ${esc(o.name)}</div>
 							</div>
-							<div class="text-lg font-extrabold text-[#1E3A5F] cs-num">Tổng đơn: ${money(o.grand_total)}</div>
+							<div class="text-lg font-extrabold text-[#1B2A4A] cs-num">Tổng đơn: ${money(o.grand_total)}</div>
 						</div>
-						<div class="overflow-x-auto">
-							<table class="w-full text-base">
+						<div class="md-table-wrap">
+							<table class="md-table text-base">
 								<thead>
-									<tr class="text-sm text-[#475569] border-b border-slate-200">
-										<th class="text-left py-2">Sản phẩm</th>
-										<th class="text-center py-2">Đã mua</th>
-										<th class="text-center py-2">Đã trả</th>
-										<th class="text-right py-2">Đơn giá</th>
-										<th class="text-right py-2">SL khách trả</th>
+									<tr>
+										<th>Sản phẩm</th>
+										<th class="text-center">Đã mua</th>
+										<th class="text-center">Đã trả</th>
+										<th class="text-right">Đơn giá</th>
+										<th class="text-right">SL khách trả</th>
 									</tr>
 								</thead>
 								<tbody>${itemRows}</tbody>
 							</table>
 						</div>
-						<div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200">
+						<div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E5DDD2]">
 							<div class="flex flex-wrap items-center gap-3">
-								<select class="boris-reason min-h-[44px] px-3 text-base border border-slate-300 rounded-xl bg-white" data-order="${esc(o.name)}">
+								<select class="boris-reason min-h-[44px] px-3 text-base border border-[#D4C8B8] rounded-xl bg-white" data-order="${esc(o.name)}">
 									<option>Sai kích cỡ / không vừa</option>
 									<option>Sản phẩm lỗi / hư hỏng</option>
 									<option>Không đúng mô tả</option>
 									<option>Đổi ý không muốn mua nữa</option>
 									<option>Khác</option>
 								</select>
-								<span class="text-base text-[#475569]">Tiền hoàn cho khách: <b class="boris-refund-total text-[#D65B45] text-lg cs-num" data-order="${esc(o.name)}">0 đ</b></span>
+								<span class="text-base text-[#5A657C]">Tiền hoàn cho khách: <b class="boris-refund-total text-[#C86446] text-lg cs-num" data-order="${esc(o.name)}">0 đ</b></span>
 							</div>
 							<button type="button" class="btn-boris-submit cs-btn cs-btn-sm cs-btn-accent" data-order="${esc(o.name)}">
 								Nhận lại hàng &amp; Hoàn tiền mặt
@@ -1030,25 +1030,25 @@ frappe.ready(function () {
 		}
 		state.closingSummary = s;
 		$("#close-shift-body").html(`
-			<div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2">
+			<div class="bg-[#FAF7F2] rounded-xl p-4 border border-[#E5DDD2] space-y-2">
 				<div class="flex justify-between"><span>Cửa hàng:</span><b>${esc(s.store_name)}</b></div>
 				<div class="flex justify-between"><span>Số đơn đã bán trong ca:</span><b class="cs-num">${s.invoice_count} đơn (${money(s.grand_total)})</b></div>
 			</div>
-			<div class="rounded-xl border border-slate-200 p-4 space-y-2">
+			<div class="rounded-xl border border-[#E5DDD2] p-4 space-y-2">
 				<div class="flex justify-between"><span>+ Tiền lẻ đầu ca:</span><b class="cs-num">${money(s.opening_cash)}</b></div>
-				<div class="flex justify-between text-[#15803D]"><span>+ Thu tiền mặt bán hàng:</span><b class="cs-num">${money(s.pos_cash_sales)}</b></div>
-				<div class="flex justify-between text-[#B91C1C]"><span>&minus; Tiền mặt chi hoàn trả hàng:</span><b class="cs-num">${money(s.boris_cash_refunds)}</b></div>
-				<div class="flex justify-between pt-2 border-t border-slate-200 text-lg font-extrabold text-[#1E3A5F]">
+				<div class="flex justify-between text-[#2E7D5B]"><span>+ Thu tiền mặt bán hàng:</span><b class="cs-num">${money(s.pos_cash_sales)}</b></div>
+				<div class="flex justify-between text-[#C24141]"><span>&minus; Tiền mặt chi hoàn trả hàng:</span><b class="cs-num">${money(s.boris_cash_refunds)}</b></div>
+				<div class="flex justify-between pt-2 border-t border-[#E5DDD2] text-lg font-extrabold text-[#1B2A4A]">
 					<span>= Tiền lý thuyết trong két:</span>
 					<span class="cs-num">${money(s.expected_cash_in_drawer)}</span>
 				</div>
-				<div class="flex justify-between text-sm text-[#475569]"><span>Khách chuyển khoản / QR PayOS:</span><span class="cs-num">${money(s.pos_transfer_sales)}</span></div>
+				<div class="flex justify-between text-sm text-[#5A657C]"><span>Khách chuyển khoản / QR PayOS:</span><span class="cs-num">${money(s.pos_transfer_sales)}</span></div>
 			</div>
 			<div>
-				<label class="block text-base font-bold text-[#0F172A] mb-1.5">Số tiền mặt thực đếm trong két (đ)</label>
+				<label class="block text-base font-bold text-[#1B2A4A] mb-1.5">Số tiền mặt thực đếm trong két (đ)</label>
 				<input id="close-actual-cash" type="number" min="0" step="1000" value="${Math.round(s.expected_cash_in_drawer)}"
-					class="w-full min-h-[48px] px-4 border border-slate-300 rounded-xl text-xl font-extrabold text-right cs-num">
-				<div class="text-base text-right mt-1.5 text-[#475569]">Chênh lệch: <b id="close-diff-preview" class="cs-num">0 đ</b></div>
+					class="w-full min-h-[48px] px-4 border border-[#D4C8B8] rounded-xl text-xl font-extrabold text-right cs-num">
+				<div class="text-base text-right mt-1.5 text-[#5A657C]">Chênh lệch: <b id="close-diff-preview" class="cs-num">0 đ</b></div>
 			</div>
 		`);
 		$("#modal-close-shift").removeClass("hidden");
@@ -1168,7 +1168,7 @@ frappe.ready(function () {
 		const phone = ($("#pos-cust-phone").val() || "").trim();
 		if (!phone) {
 			state.customer = state.ctx.default_customer || "Khách lẻ";
-			$("#pos-cust-display").html('Khách hàng: <b class="text-[#0F172A]">Khách lẻ</b>');
+			$("#pos-cust-display").html('Khách hàng: <b class="text-[#1B2A4A]">Khách lẻ</b>');
 			return;
 		}
 		const r = await frappe.call({
@@ -1178,11 +1178,11 @@ frappe.ready(function () {
 		const res = r.message || {};
 		if (res.found) {
 			state.customer = res.customer;
-			$("#pos-cust-display").html(`Khách hàng: <b class="text-[#15803D]">${esc(res.customer_name)}</b> (${esc(res.tier_name)} · ${res.loyalty_points} điểm)`);
+			$("#pos-cust-display").html(`Khách hàng: <b class="text-[#2E7D5B]">${esc(res.customer_name)}</b> (${esc(res.tier_name)} · ${res.loyalty_points} điểm)`);
 		} else {
 			toast("Không tìm thấy số điện thoại thành viên, tính theo Khách lẻ.", "orange");
 			state.customer = state.ctx.default_customer || "Khách lẻ";
-			$("#pos-cust-display").html('Khách hàng: <b class="text-[#0F172A]">Khách lẻ</b>');
+			$("#pos-cust-display").html('Khách hàng: <b class="text-[#1B2A4A]">Khách lẻ</b>');
 		}
 	});
 

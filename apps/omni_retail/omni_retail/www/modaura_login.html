@@ -2,29 +2,26 @@
 {% block title %}Đăng nhập | MODAURA{% endblock %}
 
 {% block style %}
-<link rel="stylesheet" href="/assets/omni_retail/css/portal_shell.css?v=3">
+<link rel="stylesheet" href="/assets/omni_retail/css/modaura_tokens.css?v=1">
+<link rel="stylesheet" href="/assets/omni_retail/css/modaura_components.css?v=1">
+<link rel="stylesheet" href="/assets/omni_retail/css/portal_shell.css?v=4">
 <style>
 	:root {
-		--md-canvas: #faf6f0;
-		--md-white: #ffffff;
-		--md-cream-top: #f8f3ec;
-		--md-cream-bottom: #f4ece1;
-		--md-cream-circle: rgba(234, 223, 209, 0.58);
-		--md-cream-border: #e9e1d5;
-		--md-navy: #1e3a5f;
-		--md-navy-hover: #162c47;
-		--md-terracotta: #d65b45;
-		--md-terracotta-hover: #bf4b36;
-		--md-ink: #0f172a;
-		--md-muted: #4b5563;
-		--md-sub: #64748b;
-		--md-border: #d5dce4;
-		--md-error-bg: #fef2f2;
-		--md-error-border: #fecaca;
-		--md-error-text: #b91c1c;
-		--md-success-bg: #ecfdf5;
-		--md-success-border: #a7f3d0;
-		--md-success-text: #065f46;
+		--md-canvas: var(--md-bg-canvas);
+		--md-white: var(--md-bg-surface);
+		--md-cream-top: #FAF7F2;
+		--md-cream-bottom: #F2ECE3;
+		--md-cream-circle: rgba(212, 200, 184, 0.42);
+		--md-cream-border: var(--md-border);
+		--md-ink: var(--md-text-primary);
+		--md-muted: var(--md-text-secondary);
+		--md-sub: var(--md-text-muted);
+		--md-error-bg: var(--md-danger-bg);
+		--md-error-border: #E7BEBE;
+		--md-error-text: var(--md-danger);
+		--md-success-bg: var(--md-success-bg);
+		--md-success-border: #B8DFCC;
+		--md-success-text: var(--md-success);
 	}
 
 	body .navbar,
@@ -38,9 +35,9 @@
 
 	html,
 	body {
-		background: var(--md-canvas) !important;
-		color: var(--md-ink);
-		font-family: "Be Vietnam Pro", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+		background: var(--md-bg-canvas) !important;
+		color: var(--md-text-primary);
+		font-family: var(--md-font-sans);
 		margin: 0;
 		padding: 0;
 		overflow-x: hidden;
@@ -315,13 +312,13 @@
 	}
 
 	.md-input::placeholder {
-		color: #94a3b8;
+		color: var(--md-text-muted);
 	}
 
 	.md-input:focus {
 		outline: none;
 		border-color: var(--md-navy);
-		box-shadow: 0 0 0 3px rgba(30, 58, 95, 0.12);
+		box-shadow: 0 0 0 3px var(--md-navy-soft);
 	}
 
 	.md-pwd-toggle {
@@ -343,7 +340,7 @@
 
 	.md-pwd-toggle:hover {
 		color: var(--md-navy);
-		background: #f8fafc;
+		background: var(--md-bg-subtle);
 	}
 
 	.md-pwd-toggle svg {
@@ -406,7 +403,7 @@
 	}
 
 	.md-btn-secondary:hover {
-		background: #f8fafc;
+		background: var(--md-bg-subtle);
 	}
 
 	.md-spinner {
