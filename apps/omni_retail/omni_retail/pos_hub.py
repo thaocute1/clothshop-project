@@ -242,7 +242,7 @@ def get_pos_catalog(pos_profile=None, search="", item_group=""):
 		LEFT JOIN `tabBin` b ON b.item_code = i.name AND b.warehouse = %(warehouse)s
 		WHERE {where_sql}
 		ORDER BY available_qty DESC, i.item_name ASC
-		LIMIT 200
+		LIMIT 500
 		""",
 		params,
 		as_dict=True,
@@ -250,7 +250,8 @@ def get_pos_catalog(pos_profile=None, search="", item_group=""):
 
 	codes = [r.item_code for r in rows]
 	barcode_map = {}
-	tpl_img_map = {}
+	attr_map = {}
+	tpl_map = {}
 	if codes:
 		for bc in frappe.get_all(
 			"Item Barcode",
@@ -258,16 +259,27 @@ def get_pos_catalog(pos_profile=None, search="", item_group=""):
 			fields=["parent", "barcode"],
 		):
 			barcode_map.setdefault(bc.parent, []).append(bc.barcode)
-		tpl_codes = list({r.variant_of for r in rows if r.get("variant_of") and not r.get("image")})
+		for attr in frappe.get_all(
+			"Item Variant Attribute",
+			filters={"parent": ["in", codes]},
+			fields=["parent", "attribute", "attribute_value"],
+		):
+			attr_map.setdefault(attr.parent, {})[attr.attribute] = attr.attribute_value
+		tpl_codes = list({r.variant_of for r in rows if r.get("variant_of")})
 		if tpl_codes:
-			for t in frappe.get_all("Item", filters={"name": ["in", tpl_codes]}, fields=["name", "image"]):
-				tpl_img_map[t.name] = t.image or ""
+			for t in frappe.get_all("Item", filters={"name": ["in", tpl_codes]}, fields=["name", "item_name", "image"]):
+				tpl_map[t.name] = t
 
 	q_lower = (search or "").strip().lower()
 	for r in rows:
 		bcs = barcode_map.get(r.item_code, [])
+		attrs = attr_map.get(r.item_code, {})
+		tpl = tpl_map.get(r.get("variant_of")) or {}
 		r["barcodes"] = bcs
-		r["image"] = r.get("image") or tpl_img_map.get(r.get("variant_of")) or "/assets/omni_retail/images/product-placeholder.svg"
+		r["size"] = attrs.get("Kích cỡ") or attrs.get("Size") or ""
+		r["color"] = attrs.get("Màu") or attrs.get("Màu sắc") or attrs.get("Color") or ""
+		r["template_name"] = tpl.get("item_name") or ""
+		r["image"] = r.get("image") or tpl.get("image") or "/assets/omni_retail/images/product-placeholder.svg"
 		r["actual_qty"] = flt(r.actual_qty)
 		r["reserved_qty"] = flt(r.reserved_qty)
 		r["available_qty"] = flt(r.available_qty)
@@ -455,9 +467,28 @@ def create_and_submit_pos_invoice(
 			for e in entries:
 				batches_used.append({"item_code": d.item_code, "batch_no": e.batch_no, "qty": abs(flt(e.qty))})
 
+	store = _store_for_warehouse(profile.warehouse)
+	cashier_name = frappe.db.get_value("User", frappe.session.user, "full_name") or frappe.session.user
+	bill_items = [
+		{
+			"item_code": d.item_code,
+			"item_name": d.item_name,
+			"qty": flt(d.qty),
+			"rate": flt(d.rate),
+			"amount": flt(d.amount),
+		}
+		for d in inv.items
+	]
+
 	return {
 		"name": inv.name,
 		"customer": inv.customer,
+		"customer_name": inv.customer_name or inv.customer,
+		"store_name": (store.get("store_name") if store else None) or profile.name,
+		"store_address": (store.get("address") if store else None) or "",
+		"store_phone": (store.get("phone") if store else None) or "",
+		"cashier": cashier_name,
+		"total_before_discount": flt(inv.total),
 		"grand_total": flt(inv.rounded_total or inv.grand_total),
 		"net_total": flt(inv.net_total),
 		"discount_amount": flt(inv.discount_amount),
@@ -465,7 +496,11 @@ def create_and_submit_pos_invoice(
 		"paid_amount": flt(inv.paid_amount),
 		"change_amount": flt(inv.change_amount),
 		"mode_of_payment": mop,
+		"is_transfer": bool(is_transfer),
+		"payos_reference": str(payos_reference or payos_order_code or ""),
 		"posting_date": str(inv.posting_date),
+		"posting_time": str(inv.posting_time or "")[:8],
+		"items": bill_items,
 		"batches_used": batches_used,
 	}
 

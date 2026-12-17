@@ -1135,6 +1135,7 @@ frappe.ready(function () {
 									${shippers.map((sp) => `<option value="${esc(sp.user)}" ${o.shipper_name === sp.user ? "selected" : ""}>${esc(sp.full_name)} (Đang giao ${sp.active_deliveries})</option>`).join("")}
 								</select>
 								<button type="button" class="adm-assign-shipper cs-btn cs-btn-sm cs-btn-primary" data-so="${esc(o.name)}">Gán Shipper</button>
+								<button type="button" class="adm-push-ghn cs-btn cs-btn-sm cs-btn-outline" data-so="${esc(o.name)}">Đẩy đơn GHN</button>
 							</div>` : ""}
 						</div>`).join("")}</div>`
 				) : state.deliverySubtab === "cod" ? `
@@ -1879,6 +1880,25 @@ frappe.ready(function () {
 		frappe.call({ method: "omni_retail.boss_hub.boss_assign_shipper", args: { sales_order_name: so, shipper_user: shipper }, freeze: true })
 			.then(() => { frappe.show_alert({ message: "Đã gán shipper", indicator: "green" }); loadSection("delivery"); })
 			.catch(showErr);
+	});
+	$root.on("click", ".adm-push-ghn", function () {
+		const so = $(this).data("so");
+		frappe.confirm(`Đẩy đơn <b>${esc(so)}</b> sang Giao Hàng Nhanh (GHN Sandbox)?`, () => {
+			frappe.call({
+				method: "omni_retail.shipping.ghn.create_ghn_order",
+				args: { sales_order_name: so },
+				freeze: true,
+				freeze_message: "Đang tạo vận đơn trên GHN...",
+			}).then((res) => {
+				const d = res.message || {};
+				frappe.msgprint({
+					title: "Đã tạo vận đơn GHN",
+					indicator: "green",
+					message: `Đơn <b>${esc(so)}</b> đã được đẩy sang GHN.<br>Mã vận đơn: <b>${esc(d.order_code)}</b><br>Phí vận chuyển dự kiến: <b>${money(d.total_fee)}</b>`,
+				});
+				loadSection("delivery");
+			}).catch(showErr);
+		});
 	});
 	$root.on("click", ".adm-confirm-cod", function () {
 		const rem = $(this).data("remit");

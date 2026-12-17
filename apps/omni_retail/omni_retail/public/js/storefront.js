@@ -36,6 +36,219 @@
 		});
 	}
 
+	let cartState = { items: [], total: 0 };
+
+	function ensureCartDrawer() {
+		if (document.getElementById("sf-cart-drawer-backdrop")) return;
+		if (!document.querySelector(".sf-store-nav")) return;
+		$("body").append(`
+			<div id="sf-cart-drawer-backdrop" class="sf-cart-drawer-backdrop" hidden>
+				<aside class="sf-cart-drawer" role="dialog" aria-modal="true" aria-label="Giỏ hàng">
+					<div class="sf-cart-drawer-head">
+						<h2>Giỏ hàng của bạn</h2>
+						<button type="button" class="sf-cart-drawer-close" id="sf-close-cart" aria-label="Đóng giỏ hàng">&times;</button>
+					</div>
+					<div class="sf-cart-drawer-body" id="sf-drawer-items">
+						<p class="sf-muted">Đang tải giỏ hàng...</p>
+					</div>
+					<div class="sf-cart-drawer-foot" id="sf-drawer-foot" hidden>
+						<div class="sf-total-row"><span>Tạm tính</span><strong id="sf-drawer-total">0 đ</strong></div>
+						<a href="/checkout" class="sf-button sf-button-primary" style="text-align:center;">Thanh toán ngay</a>
+						<button type="button" class="sf-button sf-button-secondary" id="sf-drawer-continue">Tiếp tục mua sắm</button>
+					</div>
+				</aside>
+			</div>
+			<div id="sf-qa-backdrop" class="sf-qa-backdrop" hidden>
+				<div class="sf-qa-modal" role="dialog" aria-modal="true" aria-label="Chọn phân loại sản phẩm">
+					<div class="sf-qa-head">
+						<img id="sf-qa-img" src="" alt="">
+						<div style="flex:1;min-width:0;">
+							<strong id="sf-qa-name" style="display:block;font-size:15px;"></strong>
+							<span id="sf-qa-price" class="sf-price" style="font-size:14px;">—</span>
+						</div>
+						<button type="button" class="sf-cart-drawer-close" id="sf-qa-close" aria-label="Đóng">&times;</button>
+					</div>
+					<label class="sf-field" id="sf-qa-color-wrap">Màu sắc<select id="sf-qa-color"></select></label>
+					<label class="sf-field" id="sf-qa-size-wrap">Kích cỡ<select id="sf-qa-size"></select></label>
+					<label class="sf-field">Số lượng<input id="sf-qa-qty" type="number" min="1" value="1"></label>
+					<button type="button" class="sf-button sf-button-primary" id="sf-qa-submit">Thêm vào giỏ hàng</button>
+				</div>
+			</div>
+		`);
+	}
+
+	function renderCartBadgeAndDrawer() {
+		const items = cartState.items || [];
+		const totalQty = items.reduce((s, it) => s + (Number(it.qty) || 0), 0);
+		const $badge = $("#sf-cart-badge");
+		if ($badge.length) {
+			$badge.text(totalQty).prop("hidden", totalQty <= 0);
+		}
+		const $body = $("#sf-drawer-items");
+		const $foot = $("#sf-drawer-foot");
+		if (!$body.length) return;
+		if (!items.length) {
+			$body.html('<div class="sf-empty"><p>Giỏ hàng của bạn đang trống.</p><a class="sf-button sf-button-secondary" href="/shop">Khám phá sản phẩm</a></div>');
+			$foot.prop("hidden", true);
+			return;
+		}
+		$body.html(
+			items
+				.map(
+					(it) => `<div class="sf-cart-item" data-code="${esc(it.item_code)}">
+						<div>
+							<div class="sf-cart-item-title">${esc(it.item_name)}</div>
+							<div class="sf-cart-item-meta">${money(it.rate)} &times; ${esc(it.qty)} = <b>${money(it.amount)}</b></div>
+							<div class="sf-qty-ctrl" style="margin-top:6px;">
+								<button type="button" class="sf-qty-btn sf-drawer-dec" data-code="${esc(it.item_code)}" data-qty="${esc(it.qty)}" aria-label="Giảm số lượng">&minus;</button>
+								<span style="min-width:20px;text-align:center;font-weight:600;">${esc(it.qty)}</span>
+								<button type="button" class="sf-qty-btn sf-drawer-inc" data-code="${esc(it.item_code)}" data-qty="${esc(it.qty)}" aria-label="Tăng số lượng">+</button>
+							</div>
+						</div>
+						<button type="button" class="sf-cart-remove sf-drawer-del" data-code="${esc(it.item_code)}">Xoá</button>
+					</div>`
+				)
+				.join("")
+		);
+		$("#sf-drawer-total").text(money(cartState.total));
+		$foot.prop("hidden", false);
+	}
+
+	function loadCartSummary() {
+		if (!document.querySelector(".sf-store-nav")) return Promise.resolve();
+		return frappe.call("omni_retail.orders.checkout.get_checkout_data").then((r) => {
+			const data = (r && r.message) || {};
+			cartState = { items: data.items || [], total: data.total || 0 };
+			if ($("#sf-checkout").length) {
+				checkoutData = data;
+				renderCheckout();
+			}
+			renderCartBadgeAndDrawer();
+		});
+	}
+
+	function openCartDrawer() {
+		ensureCartDrawer();
+		$("#sf-cart-drawer-backdrop").prop("hidden", false);
+		loadCartSummary();
+	}
+
+	function closeCartDrawer() {
+		$("#sf-cart-drawer-backdrop").prop("hidden", true);
+	}
+
+	function updateCartItemQty(itemCode, newQty) {
+		return frappe.call({
+			method: "webshop.webshop.shopping_cart.cart.update_cart",
+			type: "POST",
+			args: { item_code: itemCode, qty: Math.max(0, Number(newQty) || 0) },
+		}).then(() => loadCartSummary());
+	}
+
+	function initCartUI() {
+		if (!document.querySelector(".sf-store-nav")) return;
+		ensureCartDrawer();
+		loadCartSummary();
+
+		$(document).on("click", "#sf-open-cart", function () {
+			if ($("#sf-checkout").length) {
+				const el = document.querySelector(".sf-order-summary");
+				if (el) el.scrollIntoView({ behavior: "smooth" });
+				return;
+			}
+			openCartDrawer();
+		});
+		$(document).on("click", "#sf-close-cart, #sf-drawer-continue", closeCartDrawer);
+		$(document).on("click", "#sf-cart-drawer-backdrop", function (e) {
+			if (e.target === this) closeCartDrawer();
+		});
+		$(document).on("click", ".sf-drawer-dec, .sf-co-dec", function () {
+			const code = $(this).data("code");
+			const qty = Number($(this).data("qty")) || 1;
+			updateCartItemQty(code, qty - 1);
+		});
+		$(document).on("click", ".sf-drawer-inc, .sf-co-inc", function () {
+			const code = $(this).data("code");
+			const qty = Number($(this).data("qty")) || 1;
+			updateCartItemQty(code, qty + 1);
+		});
+		$(document).on("click", ".sf-drawer-del, .sf-co-del", function () {
+			const code = $(this).data("code");
+			updateCartItemQty(code, 0);
+		});
+
+		let qaTemplate = "";
+		let qaVariant = "";
+		function refreshQuickAddVariant() {
+			if (!qaTemplate) return;
+			frappe.call({
+				method: "omni_retail.storefront.get_variant_details",
+				args: {
+					item_code: qaTemplate,
+					color: $("#sf-qa-color").val() || "",
+					size: $("#sf-qa-size").val() || "",
+				},
+			}).then((r) => {
+				const v = r && r.message;
+				if (!v) return;
+				qaVariant = v.item_code;
+				$("#sf-qa-price").text(v.price_text || "—");
+				if (v.image) $("#sf-qa-img").attr("src", v.image);
+				$("#sf-qa-submit").prop("disabled", !Number(v.price));
+			});
+		}
+
+		$(document).on("click", ".sf-quick-add-btn", function () {
+			const $btn = $(this);
+			qaTemplate = $btn.data("template");
+			qaVariant = qaTemplate;
+			const colors = $btn.data("colors") || [];
+			const sizes = $btn.data("sizes") || [];
+			$("#sf-qa-name").text($btn.data("name") || "");
+			$("#sf-qa-img").attr("src", $btn.data("image") || "");
+			$("#sf-qa-qty").val(1);
+
+			if (colors.length) {
+				$("#sf-qa-color-wrap").prop("hidden", false);
+				$("#sf-qa-color").html(colors.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join(""));
+			} else {
+				$("#sf-qa-color-wrap").prop("hidden", true);
+				$("#sf-qa-color").html("");
+			}
+			if (sizes.length) {
+				$("#sf-qa-size-wrap").prop("hidden", false);
+				$("#sf-qa-size").html(sizes.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join(""));
+			} else {
+				$("#sf-qa-size-wrap").prop("hidden", true);
+				$("#sf-qa-size").html("");
+			}
+			$("#sf-qa-backdrop").prop("hidden", false);
+			refreshQuickAddVariant();
+		});
+
+		$(document).on("change", "#sf-qa-color, #sf-qa-size", refreshQuickAddVariant);
+		$(document).on("click", "#sf-qa-close", () => $("#sf-qa-backdrop").prop("hidden", true));
+		$(document).on("click", "#sf-qa-backdrop", function (e) {
+			if (e.target === this) $("#sf-qa-backdrop").prop("hidden", true);
+		});
+		$(document).on("click", "#sf-qa-submit", function () {
+			const qty = Math.max(1, parseInt($("#sf-qa-qty").val(), 10) || 1);
+			if (!qaVariant) return;
+			frappe.call({
+				method: "webshop.webshop.shopping_cart.cart.update_cart",
+				type: "POST",
+				args: { item_code: qaVariant, qty },
+				btn: this,
+				freeze: true,
+				freeze_message: "Đang thêm vào giỏ hàng...",
+			}).then(() => {
+				$("#sf-qa-backdrop").prop("hidden", true);
+				frappe.show_alert({ message: "Đã thêm sản phẩm vào giỏ hàng!", indicator: "green" });
+				openCartDrawer();
+			});
+		});
+	}
+
 	function initProduct() {
 		const root = $("#sf-product");
 		if (!root.length) return;
@@ -50,7 +263,8 @@
 				freeze: true,
 				freeze_message: "Đang thêm vào giỏ hàng...",
 			}).then(() => {
-				window.location.href = "/checkout";
+				frappe.show_alert({ message: "Đã thêm sản phẩm vào giỏ hàng!", indicator: "green" });
+				openCartDrawer();
 			});
 		});
 	}
@@ -62,7 +276,22 @@
 		const items = checkoutData.items || [];
 		$("#sf-cart-lines").html(
 			items.length
-				? items.map((item) => `<div class="sf-cart-line"><span>${esc(item.item_name)} × ${esc(item.qty)}</span><span>${money(item.amount)}</span></div>`).join("")
+				? items
+						.map(
+							(item) => `<div class="sf-cart-line-item">
+								<div style="min-width:0;flex:1;">
+									<div style="font-weight:600;color:#243746;">${esc(item.item_name)}</div>
+									<div style="font-size:12.5px;color:#64707b;">${money(item.rate)} &times; ${esc(item.qty)} = <b>${money(item.amount)}</b></div>
+								</div>
+								<div class="sf-cart-line-actions">
+									<button type="button" class="sf-qty-btn sf-co-dec" data-code="${esc(item.item_code)}" data-qty="${esc(item.qty)}" aria-label="Giảm">&minus;</button>
+									<span style="min-width:18px;text-align:center;font-weight:600;">${esc(item.qty)}</span>
+									<button type="button" class="sf-qty-btn sf-co-inc" data-code="${esc(item.item_code)}" data-qty="${esc(item.qty)}" aria-label="Tăng">+</button>
+									<button type="button" class="sf-cart-remove sf-co-del" data-code="${esc(item.item_code)}">Xoá</button>
+								</div>
+							</div>`
+						)
+						.join("")
 				: '<div class="sf-empty"><p>Giỏ hàng đang trống.</p><a href="/shop">Tiếp tục mua sắm</a></div>'
 		);
 		$("#sf-subtotal").text(money(checkoutData.total));
@@ -563,6 +792,7 @@
 	}
 
 	frappe.ready(function () {
+		initCartUI();
 		initProduct();
 		initCheckout();
 		initTracking();

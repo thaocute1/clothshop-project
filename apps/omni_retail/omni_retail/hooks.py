@@ -59,6 +59,9 @@ website_redirects = [
 	{"source": "/cart", "target": "/checkout"},
 	{"source": "/ops", "target": "/boss"},
 ]
+website_route_rules = [
+	{"from_route": "/login", "to_route": "modaura_login"},
+]
 # Khách vãng lai vào /orders, /me... được chuyển tới đăng nhập thay vì trang 403;
 # vai trò vận hành (quanly, kho, banhang, shipper) không trượt về Desk /app
 page_renderer = [

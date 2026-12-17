@@ -37,13 +37,23 @@
 		<div class="sf-section-heading"><div><p class="sf-eyebrow">ĐƯỢC YÊU THÍCH</p><h2>Sản phẩm bán chạy</h2></div><a href="/shop">Khám phá thêm</a></div>
 		<div class="sf-product-grid">
 			{% for item in best_sellers %}
-			<a class="sf-product-card" href="{{ item.url }}">
-				<div class="sf-product-image"><img src="{{ item.image }}" alt="{{ item.item_name }}" loading="lazy">
-					{% if item.offer %}<span class="sf-sale-badge">{{ item.offer }}</span>{% endif %}</div>
-				<div class="sf-product-card-copy"><span class="sf-muted">{{ item.item_group }}</span><h3>{{ item.item_name }}</h3>
-					<strong class="sf-price">{{ item.price_text }}</strong>{% if item.original_price_text %}<del>{{ item.original_price_text }}</del>{% endif %}
+			<article class="sf-product-card">
+				<a class="sf-product-card-link" href="{{ item.url }}">
+					<div class="sf-product-image"><img src="{{ item.image }}" alt="{{ item.item_name }}" loading="lazy">
+						{% if item.offer %}<span class="sf-sale-badge">{{ item.offer }}</span>{% endif %}</div>
+					<div class="sf-product-card-copy"><span class="sf-muted">{{ item.item_group }}</span><h3>{{ item.item_name }}</h3>
+						<strong class="sf-price">{{ item.price_text }}</strong>{% if item.original_price_text %}<del>{{ item.original_price_text }}</del>{% endif %}
+					</div>
+				</a>
+				<div class="sf-product-card-actions">
+					<button type="button" class="sf-quick-add-btn"
+						data-template="{{ item.item_code }}"
+						data-name="{{ item.item_name }}"
+						data-image="{{ item.image }}"
+						data-colors='{{ (item.colors or [])|tojson }}'
+						data-sizes='{{ (item.sizes or [])|tojson }}'>+ Thêm vào giỏ</button>
 				</div>
-			</a>
+			</article>
 			{% endfor %}
 		</div>
 	</section>

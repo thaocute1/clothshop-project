@@ -220,6 +220,73 @@
 		</div>
 	</div>
 </div>
+
+<!-- Modal Chọn Size & Màu sản phẩm POS -->
+<div id="modal-pos-variant" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+	<div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+		<div class="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+			<div class="flex items-center gap-3 min-w-0">
+				<img id="pv-img" src="" alt="" class="w-16 h-16 rounded-xl object-cover bg-slate-100 border border-slate-200 shrink-0">
+				<div class="min-w-0">
+					<h3 id="pv-name" class="text-lg font-extrabold text-[#0F172A] m-0 leading-snug"></h3>
+					<div id="pv-sku" class="text-xs text-[#475569] mt-0.5 cs-num"></div>
+					<div class="flex items-center gap-2 mt-1">
+						<span id="pv-price" class="text-lg font-extrabold text-[#D65B45] cs-num"></span>
+						<span id="pv-stock" class="px-2.5 py-0.5 rounded-full text-xs font-bold"></span>
+					</div>
+				</div>
+			</div>
+			<button type="button" id="btn-pv-close" class="text-slate-400 hover:text-[#0F172A] font-bold text-2xl leading-none">&times;</button>
+		</div>
+
+		<div id="pv-colors-wrap" class="space-y-2">
+			<div class="text-sm font-bold text-[#0F172A]">Chọn Màu sắc</div>
+			<div id="pv-colors" class="flex flex-wrap gap-2"></div>
+		</div>
+
+		<div id="pv-sizes-wrap" class="space-y-2">
+			<div class="text-sm font-bold text-[#0F172A]">Chọn Kích cỡ (Size)</div>
+			<div id="pv-sizes" class="flex flex-wrap gap-2"></div>
+		</div>
+
+		<div class="flex items-center justify-between gap-3 pt-2 border-t border-slate-200">
+			<div class="flex items-center gap-2">
+				<span class="text-sm font-bold text-[#0F172A]">Số lượng:</span>
+				<button type="button" id="pv-qty-dec" class="w-10 h-10 rounded-xl border border-slate-300 bg-slate-50 text-lg font-extrabold">&minus;</button>
+				<span id="pv-qty-val" class="w-8 text-center text-base font-extrabold cs-num">1</span>
+				<button type="button" id="pv-qty-inc" class="w-10 h-10 rounded-xl border border-slate-300 bg-slate-50 text-lg font-extrabold">+</button>
+			</div>
+			<button type="button" id="btn-pv-add" class="cs-btn cs-btn-primary flex-1">Thêm vào giỏ</button>
+		</div>
+	</div>
+</div>
+
+<!-- Modal Hóa đơn bán lẻ (Bill POS) -->
+<div id="modal-pos-bill" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+	<div class="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+		<div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+			<div class="flex items-center gap-2">
+				<span class="inline-flex w-6 h-6 rounded-full bg-emerald-100 text-[#15803D] items-center justify-center font-bold text-sm">&#10003;</span>
+				<h3 class="text-base font-extrabold text-[#0F172A] m-0">Thanh toán thành công · Hóa đơn POS</h3>
+			</div>
+			<button type="button" id="btn-bill-x" class="text-slate-400 hover:text-[#0F172A] font-bold text-2xl leading-none">&times;</button>
+		</div>
+
+		<div class="p-5 overflow-y-auto bg-slate-100 flex justify-center">
+			<div id="pos-bill-paper" class="bg-white w-full max-w-[340px] p-5 rounded-xl shadow-sm border border-slate-200 text-[#0F172A] text-[13px] leading-snug">
+				<!-- Nội dung bill được render động -->
+			</div>
+		</div>
+
+		<div class="grid grid-cols-2 gap-3 p-4 border-t border-slate-200 bg-white">
+			<button type="button" id="btn-bill-close" class="cs-btn cs-btn-outline">Đóng (Đơn mới)</button>
+			<button type="button" id="btn-bill-print" class="cs-btn cs-btn-primary">
+				<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+				<span>In hóa đơn</span>
+			</button>
+		</div>
+	</div>
+</div>
 {% endblock %}
 
 {% block portal_script %}
@@ -232,6 +299,8 @@ frappe.ready(function () {
 		ctx: null,
 		posProfile: null,
 		catalog: [],
+		catalogGroups: [],
+		variantModal: null,
 		cart: [],
 		customer: null,
 		couponCode: "",
@@ -320,6 +389,36 @@ frappe.ready(function () {
 		} catch (e) {}
 	}
 
+	function buildCatalogGroups(items) {
+		const map = new Map();
+		for (const it of items) {
+			const key = it.variant_of || it.item_code;
+			if (!map.has(key)) {
+				map.set(key, {
+					group_key: key,
+					item_name: it.template_name || it.item_name,
+					image: it.image,
+					variants: [],
+					sizes: [],
+					colors: [],
+					total_available: 0,
+					is_stock_item: it.is_stock_item,
+					min_rate: it.rate,
+					max_rate: it.rate,
+				});
+			}
+			const g = map.get(key);
+			g.variants.push(it);
+			if (it.size && !g.sizes.includes(it.size)) g.sizes.push(it.size);
+			if (it.color && !g.colors.includes(it.color)) g.colors.push(it.color);
+			g.total_available += Number(it.available_qty || 0);
+			if (it.rate < g.min_rate) g.min_rate = it.rate;
+			if (it.rate > g.max_rate) g.max_rate = it.rate;
+			if (!g.image && it.image) g.image = it.image;
+		}
+		return Array.from(map.values());
+	}
+
 	async function loadCatalog(autoAddExact = false) {
 		const search = $("#pos-search").val() || "";
 		const itemGroup = $("#pos-item-group").val() || "";
@@ -328,6 +427,7 @@ frappe.ready(function () {
 			args: { pos_profile: state.posProfile, search, item_group: itemGroup },
 		});
 		state.catalog = r.message || [];
+		state.catalogGroups = buildCatalogGroups(state.catalog);
 		if (autoAddExact) {
 			const exact = state.catalog.find((it) => it.exact_match);
 			if (exact) {
@@ -341,25 +441,33 @@ frappe.ready(function () {
 
 	function renderCatalog() {
 		const $grid = $("#pos-catalog-grid");
-		if (!state.catalog.length) {
+		if (!state.catalogGroups.length) {
 			$grid.html('<div class="col-span-full py-12 text-center text-[#475569]">Không tìm thấy sản phẩm phù hợp.</div>');
 			return;
 		}
 		$grid.html(
-			state.catalog
-				.map((it) => {
-					const outOfStock = it.is_stock_item && it.available_qty <= 0;
+			state.catalogGroups
+				.map((g) => {
+					const outOfStock = g.is_stock_item && g.total_available <= 0;
 					const qtyBadge = outOfStock
 						? '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-[#B91C1C]">Hết hàng</span>'
-						: `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-[#15803D]">Còn ${it.available_qty}</span>`;
-					return `<button type="button" class="pos-add-item text-left border border-slate-200 rounded-2xl p-2.5 hover:border-[#1E3A5F] hover:shadow-md transition flex flex-col justify-between gap-2 bg-white ${outOfStock ? "opacity-55" : ""}" data-code="${esc(it.item_code)}">
+						: `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-[#15803D]">Còn ${g.total_available}</span>`;
+					const hasVariants = g.variants.length > 1 || g.sizes.length > 0 || g.colors.length > 0;
+					const attrSummary = [
+						g.colors.length ? `${g.colors.length} màu` : "",
+						g.sizes.length ? `${g.sizes.length} size` : "",
+					].filter(Boolean).join(" · ");
+					const priceText = g.min_rate !== g.max_rate
+						? `${money(g.min_rate)} - ${money(g.max_rate)}`
+						: money(g.min_rate);
+					return `<button type="button" class="pos-add-item text-left border border-slate-200 rounded-2xl p-2.5 hover:border-[#1E3A5F] hover:shadow-md transition flex flex-col justify-between gap-2 bg-white ${outOfStock ? "opacity-55" : ""}" data-group="${esc(g.group_key)}">
 						<div>
-							<img src="${esc(it.image)}" alt="${esc(it.item_name)}" class="w-full h-36 object-cover rounded-xl bg-slate-100 mb-2">
-							<div class="text-base font-bold text-[#0F172A] leading-snug line-clamp-2">${esc(it.item_name)}</div>
-							<div class="text-xs text-[#475569] mt-0.5">${esc(it.item_code)}</div>
+							<img src="${esc(g.image)}" alt="${esc(g.item_name)}" class="w-full h-36 object-cover rounded-xl bg-slate-100 mb-2">
+							<div class="text-base font-bold text-[#0F172A] leading-snug line-clamp-2">${esc(g.item_name)}</div>
+							<div class="text-xs text-[#475569] mt-0.5">${hasVariants ? esc(attrSummary || `${g.variants.length} phân loại`) : esc(g.group_key)}</div>
 						</div>
 						<div class="flex items-center justify-between gap-1 pt-1">
-							<span class="text-base font-extrabold text-[#D65B45] cs-num">${money(it.rate)}</span>
+							<span class="text-base font-extrabold text-[#D65B45] cs-num">${priceText}</span>
 							${qtyBadge}
 						</div>
 					</button>`;
@@ -368,29 +476,118 @@ frappe.ready(function () {
 		);
 	}
 
-	function addToCart(item) {
+	function openVariantModal(group) {
+		const firstAvail = group.variants.find((v) => !v.is_stock_item || v.available_qty > 0) || group.variants[0];
+		state.variantModal = {
+			group,
+			color: firstAvail ? firstAvail.color : "",
+			size: firstAvail ? firstAvail.size : "",
+			qty: 1,
+		};
+		$("#modal-pos-variant").removeClass("hidden");
+		renderVariantModal();
+	}
+
+	function findMatchedVariant(vm) {
+		return vm.group.variants.find((v) => {
+			const cOk = !vm.group.colors.length || v.color === vm.color;
+			const sOk = !vm.group.sizes.length || v.size === vm.size;
+			return cOk && sOk;
+		}) || null;
+	}
+
+	function renderVariantModal() {
+		const vm = state.variantModal;
+		if (!vm) return;
+		const g = vm.group;
+		const matched = findMatchedVariant(vm);
+
+		$("#pv-img").attr("src", (matched && matched.image) || g.image);
+		$("#pv-name").text(g.item_name);
+		$("#pv-sku").text(matched ? `SKU: ${matched.item_code}` : "Tổ hợp màu & size không tồn tại");
+		$("#pv-price").text(matched ? money(matched.rate) : "—");
+
+		const $stock = $("#pv-stock");
+		if (!matched) {
+			$stock.text("Không có").attr("class", "px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600");
+		} else if (matched.is_stock_item && matched.available_qty <= 0) {
+			$stock.text("Hết hàng").attr("class", "px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-[#B91C1C]");
+		} else {
+			$stock.text(`Còn ${matched.available_qty}`).attr("class", "px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-[#15803D]");
+		}
+
+		if (g.colors.length) {
+			$("#pv-colors-wrap").removeClass("hidden");
+			$("#pv-colors").html(
+				g.colors.map((c) => {
+					const active = c === vm.color;
+					const hasStock = g.variants.some((v) => v.color === c && (!v.is_stock_item || v.available_qty > 0));
+					return `<button type="button" class="pv-color-btn px-3.5 py-2 rounded-xl border text-sm font-bold transition ${
+						active
+							? "border-[#1E3A5F] bg-[#1E3A5F] text-white"
+							: "border-slate-300 bg-white text-[#0F172A] hover:border-[#1E3A5F]"
+					} ${hasStock ? "" : "opacity-45"}" data-color="${esc(c)}">${esc(c)}</button>`;
+				}).join("")
+			);
+		} else {
+			$("#pv-colors-wrap").addClass("hidden");
+		}
+
+		if (g.sizes.length) {
+			$("#pv-sizes-wrap").removeClass("hidden");
+			$("#pv-sizes").html(
+				g.sizes.map((s) => {
+					const active = s === vm.size;
+					const pair = g.variants.find((v) => v.size === s && (!g.colors.length || v.color === vm.color));
+					const exists = Boolean(pair);
+					const inStock = pair && (!pair.is_stock_item || pair.available_qty > 0);
+					return `<button type="button" class="pv-size-btn min-w-[52px] px-3.5 py-2 rounded-xl border text-sm font-bold transition ${
+						active
+							? "border-[#D65B45] bg-[#D65B45] text-white"
+							: "border-slate-300 bg-white text-[#0F172A] hover:border-[#D65B45]"
+					} ${!exists ? "opacity-30 line-through" : !inStock ? "opacity-50" : ""}" data-size="${esc(s)}" ${!exists ? "disabled" : ""}>${esc(s)}</button>`;
+				}).join("")
+			);
+		} else {
+			$("#pv-sizes-wrap").addClass("hidden");
+		}
+
+		$("#pv-qty-val").text(vm.qty);
+		const canAdd = Boolean(matched && (!matched.is_stock_item || matched.available_qty > 0));
+		$("#btn-pv-add").prop("disabled", !canAdd).toggleClass("opacity-50", !canAdd);
+	}
+
+	function addToCart(item, qty = 1) {
 		if (item.is_stock_item && item.available_qty <= 0) {
 			toast(`Sản phẩm ${item.item_name} tại cửa hàng đã hết.`, "orange");
-			return;
+			return false;
 		}
+		const addQty = Math.max(1, Number(qty) || 1);
 		const existing = state.cart.find((c) => c.item_code === item.item_code);
 		if (existing) {
-			if (item.is_stock_item && existing.qty + 1 > item.available_qty) {
+			if (item.is_stock_item && existing.qty + addQty > item.available_qty) {
 				toast(`Chỉ còn ${item.available_qty} sản phẩm trong kho cửa hàng.`, "orange");
-				return;
+				return false;
 			}
-			existing.qty += 1;
+			existing.qty += addQty;
 		} else {
+			if (item.is_stock_item && addQty > item.available_qty) {
+				toast(`Chỉ còn ${item.available_qty} sản phẩm trong kho cửa hàng.`, "orange");
+				return false;
+			}
 			state.cart.push({
 				item_code: item.item_code,
-				item_name: item.item_name,
+				item_name: item.template_name || item.item_name,
+				size: item.size || "",
+				color: item.color || "",
 				rate: item.rate,
-				qty: 1,
+				qty: addQty,
 				available_qty: item.available_qty,
 				is_stock_item: item.is_stock_item,
 			});
 		}
 		renderCart();
+		return true;
 	}
 
 	function renderCart() {
@@ -411,9 +608,13 @@ frappe.ready(function () {
 				.map((c, idx) => {
 					totalQty += c.qty;
 					totalAmt += c.qty * c.rate;
+					const attrBadge = [c.color ? `Màu: ${c.color}` : "", c.size ? `Size: ${c.size}` : ""]
+						.filter(Boolean)
+						.join(" · ");
 					return `<div class="py-3 flex items-center justify-between gap-2">
 						<div class="min-w-0 flex-1">
 							<div class="text-base font-bold text-[#0F172A] truncate">${esc(c.item_name)}</div>
+							${attrBadge ? `<div class="text-xs font-semibold text-[#1E3A5F]">${esc(attrBadge)}</div>` : ""}
 							<div class="text-sm text-[#475569] cs-num">${money(c.rate)} &times; ${c.qty} = <b class="text-[#0F172A]">${money(c.qty * c.rate)}</b></div>
 						</div>
 						<div class="flex items-center gap-1.5">
@@ -487,7 +688,132 @@ frappe.ready(function () {
 		renderCart();
 	}
 
+	function showPosBill(res, cartSnapshot) {
+		const attrByCode = {};
+		for (const c of cartSnapshot || []) {
+			attrByCode[c.item_code] = [c.color ? `Màu: ${c.color}` : "", c.size ? `Size: ${c.size}` : ""]
+				.filter(Boolean)
+				.join(" · ");
+		}
+		const items = (res.items && res.items.length ? res.items : cartSnapshot) || [];
+		const itemRows = items
+			.map((it) => {
+				const meta = attrByCode[it.item_code] || "";
+				const qty = Number(it.qty || 0);
+				const rate = Number(it.rate || 0);
+				const amt = Number(it.amount != null ? it.amount : qty * rate);
+				return `<div class="py-1.5 border-b border-dashed border-slate-200">
+					<div class="font-bold text-[#0F172A]">${esc(it.item_name)}</div>
+					${meta ? `<div class="text-[11px] text-[#475569]">${esc(meta)}</div>` : ""}
+					<div class="flex justify-between text-[12px] text-[#334155] cs-num mt-0.5">
+						<span>${qty} &times; ${money(rate)}</span>
+						<span class="font-bold text-[#0F172A]">${money(amt)}</span>
+					</div>
+				</div>`;
+			})
+			.join("");
+
+		const payLabel = res.is_transfer ? "Chuyển khoản (PayOS)" : (res.mode_of_payment || "Tiền mặt");
+		const subTotal = Number(res.total_before_discount || res.grand_total || 0);
+		const discountAmt = Number(res.discount_amount || 0);
+		const grandTotal = Number(res.grand_total || 0);
+		const paidAmt = Number(res.paid_amount || grandTotal);
+		const changeAmt = Math.max(0, Number(res.change_amount || (paidAmt - grandTotal)));
+
+		$("#pos-bill-paper").html(`
+			<div class="text-center pb-3 border-b border-dashed border-slate-300">
+				<img src="/assets/omni_retail/images/modaura-logo.jpg" alt="MODAURA" class="h-9 mx-auto object-contain mb-1">
+				<div class="font-extrabold text-sm tracking-wide uppercase">${esc(res.store_name || "MODAURA STORE")}</div>
+				${res.store_address ? `<div class="text-[11px] text-[#475569] mt-0.5">${esc(res.store_address)}</div>` : ""}
+				${res.store_phone ? `<div class="text-[11px] text-[#475569]">ĐT: ${esc(res.store_phone)}</div>` : ""}
+			</div>
+
+			<div class="text-center py-2.5 border-b border-dashed border-slate-300">
+				<div class="font-extrabold text-base tracking-wide">HÓA ĐƠN BÁN LẺ</div>
+				<div class="text-[11px] text-[#475569] cs-num mt-0.5">Số HĐ: <b class="text-[#0F172A]">${esc(res.name || "")}</b></div>
+			</div>
+
+			<div class="py-2 text-[12px] space-y-0.5 border-b border-dashed border-slate-300 text-[#334155]">
+				<div class="flex justify-between"><span>Ngày giờ:</span><span class="cs-num font-semibold">${esc(res.posting_date || "")} ${esc(res.posting_time || "")}</span></div>
+				<div class="flex justify-between"><span>Thu ngân:</span><span class="font-semibold">${esc(res.cashier || "")}</span></div>
+				<div class="flex justify-between"><span>Khách hàng:</span><span class="font-semibold">${esc(res.customer_name || res.customer || "Khách lẻ")}</span></div>
+			</div>
+
+			<div class="py-1.5">${itemRows}</div>
+
+			<div class="pt-2.5 space-y-1 text-[12.5px] border-t border-slate-300">
+				<div class="flex justify-between"><span>Tạm tính:</span><span class="cs-num font-semibold">${money(subTotal)}</span></div>
+				${discountAmt > 0 ? `<div class="flex justify-between text-[#15803D]"><span>Giảm giá${res.coupon_code ? ` (${esc(res.coupon_code)})` : ""}:</span><span class="cs-num font-semibold">-${money(discountAmt)}</span></div>` : ""}
+				<div class="flex justify-between text-base font-extrabold text-[#0F172A] pt-1 border-t border-dashed border-slate-300">
+					<span>TỔNG CỘNG:</span>
+					<span class="cs-num">${money(grandTotal)}</span>
+				</div>
+				<div class="flex justify-between pt-1 text-[12px]"><span>Thanh toán:</span><span class="font-bold">${esc(payLabel)}</span></div>
+				${res.payos_reference ? `<div class="flex justify-between text-[11px] text-[#475569]"><span>Mã giao dịch:</span><span class="cs-num font-semibold">${esc(res.payos_reference)}</span></div>` : ""}
+				${!res.is_transfer ? `<div class="flex justify-between text-[12px]"><span>Khách đưa:</span><span class="cs-num font-semibold">${money(paidAmt)}</span></div>
+				<div class="flex justify-between text-[12px]"><span>Tiền thừa:</span><span class="cs-num font-semibold">${money(changeAmt)}</span></div>` : ""}
+			</div>
+
+			<div class="mt-4 pt-3 border-t border-dashed border-slate-300 text-center text-[11px] text-[#475569] space-y-0.5">
+				<div class="font-bold text-[#0F172A]">Cảm ơn quý khách đã mua sắm tại MODAURA!</div>
+				<div>Hỗ trợ đổi trả trong vòng 7 ngày kèm hóa đơn.</div>
+			</div>
+		`);
+		$("#modal-pos-bill").removeClass("hidden");
+	}
+
+	function printPosBill() {
+		const content = $("#pos-bill-paper").html();
+		if (!content) return;
+		const win = window.open("", "_blank", "width=420,height=700");
+		if (!win) {
+			return toast("Trình duyệt đang chặn cửa sổ in. Vui lòng cho phép pop-up.", "orange");
+		}
+		win.document.write(`<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Hóa đơn MODAURA</title>
+<style>
+	@page { size: 80mm auto; margin: 4mm; }
+	* { box-sizing: border-box; font-family: "Be Vietnam Pro", "Segoe UI", Arial, sans-serif; }
+	body { margin: 0; padding: 6px; color: #000; font-size: 12px; line-height: 1.4; width: 72mm; }
+	img { max-height: 36px; display: block; margin: 0 auto 4px; }
+	.text-center { text-align: center; }
+	.flex { display: flex; }
+	.justify-between { justify-content: space-between; }
+	.font-bold, .font-extrabold { font-weight: 700; }
+	.font-semibold { font-weight: 600; }
+	.uppercase { text-transform: uppercase; }
+	.border-b { border-bottom: 1px dashed #999; }
+	.border-t { border-top: 1px dashed #999; }
+	.py-1\.5 { padding: 5px 0; }
+	.py-2 { padding: 6px 0; }
+	.py-2\.5 { padding: 8px 0; }
+	.pb-3 { padding-bottom: 8px; }
+	.pt-1 { padding-top: 4px; }
+	.pt-2\.5 { padding-top: 8px; }
+	.pt-3 { padding-top: 8px; }
+	.mt-0\.5 { margin-top: 2px; }
+	.mt-4 { margin-top: 10px; }
+	.text-base { font-size: 14px; }
+	.text-sm { font-size: 13px; }
+	.text-\[11px\] { font-size: 11px; }
+	.text-\[12px\], .text-\[12\.5px\] { font-size: 12px; }
+</style>
+</head>
+<body>${content}</body>
+</html>`);
+		win.document.close();
+		win.focus();
+		setTimeout(() => {
+			win.print();
+			win.close();
+		}, 250);
+	}
+
 	async function finalizePosSale(paymentMode, payosOrderCode = null, payosReference = null) {
+		const cartSnapshot = state.cart.map((c) => ({ ...c }));
 		const total = cartTotalAmount();
 		const cashGiven = Number($("#pos-cash-given").val() || 0) || total;
 		const r = await frappe.call({
@@ -514,6 +840,7 @@ frappe.ready(function () {
 		$("#pos-cash-given").val("");
 		renderCart();
 		toast(`Đã thanh toán thành công ${money(res.grand_total)}!`, "green");
+		showPosBill(res, cartSnapshot);
 		await loadContext(state.posProfile);
 	}
 
@@ -756,9 +1083,62 @@ frappe.ready(function () {
 	$("#btn-pos-reload").on("click", () => loadCatalog(false).catch(showErr));
 
 	$("#pos-catalog-grid").on("click", ".pos-add-item", function () {
-		const code = $(this).data("code");
-		const it = state.catalog.find((x) => x.item_code === code);
-		if (it) addToCart(it);
+		const groupKey = String($(this).data("group") || "");
+		const g = state.catalogGroups.find((x) => x.group_key === groupKey);
+		if (!g) return;
+		if (g.variants.length === 1 && !g.sizes.length && !g.colors.length) {
+			addToCart(g.variants[0], 1);
+		} else {
+			openVariantModal(g);
+		}
+	});
+
+	$("#btn-pv-close").on("click", () => {
+		$("#modal-pos-variant").addClass("hidden");
+		state.variantModal = null;
+	});
+	$("#pv-colors").on("click", ".pv-color-btn", function () {
+		if (!state.variantModal) return;
+		state.variantModal.color = String($(this).data("color") || "");
+		// Nếu size hiện tại không có cho màu mới, tự chọn size khả dụng đầu tiên
+		if (!findMatchedVariant(state.variantModal) && state.variantModal.group.sizes.length) {
+			const fallback = state.variantModal.group.variants.find(
+				(v) => v.color === state.variantModal.color && (!v.is_stock_item || v.available_qty > 0)
+			) || state.variantModal.group.variants.find((v) => v.color === state.variantModal.color);
+			if (fallback) state.variantModal.size = fallback.size;
+		}
+		state.variantModal.qty = 1;
+		renderVariantModal();
+	});
+	$("#pv-sizes").on("click", ".pv-size-btn", function () {
+		if (!state.variantModal) return;
+		state.variantModal.size = String($(this).data("size") || "");
+		state.variantModal.qty = 1;
+		renderVariantModal();
+	});
+	$("#pv-qty-dec").on("click", () => {
+		if (!state.variantModal) return;
+		state.variantModal.qty = Math.max(1, state.variantModal.qty - 1);
+		renderVariantModal();
+	});
+	$("#pv-qty-inc").on("click", () => {
+		if (!state.variantModal) return;
+		const matched = findMatchedVariant(state.variantModal);
+		const maxQty = matched && matched.is_stock_item ? matched.available_qty : 999;
+		if (state.variantModal.qty + 1 > maxQty) {
+			return toast(`Chỉ còn ${maxQty} sản phẩm trong kho cửa hàng.`, "orange");
+		}
+		state.variantModal.qty += 1;
+		renderVariantModal();
+	});
+	$("#btn-pv-add").on("click", () => {
+		if (!state.variantModal) return;
+		const matched = findMatchedVariant(state.variantModal);
+		if (!matched) return;
+		if (addToCart(matched, state.variantModal.qty)) {
+			$("#modal-pos-variant").addClass("hidden");
+			state.variantModal = null;
+		}
 	});
 
 	$("#pos-cart-list").on("click", ".cart-inc", function () {
@@ -810,6 +1190,8 @@ frappe.ready(function () {
 		if (!state.cart.length) return toast("Vui lòng chọn ít nhất 1 sản phẩm.", "orange");
 		finalizePosSale("Tiền mặt").catch(showErr);
 	});
+	$("#btn-bill-print").on("click", printPosBill);
+	$("#btn-bill-close, #btn-bill-x").on("click", () => $("#modal-pos-bill").addClass("hidden"));
 	$("#btn-pay-qr").on("click", () => {
 		if (!state.cart.length) return toast("Vui lòng chọn ít nhất 1 sản phẩm.", "orange");
 		startPayosFlow().catch(showErr);

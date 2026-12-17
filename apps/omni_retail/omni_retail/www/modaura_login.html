@@ -1,0 +1,249 @@
+{% extends "templates/web.html" %}
+{% block title %}Đăng nhập | MODAURA{% endblock %}
+
+{% block style %}
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="/assets/omni_retail/css/portal_shell.css?v=3">
+<style>
+	.md-login-bg {
+		background: linear-gradient(135deg, #fbf8f2 0%, #f4efe6 55%, #ece5d8 100%);
+	}
+	.md-login-brand {
+		background: linear-gradient(155deg, #fbf8f2 0%, #f1e9dd 100%);
+	}
+	.md-login-brand h1 {
+		color: #243746 !important;
+	}
+	.md-login-brand a {
+		color: #243746;
+	}
+</style>
+{% endblock %}
+
+{% block page_content %}
+<div class="min-h-screen md-login-bg flex flex-col justify-center items-center p-4 sm:p-6">
+	<div class="w-full max-w-4xl bg-white rounded-3xl shadow-xl border border-[#E8E1D5] overflow-hidden grid grid-cols-1 md:grid-cols-12">
+		<!-- Cột trái: Nhận diện thương hiệu MODAURA -->
+		<div class="md:col-span-5 md-login-brand text-[#243746] p-8 flex flex-col justify-between relative overflow-hidden border-b md:border-b-0 md:border-r border-[#E8E1D5]">
+			<div class="absolute -right-16 -top-16 w-52 h-52 rounded-full bg-[#D65B45]/10 pointer-events-none"></div>
+			<div class="absolute -left-12 -bottom-12 w-40 h-40 rounded-full bg-[#243746]/5 pointer-events-none"></div>
+
+			<div class="relative z-10">
+				<a href="/" class="inline-flex items-center gap-3 bg-white rounded-2xl px-3.5 py-2 shadow-sm border border-[#E8E1D5]">
+					<img src="/assets/omni_retail/images/modaura-logo.jpg" alt="MODAURA" class="h-10 w-auto object-contain">
+				</a>
+				<p class="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-[#D65B45]">MODAURA · WEAR YOUR STYLE</p>
+				<h1 class="mt-2 text-2xl sm:text-3xl font-extrabold leading-tight">Chào mừng trở lại với MODAURA</h1>
+				<p class="mt-3 text-sm text-[#5A6670] leading-relaxed">
+					Đăng nhập để mua sắm, theo dõi đơn hàng thành viên hoặc truy cập hệ thống bán hàng &amp; vận hành nội bộ.
+				</p>
+			</div>
+
+			<div class="relative z-10 mt-8 pt-6 border-t border-[#E2D9CC] space-y-2.5 text-sm">
+				<a href="/shop" class="flex items-center justify-between px-4 py-2.5 rounded-xl bg-white/85 hover:bg-white border border-[#E2D9CC] shadow-sm transition font-semibold text-[#243746]">
+					<span>Khám phá bộ sưu tập</span>
+					<span class="text-[#D65B45]" aria-hidden="true">→</span>
+				</a>
+				<a href="/track" class="flex items-center justify-between px-4 py-2.5 rounded-xl bg-white/85 hover:bg-white border border-[#E2D9CC] shadow-sm transition font-semibold text-[#243746]">
+					<span>Tra cứu đơn hàng</span>
+					<span class="text-[#D65B45]" aria-hidden="true">→</span>
+				</a>
+			</div>
+		</div>
+
+		<!-- Cột phải: Form đăng nhập -->
+		<div class="md:col-span-7 p-8 sm:p-10 flex flex-col justify-center">
+			<div class="mb-6">
+				<span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-[#FBF8F2] text-[#D65B45] border border-[#EBDAD3]">
+					CỔNG ĐĂNG NHẬP
+				</span>
+				<h2 class="mt-3 text-2xl font-extrabold text-[#243746]">Đăng nhập tài khoản</h2>
+				<p class="mt-1 text-sm text-[#64707B]">Nhập email hoặc tên đăng nhập và mật khẩu của bạn.</p>
+			</div>
+
+			<div id="md-login-alert" class="hidden mb-4 rounded-xl border px-4 py-3 text-sm font-semibold" role="alert"></div>
+
+			<form id="md-login-form" class="space-y-4" novalidate>
+				<input type="hidden" id="md-redirect-to" value="{{ redirect_to or '' }}">
+
+				<div>
+					<label for="md-usr" class="block text-sm font-bold text-[#0F172A] mb-1.5">Email hoặc tên đăng nhập</label>
+					<input
+						id="md-usr"
+						name="usr"
+						type="text"
+						autocomplete="username"
+						required
+						placeholder="vd: khachhang@modaura.vn"
+						class="w-full h-12 px-4 rounded-xl border border-[#DDD6CB] bg-[#FCFBF8] text-[#243746] text-base focus:outline-none focus:bg-white focus:border-[#243746] focus:ring-2 focus:ring-[#243746]/15 transition"
+					>
+				</div>
+
+				<div>
+					<div class="flex items-center justify-between mb-1.5">
+						<label for="md-pwd" class="block text-sm font-bold text-[#0F172A]">Mật khẩu</label>
+						<button type="button" id="md-toggle-forgot" class="text-xs font-bold text-[#D65B45] hover:underline">
+							Quên mật khẩu?
+						</button>
+					</div>
+					<div class="relative">
+						<input
+							id="md-pwd"
+							name="pwd"
+							type="password"
+							autocomplete="current-password"
+							required
+							placeholder="••••••••"
+							class="w-full h-12 pl-4 pr-12 rounded-xl border border-[#DDD6CB] bg-[#FCFBF8] text-[#243746] text-base focus:outline-none focus:bg-white focus:border-[#243746] focus:ring-2 focus:ring-[#243746]/15 transition"
+						>
+						<button
+							type="button"
+							id="md-toggle-pwd"
+							aria-label="Hiện hoặc ẩn mật khẩu"
+							class="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-[#1E3A5F] text-xs font-bold"
+						>
+							Hiện
+						</button>
+					</div>
+				</div>
+
+				<button
+					type="submit"
+					id="md-login-submit"
+					class="w-full h-12 rounded-xl bg-[#243746] hover:bg-[#1A2A36] text-white font-bold text-base shadow-sm transition flex items-center justify-center gap-2 disabled:opacity-60"
+				>
+					<span id="md-login-btn-text">Đăng nhập</span>
+				</button>
+			</form>
+
+			<!-- Form quên mật khẩu -->
+			<form id="md-forgot-form" class="hidden space-y-4 mt-2" novalidate>
+				<p class="text-sm text-[#475569]">Nhập email tài khoản để nhận hướng dẫn đặt lại mật khẩu.</p>
+				<div>
+					<label for="md-forgot-email" class="block text-sm font-bold text-[#0F172A] mb-1.5">Email tài khoản</label>
+					<input
+						id="md-forgot-email"
+						type="email"
+						required
+						placeholder="name@example.com"
+						class="w-full h-12 px-4 rounded-xl border border-slate-300 bg-white text-[#0F172A] text-base focus:outline-none focus:border-[#1E3A5F] focus:ring-2 focus:ring-[#1E3A5F]/20"
+					>
+				</div>
+				<div class="flex gap-2">
+					<button type="button" id="md-back-login" class="flex-1 h-12 rounded-xl border border-slate-300 text-[#0F172A] font-bold hover:bg-slate-50 transition">
+						Quay lại
+					</button>
+					<button type="submit" id="md-forgot-submit" class="flex-1 h-12 rounded-xl bg-[#D65B45] hover:bg-[#C04A35] text-white font-bold transition">
+						Gửi yêu cầu
+					</button>
+				</div>
+			</form>
+
+			<div class="mt-6 pt-5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569]">
+				<span>© MODAURA Fashion Retail</span>
+				<a href="/" class="font-bold text-[#1E3A5F] hover:underline">← Về trang chủ cửa hàng</a>
+			</div>
+		</div>
+	</div>
+</div>
+
+<script>
+frappe.ready(function () {
+	const $alert = $("#md-login-alert");
+	const $loginForm = $("#md-login-form");
+	const $forgotForm = $("#md-forgot-form");
+
+	function showAlert(msg, isError) {
+		$alert
+			.text(msg)
+			.removeClass("hidden bg-rose-50 border-rose-200 text-[#B91C1C] bg-emerald-50 border-emerald-200 text-[#15803D]")
+			.addClass(
+				isError
+					? "bg-rose-50 border-rose-200 text-[#B91C1C]"
+					: "bg-emerald-50 border-emerald-200 text-[#15803D]"
+			);
+	}
+
+	$("#md-toggle-pwd").on("click", function () {
+		const $pwd = $("#md-pwd");
+		const isPwd = $pwd.attr("type") === "password";
+		$pwd.attr("type", isPwd ? "text" : "password");
+		$(this).text(isPwd ? "Ẩn" : "Hiện");
+	});
+
+	$("#md-toggle-forgot").on("click", function () {
+		$alert.addClass("hidden");
+		$loginForm.addClass("hidden");
+		$forgotForm.removeClass("hidden");
+		$("#md-forgot-email").val($("#md-usr").val()).trigger("focus");
+	});
+
+	$("#md-back-login").on("click", function () {
+		$alert.addClass("hidden");
+		$forgotForm.addClass("hidden");
+		$loginForm.removeClass("hidden");
+	});
+
+	$loginForm.on("submit", async function (e) {
+		e.preventDefault();
+		const usr = ($("#md-usr").val() || "").trim();
+		const pwd = $("#md-pwd").val() || "";
+		if (!usr || !pwd) {
+			return showAlert("Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.", true);
+		}
+		$alert.addClass("hidden");
+		const $btn = $("#md-login-submit").prop("disabled", true);
+		$("#md-login-btn-text").text("Đang đăng nhập...");
+
+		try {
+			const res = await fetch("/api/method/login", {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+					"Accept": "application/json",
+					"X-Frappe-CSRF-Token": frappe.csrf_token || "",
+				},
+				body: JSON.stringify({ usr, pwd }),
+			});
+			const data = await res.json();
+			if (!res.ok || data.exc) {
+				const msg = (data && data.message && typeof data.message === "string")
+					? data.message
+					: "Sai tên đăng nhập hoặc mật khẩu. Vui lòng thử lại.";
+				showAlert(msg, true);
+				$btn.prop("disabled", false);
+				$("#md-login-btn-text").text("Đăng nhập");
+				return;
+			}
+			const explicitRedirect = ($("#md-redirect-to").val() || "").trim();
+			const target = explicitRedirect || data.home_page || data.redirect_to || "/";
+			window.location.href = target;
+		} catch (err) {
+			showAlert("Không thể kết nối máy chủ. Vui lòng thử lại.", true);
+			$btn.prop("disabled", false);
+			$("#md-login-btn-text").text("Đăng nhập");
+		}
+	});
+
+	$forgotForm.on("submit", async function (e) {
+		e.preventDefault();
+		const user = ($("#md-forgot-email").val() || "").trim();
+		if (!user) {
+			return showAlert("Vui lòng nhập email tài khoản.", true);
+		}
+		const $btn = $("#md-forgot-submit").prop("disabled", true).text("Đang gửi...");
+		try {
+			await frappe.call({
+				method: "frappe.core.doctype.user.user.reset_password",
+				args: { user },
+			});
+			showAlert("Đã gửi hướng dẫn đặt lại mật khẩu (nếu email tồn tại trong hệ thống).", false);
+		} catch (err) {
+			showAlert("Không tìm thấy tài khoản hoặc không thể gửi email lúc này.", true);
+		} finally {
+			$btn.prop("disabled", false).text("Gửi yêu cầu");
+		}
+	});
+});
+</script>
+{% endblock %}
