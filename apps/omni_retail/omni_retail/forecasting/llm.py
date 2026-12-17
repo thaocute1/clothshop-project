@@ -28,20 +28,27 @@ def build_messages(payload):
 
 
 def call_llm(messages, api_key, model, base_url="https://openrouter.ai/api/v1", timeout=180):
+	import socket
 	import requests
+	import urllib3.util.connection as urllib3_cn
 
-	resp = requests.post(
-		base_url.rstrip("/") + "/chat/completions",
-		headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-		json={
-			"model": model,
-			"messages": messages,
-			"temperature": 0.2,
-			"max_tokens": 6000,
-			"response_format": {"type": "json_object"},
-		},
-		timeout=timeout,
-	)
+	orig_gai = urllib3_cn.allowed_gai_family
+	urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
+	try:
+		resp = requests.post(
+			base_url.rstrip("/") + "/chat/completions",
+			headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+			json={
+				"model": model,
+				"messages": messages,
+				"temperature": 0.2,
+				"max_tokens": 6000,
+				"response_format": {"type": "json_object"},
+			},
+			timeout=timeout,
+		)
+	finally:
+		urllib3_cn.allowed_gai_family = orig_gai
 	if resp.status_code >= 400:
 		raise RuntimeError(f"OpenRouter HTTP {resp.status_code}: {resp.text[:300]}")
 	data = resp.json()

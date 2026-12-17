@@ -21,6 +21,13 @@ GHN_SANDBOX_BASE = "https://dev-online-gateway.ghn.vn/shiip/public-api"
 GHN_PROD_BASE = "https://online-gateway.ghn.vn/shiip/public-api"
 
 
+DEFAULT_SHOP_MAP = {
+	"ClothShop Quận 1": 248296,
+	"ClothShop Cầu Giấy": 248324,
+	"ClothShop Hải Châu": 248340,
+}
+
+
 def get_config():
 	s = frappe.get_cached_doc("Omni Retail Settings")
 	token = (s.get("ghn_token") or frappe.conf.get("ghn_token") or "").strip()
@@ -28,20 +35,47 @@ def get_config():
 	sandbox_raw = s.get("ghn_sandbox") if s.get("ghn_sandbox") is not None else frappe.conf.get("ghn_sandbox", 1)
 	sandbox = bool(cint(sandbox_raw))
 	base_url = GHN_SANDBOX_BASE if sandbox else GHN_PROD_BASE
+	shop_map = dict(DEFAULT_SHOP_MAP)
+	conf_map = frappe.conf.get("ghn_shop_map")
+	if isinstance(conf_map, dict):
+		shop_map.update(conf_map)
 	return frappe._dict(
-		configured=bool(token and shop_id),
+		configured=bool(token and (shop_id or shop_map)),
 		token=token,
 		shop_id=int(shop_id) if shop_id.isdigit() else shop_id,
+		shop_map=shop_map,
 		sandbox=sandbox,
 		base_url=base_url,
 	)
 
 
-def _headers(cfg, include_shop=True):
+def _headers(cfg, include_shop=True, shop_id=None):
 	h = {"Token": cfg.token, "Content-Type": "application/json"}
-	if include_shop and cfg.shop_id:
-		h["ShopId"] = str(cfg.shop_id)
+	sid = shop_id or cfg.shop_id
+	if include_shop and sid:
+		h["ShopId"] = str(sid)
 	return h
+
+
+def _resolve_shop_for_order(so, cfg):
+	"""Xác định chi nhánh xử lý đơn hàng và trả về (store_name, ghn_shop_id)."""
+	store_name = (so.get("omni_pickup_store") or "").strip()
+	if not store_name:
+		warehouse = (so.get("set_warehouse") or "").strip()
+		if not warehouse and so.get("items"):
+			warehouse = (so.items[0].get("warehouse") or "").strip()
+		if warehouse:
+			store_name = (frappe.db.get_value("Retail Store", {"warehouse": warehouse}, "name") or "").strip()
+
+	shop_map = cfg.get("shop_map") or {}
+	if store_name and store_name in shop_map:
+		return store_name, int(shop_map[store_name])
+	# Khớp mờ theo tên quận/chi nhánh nếu tên store có khác biệt nhỏ
+	norm_store = _normalize_vn(store_name)
+	for k, sid in shop_map.items():
+		if norm_store and (_normalize_vn(k) in norm_store or norm_store in _normalize_vn(k)):
+			return store_name or k, int(sid)
+	return store_name or "Mặc định", cfg.shop_id
 
 
 def _require_dispatch_role():
@@ -153,6 +187,8 @@ def create_ghn_order(sales_order_name):
 	if so.docstatus != 1:
 		frappe.throw("Đơn hàng chưa được xác nhận (Submit).")
 
+	branch_name, branch_shop_id = _resolve_shop_for_order(so, cfg)
+
 	addr_doc = (
 		frappe.db.get_value(
 			"Address",
@@ -208,7 +244,7 @@ def create_ghn_order(sales_order_name):
 
 	resp = requests.post(
 		f"{cfg.base_url}/v2/shipping-order/create",
-		headers=_headers(cfg),
+		headers=_headers(cfg, shop_id=branch_shop_id),
 		json=payload,
 		timeout=25,
 	)
@@ -226,7 +262,7 @@ def create_ghn_order(sales_order_name):
 			try:
 				fr = requests.post(
 					f"{cfg.base_url}/v2/shipping-order/fee",
-					headers=_headers(cfg),
+					headers=_headers(cfg, shop_id=branch_shop_id),
 					json={
 						"service_type_id": 2,
 						"to_district_id": int(to_district_id),
@@ -260,7 +296,7 @@ def create_ghn_order(sales_order_name):
 	frappe.db.set_value("Sales Order", so.name, "omni_delivery_note", note, update_modified=False)
 	frappe.cache().set_value(f"omni_ghn_so:{order_code}", so.name, expires_in_sec=86400 * 30)
 	mode_label = "Sandbox dự phòng - ass.ghn.dev timeout" if fallback_mode else ("Sandbox" if cfg.sandbox else "Live")
-	so.add_comment("Info", f"Đã đẩy đơn sang GHN ({mode_label}). Mã vận đơn: {order_code}, Phí dự kiến: {int(total_fee):,} đ.")
+	so.add_comment("Info", f"Đã đẩy đơn sang GHN ({mode_label} · {branch_name} #{branch_shop_id}). Mã vận đơn: {order_code}, Phí dự kiến: {int(total_fee):,} đ.")
 
 	if so.omni_status not in (SHIPPING, DONE):
 		try:
@@ -273,6 +309,8 @@ def create_ghn_order(sales_order_name):
 		"ok": True,
 		"sales_order": so.name,
 		"order_code": order_code,
+		"branch_name": branch_name,
+		"shop_id": branch_shop_id,
 		"total_fee": total_fee,
 		"expected_delivery_time": data.get("expected_delivery_time") or "",
 		"sandbox": cfg.sandbox,
@@ -288,6 +326,7 @@ def sync_ghn_status(sales_order_name, order_code=None):
 		frappe.throw("Chưa cấu hình GHN Token hoặc Shop ID.")
 
 	so = frappe.get_doc("Sales Order", sales_order_name)
+	_, branch_shop_id = _resolve_shop_for_order(so, cfg)
 	if not order_code:
 		note = so.get("omni_delivery_note") or ""
 		m = re.search(r"GHN:([A-Z0-9]+)", note)
@@ -298,7 +337,7 @@ def sync_ghn_status(sales_order_name, order_code=None):
 
 	resp = requests.post(
 		f"{cfg.base_url}/v2/shipping-order/detail",
-		headers=_headers(cfg),
+		headers=_headers(cfg, shop_id=branch_shop_id),
 		json={"order_code": order_code},
 		timeout=15,
 	)
