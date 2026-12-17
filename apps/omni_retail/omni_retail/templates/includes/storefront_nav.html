@@ -1,12 +1,84 @@
-<nav class="sf-store-nav" aria-label="Điều hướng MODAURA">
-	<a class="sf-wordmark flex items-center gap-2" href="/"><img src="/assets/omni_retail/images/modaura-logo.jpg" alt="MODAURA" style="height:36px;border-radius:6px;object-fit:contain;"></a>
-	<div>
-		<a href="/shop">Mua sắm</a>
-		<a href="/track">Theo dõi đơn</a>
-		<a href="/account">Tài khoản</a>
-		<button type="button" class="sf-cart-trigger" id="sf-open-cart" aria-label="Mở giỏ hàng">
-			Giỏ hàng <span class="sf-cart-badge" id="sf-cart-badge" hidden>0</span>
-		</button>
-		<button class="sf-logout" type="button" data-omni-logout>Đăng xuất</button>
+<header class="sf-header">
+	<nav class="sf-store-nav" aria-label="Điều hướng MODAURA">
+		<a class="sf-brand" href="/" aria-label="MODAURA Trang chủ">
+			<svg class="sf-brand-icon" viewBox="0 0 40 28" fill="none" aria-hidden="true">
+				<path d="M20 9.5C20 7.2 21.8 5.5 23.8 5.5C25.5 5.5 26.8 6.8 26.8 8.4C26.8 10.2 25.1 11.4 22.8 12.1L20 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+				<path d="M20 13L5.2 21.2C3.6 22.1 4.2 24.5 6 24.5H34C35.8 24.5 36.4 22.1 34.8 21.2L20 13Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+				<path d="M13 24.5C14.8 20.6 17.4 18.8 20 18.8C22.6 18.8 25.2 20.6 27 24.5" stroke="#D65B45" stroke-width="1.8" stroke-linecap="round"/>
+			</svg>
+			<span class="sf-brand-text">MODAURA</span>
+		</a>
+
+		<div class="sf-nav-links">
+			<a href="/" class="sf-nav-link {% if active_nav == 'home' or frappe.request.path == '/' %}is-active{% endif %}">Trang chủ</a>
+			<a href="/shop" class="sf-nav-link {% if active_nav == 'shop' %}is-active{% endif %}">Sản phẩm</a>
+			<a href="/#uu-dai" class="sf-nav-link sf-nav-offer-link">Ưu đãi</a>
+		</div>
+
+		<div class="sf-nav-utils">
+			<form class="sf-nav-search" action="/shop" method="get" role="search">
+				<svg class="sf-search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+					<circle cx="9" cy="9" r="6.25" stroke="currentColor" stroke-width="1.6"/>
+					<path d="M13.6 13.6L17.5 17.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+				</svg>
+				<input type="search" name="q" placeholder="Tìm kiếm sản phẩm..." aria-label="Tìm kiếm sản phẩm" value="{{ filters.q if filters is defined and filters and filters.q else '' }}">
+			</form>
+
+			<button type="button" class="sf-icon-btn sf-cart-btn" id="sf-open-cart" aria-label="Mở giỏ hàng">
+				<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+					<path d="M3.5 5H6.2L8.4 14.8C8.6 15.6 9.3 16.2 10.1 16.2H18.2C19 16.2 19.7 15.6 19.9 14.9L21.3 8.5H7.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+					<circle cx="10.2" cy="19.5" r="1.4" fill="currentColor"/>
+					<circle cx="17.8" cy="19.5" r="1.4" fill="currentColor"/>
+				</svg>
+				<span class="sf-cart-badge" id="sf-cart-badge" hidden>0</span>
+			</button>
+
+			<div class="sf-account-menu">
+				<button type="button" class="sf-icon-btn" id="sf-account-toggle" aria-expanded="false" aria-controls="sf-account-dropdown" aria-label="Tài khoản">
+					<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+						<circle cx="12" cy="8.2" r="3.6" stroke="currentColor" stroke-width="1.75"/>
+						<path d="M5 19.5C5.9 16.2 8.7 14.5 12 14.5C15.3 14.5 18.1 16.2 19 19.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+					</svg>
+				</button>
+				<div class="sf-account-dropdown" id="sf-account-dropdown" role="menu" hidden>
+					{% if frappe.session.user != "Guest" %}
+					<div class="sf-dropdown-head">
+						<small>Đang đăng nhập</small>
+						<strong>{{ frappe.session.user }}</strong>
+					</div>
+					<a href="/account" class="sf-dropdown-item" role="menuitem">Tài khoản của tôi</a>
+					<a href="/track" class="sf-dropdown-item" role="menuitem">Theo dõi đơn hàng</a>
+					<div class="sf-dropdown-divider"></div>
+					<button class="sf-logout sf-dropdown-item sf-dropdown-danger" type="button" data-omni-logout role="menuitem">Đăng xuất</button>
+					{% else %}
+					<a href="/login" class="sf-dropdown-item" role="menuitem">Đăng nhập</a>
+					<a href="/account" class="sf-dropdown-item" role="menuitem">Tài khoản của tôi</a>
+					<a href="/track" class="sf-dropdown-item" role="menuitem">Theo dõi đơn hàng</a>
+					{% endif %}
+				</div>
+			</div>
+
+			<button type="button" class="sf-icon-btn sf-mobile-toggle" id="sf-mobile-menu-toggle" aria-expanded="false" aria-controls="sf-mobile-drawer" aria-label="Menu">
+				<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+					<path d="M4 7H20M4 12H20M4 17H20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+				</svg>
+			</button>
+		</div>
+	</nav>
+
+	<div class="sf-mobile-drawer" id="sf-mobile-drawer" hidden>
+		<form class="sf-mobile-search" action="/shop" method="get" role="search">
+			<svg class="sf-search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+				<circle cx="9" cy="9" r="6.25" stroke="currentColor" stroke-width="1.6"/>
+				<path d="M13.6 13.6L17.5 17.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+			</svg>
+			<input type="search" name="q" placeholder="Tìm kiếm sản phẩm..." aria-label="Tìm kiếm sản phẩm" value="{{ filters.q if filters is defined and filters and filters.q else '' }}">
+		</form>
+		<div class="sf-mobile-links">
+			<a href="/" class="sf-mobile-link {% if active_nav == 'home' or frappe.request.path == '/' %}is-active{% endif %}">Trang chủ</a>
+			<a href="/shop" class="sf-mobile-link {% if active_nav == 'shop' %}is-active{% endif %}">Sản phẩm</a>
+			<a href="/#uu-dai" class="sf-mobile-link sf-nav-offer-link">Ưu đãi</a>
+			<a href="/track" class="sf-mobile-link">Theo dõi đơn hàng</a>
+		</div>
 	</div>
-</nav>
+</header>

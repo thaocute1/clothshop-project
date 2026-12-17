@@ -2,72 +2,200 @@
 {% block title %}Thời trang MODAURA{% endblock %}
 
 {% block page_content %}
-<main class="sf-page sf-home">
+<div class="sf-page sf-home">
 	{% include "templates/includes/storefront_nav.html" %}
-	<section class="sf-hero">
-		<div>
-			<p class="sf-eyebrow">MODAURA · WEAR YOUR STYLE</p>
-			<h1>Phong cách của bạn,<br>chất lượng MODAURA.</h1>
-			<p>Chọn chất liệu thoải mái, phom dáng phù hợp và nhận hàng theo cách bạn muốn.</p>
-			<a class="sf-button sf-button-primary" href="/shop">Khám phá sản phẩm</a>
-		</div>
-		<div class="sf-hero-mark" aria-hidden="true" style="background:#fff;padding:12px;"><img src="/assets/omni_retail/images/modaura-logo.jpg" alt="MODAURA" style="max-height:110px;object-fit:contain;"></div>
-	</section>
 
-	{% if events %}
-	<section class="sf-campaigns" aria-label="Chiến dịch đang diễn ra">
-		{% for event in events %}
-		<article class="sf-campaign">
-			<div><span class="sf-eyebrow">ĐANG DIỄN RA · {{ event.event_type }}</span><h2>{{ event.event_name }}</h2>
-				{% if event.impact_note %}<p>{{ event.impact_note }}</p>{% endif %}</div>
-			<a href="/shop" class="sf-text-link">Mua sắm ngay <span aria-hidden="true">→</span></a>
-		</article>
-		{% endfor %}
-	</section>
-	{% endif %}
-
-	<section class="sf-section">
-		<div class="sf-section-heading"><div><p class="sf-eyebrow">TÌM THEO PHONG CÁCH</p><h2>Dòng sản phẩm</h2></div><a href="/shop">Xem tất cả</a></div>
-		<div class="sf-category-list">
-			{% for group in groups %}<a class="sf-category" href="/shop?group={{ group|urlencode }}">{{ group }}<span>→</span></a>{% endfor %}
-		</div>
-	</section>
-
-	<section class="sf-section">
-		<div class="sf-section-heading"><div><p class="sf-eyebrow">ĐƯỢC YÊU THÍCH</p><h2>Sản phẩm bán chạy</h2></div><a href="/shop">Khám phá thêm</a></div>
-		<div class="sf-product-grid">
-			{% for item in best_sellers %}
-			<article class="sf-product-card">
-				<a class="sf-product-card-link" href="{{ item.url }}">
-					<div class="sf-product-image"><img src="{{ item.image }}" alt="{{ item.item_name }}" loading="lazy">
-						{% if item.offer %}<span class="sf-sale-badge">{{ item.offer }}</span>{% endif %}</div>
-					<div class="sf-product-card-copy"><span class="sf-muted">{{ item.item_group }}</span><h3>{{ item.item_name }}</h3>
-						<strong class="sf-price">{{ item.price_text }}</strong>{% if item.original_price_text %}<del>{{ item.original_price_text }}</del>{% endif %}
-					</div>
-				</a>
-				<div class="sf-product-card-actions">
-					<button type="button" class="sf-quick-add-btn"
-						data-template="{{ item.item_code }}"
-						data-name="{{ item.item_name }}"
-						data-image="{{ item.image }}"
-						data-colors='{{ (item.colors or [])|tojson }}'
-						data-sizes='{{ (item.sizes or [])|tojson }}'>+ Thêm vào giỏ</button>
+	<div class="sf-home-container">
+		<!-- 1. Hero Banner -->
+		<section class="sf-hero-banner" aria-label="Giới thiệu MODAURA">
+			<div class="sf-hero-media" aria-hidden="true">
+				<img src="/assets/omni_retail/images/hero-editorial.jpg" alt="MODAURA Wear Your Style">
+			</div>
+			<div class="sf-hero-slides">
+				<div class="sf-hero-slide is-active" data-slide="0">
+					<p class="sf-hero-eyebrow">MODAURA · WEAR YOUR STYLE</p>
+					<h1>Phong cách của bạn,<br>chất lượng MODAURA.</h1>
+					<p class="sf-hero-sub">Thời trang hiện đại, dễ ứng dụng cho mọi khoảnh khắc.</p>
+					<a class="sf-btn-pill sf-btn-navy" href="/shop">Khám phá ngay <span aria-hidden="true">→</span></a>
 				</div>
-			</article>
+				{% for event in (events or [])[:2] %}
+				<div class="sf-hero-slide" data-slide="{{ loop.index }}" hidden>
+					<p class="sf-hero-eyebrow">MODAURA · {{ event.event_type|upper }}</p>
+					<h2 class="sf-hero-title">{{ event.event_name }}</h2>
+					<p class="sf-hero-sub">{{ event.impact_note or "Khám phá thiết kế mới và nhận ưu đãi theo mùa tại hệ thống MODAURA." }}</p>
+					<a class="sf-btn-pill sf-btn-navy" href="/shop">Khám phá ngay <span aria-hidden="true">→</span></a>
+				</div>
+				{% endfor %}
+			</div>
+			{% set total_slides = 1 + ((events or [])[:2]|length) %}
+			{% if total_slides > 1 %}
+			<div class="sf-hero-dots" role="tablist" aria-label="Chuyển banner">
+				{% for idx in range(total_slides) %}
+				<button type="button" class="sf-hero-dot {% if idx == 0 %}is-active{% endif %}" data-slide-to="{{ idx }}" aria-label="Banner {{ idx + 1 }}" aria-selected="{{ 'true' if idx == 0 else 'false' }}"></button>
+				{% endfor %}
+			</div>
+			{% endif %}
+		</section>
+
+		<!-- 2. Danh mục sản phẩm dạng icon -->
+		<section class="sf-cat-strip" aria-label="Danh mục sản phẩm">
+			{% set preferred_order = ["Áo thun", "Áo sơ mi", "Áo khoác", "Quần dài", "Váy đầm", "Áo len", "Quần short"] %}
+			{% set ns = namespace(ordered=[]) %}
+			{% for g in preferred_order %}
+				{% if g in groups and (ns.ordered|length) < 5 %}
+					{% set ns.ordered = ns.ordered + [g] %}
+				{% endif %}
 			{% endfor %}
-		</div>
-	</section>
+			{% for g in groups %}
+				{% if g not in ns.ordered and (ns.ordered|length) < 5 %}
+					{% set ns.ordered = ns.ordered + [g] %}
+				{% endif %}
+			{% endfor %}
+
+			{% for group in ns.ordered %}
+			<a class="sf-cat-card" href="/shop?group={{ group|urlencode }}">
+				<span class="sf-cat-icon" aria-hidden="true">
+					{% if "thun" in group|lower %}
+					<svg viewBox="0 0 32 32" fill="none"><path d="M11 6.5L7 8.8L4.5 13.5L8.2 15.2L9.5 12.6V25.5H22.5V12.6L23.8 15.2L27.5 13.5L25 8.8L21 6.5C19.8 8.3 18 9.2 16 9.2C14 9.2 12.2 8.3 11 6.5Z" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/></svg>
+					{% elif "sơ mi" in group|lower %}
+					<svg viewBox="0 0 32 32" fill="none"><path d="M11.5 6.5L16 10.5L20.5 6.5M11.5 6.5L7 8.8L4.8 15.5L8.4 16.8L9.8 12.8V25.5H22.2V12.8L23.6 16.8L27.2 15.5L25 8.8L20.5 6.5M16 10.5V25.5" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>
+					{% elif "khoác" in group|lower %}
+					<svg viewBox="0 0 32 32" fill="none"><path d="M11.5 6.5L16 10L20.5 6.5L25.5 9L28 19.5L24 20.5L22.5 13.5V25.5H9.5V13.5L8 20.5L4 19.5L6.5 9L11.5 6.5Z" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/><path d="M16 10V25.5" stroke="currentColor" stroke-width="1.65"/></svg>
+					{% elif "quần" in group|lower %}
+					<svg viewBox="0 0 32 32" fill="none"><path d="M9.5 6H22.5L24 26H18.5L16 14.5L13.5 26H8L9.5 6Z" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/><path d="M9.3 10H22.7" stroke="currentColor" stroke-width="1.5"/></svg>
+					{% elif "váy" in group|lower or "đầm" in group|lower %}
+					<svg viewBox="0 0 32 32" fill="none"><path d="M12.5 6V9.2L10.5 13.5L6.5 25.5H25.5L21.5 13.5L19.5 9.2V6M12.5 6C13.5 7.4 14.7 8 16 8C17.3 8 18.5 7.4 19.5 6M10.5 13.5H21.5" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>
+					{% elif "len" in group|lower %}
+					<svg viewBox="0 0 32 32" fill="none"><path d="M11.5 6.5C12.8 8.3 14.3 9 16 9C17.7 9 19.2 8.3 20.5 6.5L25.5 9L27.5 18.5L24 19.5L22.5 13V25.5H9.5V13L8 19.5L4.5 18.5L6.5 9L11.5 6.5Z" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/></svg>
+					{% else %}
+					<svg viewBox="0 0 32 32" fill="none"><path d="M16 11C16 9.3 17.3 8 19 8C20.5 8 21.5 9 21.5 10.3C21.5 11.7 20 12.6 18 13.2L16 14L6 20.5C4.8 21.3 5.4 23 6.8 23H25.2C26.6 23 27.2 21.3 26 20.5L16 14Z" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/></svg>
+					{% endif %}
+				</span>
+				<span class="sf-cat-label">{{ group }}</span>
+			</a>
+			{% endfor %}
+
+			<a class="sf-cat-card sf-cat-more" href="/shop">
+				<span class="sf-cat-icon" aria-hidden="true">
+					<svg viewBox="0 0 32 32" fill="currentColor"><circle cx="9" cy="16" r="1.9"/><circle cx="16" cy="16" r="1.9"/><circle cx="23" cy="16" r="1.9"/></svg>
+				</span>
+				<span class="sf-cat-label">Xem thêm</span>
+			</a>
+		</section>
+
+		<!-- 3. Sản phẩm nổi bật (Grid 4 cột) -->
+		<section class="sf-featured" aria-label="Sản phẩm nổi bật">
+			<div class="sf-featured-head">
+				<div>
+					<span class="sf-accent-dash" aria-hidden="true"></span>
+					<h2>Sản phẩm nổi bật</h2>
+				</div>
+				<a class="sf-view-all" href="/shop">Xem tất cả <span aria-hidden="true">→</span></a>
+			</div>
+
+			<div class="sf-home-grid">
+				{% for item in (best_sellers or [])[:4] %}
+				<article class="sf-home-card">
+					<div class="sf-home-card-media">
+						<a href="{{ item.url }}" class="sf-home-card-img-link">
+							<img src="{{ item.image }}" alt="{{ item.item_name }}" loading="lazy">
+						</a>
+						<button type="button" class="sf-wish-btn" data-item="{{ item.item_code }}" aria-label="Yêu thích {{ item.item_name }}" aria-pressed="false">
+							<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+								<path d="M12 20.2C12 20.2 4.5 15.2 4.5 9.6C4.5 7 6.5 5 9 5C10.5 5 11.4 5.7 12 6.7C12.6 5.7 13.5 5 15 5C17.5 5 19.5 7 19.5 9.6C19.5 15.2 12 20.2 12 20.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+							</svg>
+						</button>
+					</div>
+					<div class="sf-home-card-body">
+						<a href="{{ item.url }}" class="sf-home-card-title">
+							<h3>{{ item.item_name }}</h3>
+						</a>
+						<div class="sf-home-card-bottom">
+							<div class="sf-home-price-wrap">
+								<strong class="sf-price">{{ item.price_text }}</strong>
+								{% if item.original_price_text %}<del class="sf-price-old">{{ item.original_price_text }}</del>{% endif %}
+							</div>
+							<button type="button" class="sf-quick-add-btn sf-quick-add-icon"
+								aria-label="Thêm {{ item.item_name }} vào giỏ hàng"
+								data-template="{{ item.item_code }}"
+								data-name="{{ item.item_name }}"
+								data-image="{{ item.image }}"
+								data-colors='{{ (item.colors or [])|tojson }}'
+								data-sizes='{{ (item.sizes or [])|tojson }}'>
+								<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+									<path d="M3.5 5H6.2L8.4 14.5C8.6 15.3 9.3 15.8 10.1 15.8H18.1C18.9 15.8 19.6 15.3 19.8 14.5L21.2 8.5H7.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+									<circle cx="10.2" cy="19.2" r="1.3" fill="currentColor"/>
+									<circle cx="17.8" cy="19.2" r="1.3" fill="currentColor"/>
+								</svg>
+							</button>
+						</div>
+					</div>
+				</article>
+				{% endfor %}
+			</div>
+		</section>
+
+		<!-- 4. Banner khuyến mãi nổi bật -->
+		<section class="sf-promo-banner" id="uu-dai" aria-label="Khuyến mãi MODAURA">
+			<div class="sf-promo-media" aria-hidden="true">
+				<img src="/assets/omni_retail/images/promo-rack.jpg" alt="">
+			</div>
+			<div class="sf-promo-content">
+				<div class="sf-promo-coupon" aria-hidden="true">
+					<svg viewBox="0 0 68 46" fill="none">
+						<path d="M6 10C6 6.7 8.7 4 12 4H56C59.3 4 62 6.7 62 10V17.5C59 17.5 56.5 20 56.5 23C56.5 26 59 28.5 62 28.5V36C62 39.3 59.3 42 56 42H12C8.7 42 6 39.3 6 36V28.5C9 28.5 11.5 26 11.5 23C11.5 20 9 17.5 6 17.5V10Z" fill="#DF6E53"/>
+						<circle cx="26.5" cy="17.5" r="3.2" stroke="#fff" stroke-width="2.4"/>
+						<circle cx="41.5" cy="28.5" r="3.2" stroke="#fff" stroke-width="2.4"/>
+						<path d="M40.5 16L27.5 30" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+					</svg>
+				</div>
+				<div class="sf-promo-copy">
+					<div class="sf-promo-kicker-row">
+						<span>Ưu đãi dành cho bạn</span>
+						{% if offers and (offers|length) > 1 %}
+						<button type="button" class="sf-promo-more-btn" id="sf-open-offers-modal">Xem tất cả ({{ offers|length }})</button>
+						{% endif %}
+					</div>
+					{% if offers and offers[0] %}
+					<h2>{{ offers[0].title }}</h2>
+					{% else %}
+					<h2>Khám phá bộ sưu tập mới nhất từ MODAURA</h2>
+					{% endif %}
+				</div>
+			</div>
+			<div class="sf-promo-cta">
+				<a class="sf-btn-pill sf-btn-navy" href="/shop">Mua ngay <span aria-hidden="true">→</span></a>
+			</div>
+		</section>
+	</div>
 
 	{% if offers %}
-	<section class="sf-section sf-offer-section">
-		<div class="sf-section-heading"><div><p class="sf-eyebrow">ƯU ĐÃI MODAURA</p><h2>Ưu đãi đang áp dụng</h2></div></div>
-		<div class="sf-offer-list">{% for offer in offers %}<article class="sf-offer"><span aria-hidden="true">✦</span><div><h3>{{ offer.title }}</h3><p>{{ offer.description }}</p></div></article>{% endfor %}</div>
-	</section>
+	<div id="sf-offers-modal" class="sf-info-modal-backdrop" hidden>
+		<div class="sf-info-modal" role="dialog" aria-modal="true" aria-labelledby="sf-offers-modal-title">
+			<div class="sf-info-modal-head">
+				<h2 id="sf-offers-modal-title">Ưu đãi đang áp dụng</h2>
+				<button type="button" class="sf-cart-drawer-close" id="sf-offers-modal-close" aria-label="Đóng">&times;</button>
+			</div>
+			<div class="sf-info-modal-body sf-offers-modal-list">
+				{% for offer in offers %}
+				<article class="sf-offer-row">
+					<div>
+						<h3>{{ offer.title }}</h3>
+						<p>{{ offer.description }}</p>
+					</div>
+					{% if offer.coupon_code %}
+					<button type="button" class="sf-copy-coupon-btn" data-coupon="{{ offer.coupon_code }}">
+						<span>{{ offer.coupon_code }}</span>
+						<small>Sao chép</small>
+					</button>
+					{% endif %}
+				</article>
+				{% endfor %}
+			</div>
+		</div>
+	</div>
 	{% endif %}
 
-	<section class="sf-section">
-		<div class="sf-section-heading"><div><p class="sf-eyebrow">GẶP CHÚNG TÔI</p><h2>Hệ thống cửa hàng</h2></div></div>
-		<div class="sf-store-grid">{% for store in stores %}<article class="sf-store"><h3>{{ store.store_name }}</h3><p>{{ store.address }}</p>{% if store.phone %}<a href="tel:{{ store.phone }}">Gọi {{ store.phone }}</a>{% endif %}</article>{% endfor %}</div>
-	</section>
-</main>
+	{% include "templates/includes/storefront_footer.html" %}
+</div>
 {% endblock %}

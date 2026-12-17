@@ -2,7 +2,7 @@
 {% block title %}{{ product.item_name if product else "Sản phẩm" }} | MODAURA{% endblock %}
 
 {% block page_content %}
-<main class="sf-page">
+<div class="sf-page">
 	{% include "templates/includes/storefront_nav.html" %}
 	{% if product %}
 	<section class="sf-product-detail" id="sf-product" data-template="{{ product.item_code }}" data-variant="{{ variant.item_code }}">
@@ -26,5 +26,6 @@
 	{% else %}
 	<div class="sf-empty"><h1>Chọn sản phẩm để xem chi tiết</h1><a class="sf-button sf-button-primary" href="/shop">Đến danh mục sản phẩm</a></div>
 	{% endif %}
-</main>
+	{% include "templates/includes/storefront_footer.html" %}
+</div>
 {% endblock %}

@@ -70,6 +70,7 @@
 					</div>
 					<label class="sf-field" id="sf-qa-color-wrap">Màu sắc<select id="sf-qa-color"></select></label>
 					<label class="sf-field" id="sf-qa-size-wrap">Kích cỡ<select id="sf-qa-size"></select></label>
+					<div id="sf-qa-stock" class="sf-qa-stock" aria-live="polite"></div>
 					<label class="sf-field">Số lượng<input id="sf-qa-qty" type="number" min="1" value="1"></label>
 					<button type="button" class="sf-button sf-button-primary" id="sf-qa-submit">Thêm vào giỏ hàng</button>
 				</div>
@@ -195,6 +196,17 @@
 				$("#sf-qa-price").text(v.price_text || "—");
 				if (v.image) $("#sf-qa-img").attr("src", v.image);
 				$("#sf-qa-submit").prop("disabled", !Number(v.price));
+				const $stock = $("#sf-qa-stock");
+				if ($stock.length) {
+					$stock.html(
+						(v.stores || [])
+							.map((store) => {
+								const available = Number(store.actual_qty) > 0;
+								return `<span class="${available ? "in-stock" : "out-stock"}">${available ? "Còn tại" : "Hết tại"} ${esc(store.store_name.replace(/^ClothShop\s+/, ""))}</span>`;
+							})
+							.join("")
+					);
+				}
 			});
 		}
 
@@ -307,6 +319,12 @@
 		$("#sf-address").val(checkoutData.address || "");
 		$("#sf-city").val(checkoutData.city || "");
 		$("#sf-coupon-code").val(checkoutData.coupon_code || "");
+		try {
+			const urlCoupon = new URLSearchParams(window.location.search).get("coupon");
+			if (urlCoupon && !$("#sf-coupon-code").val()) {
+				$("#sf-coupon-code").val(urlCoupon.trim());
+			}
+		} catch (e) {}
 		const options = checkoutData.options || {};
 		const selected = options.selected || {};
 		if (selected.delivery_method) {
@@ -791,7 +809,268 @@
 		});
 	}
 
+	function initNavUI() {
+		const $acctBtn = $("#sf-account-toggle");
+		const $acctMenu = $("#sf-account-dropdown");
+		if ($acctBtn.length && $acctMenu.length) {
+			$acctBtn.on("click", function (e) {
+				e.stopPropagation();
+				const opening = $acctMenu.prop("hidden");
+				$acctMenu.prop("hidden", !opening);
+				$acctBtn.attr("aria-expanded", opening ? "true" : "false");
+			});
+			$(document).on("click", function (e) {
+				if (!$(e.target).closest(".sf-account-menu").length) {
+					$acctMenu.prop("hidden", true);
+					$acctBtn.attr("aria-expanded", "false");
+				}
+			});
+		}
+
+		const $mobileBtn = $("#sf-mobile-menu-toggle");
+		const $mobileDrawer = $("#sf-mobile-drawer");
+		if ($mobileBtn.length && $mobileDrawer.length) {
+			$mobileBtn.on("click", function () {
+				const opening = $mobileDrawer.prop("hidden");
+				$mobileDrawer.prop("hidden", !opening);
+				$mobileBtn.attr("aria-expanded", opening ? "true" : "false");
+			});
+		}
+
+		$(document).on("click", ".sf-nav-offer-link", function (e) {
+			const target = document.getElementById("uu-dai");
+			if (target && (window.location.pathname === "/" || window.location.pathname === "/index")) {
+				e.preventDefault();
+				if ($mobileDrawer.length) $mobileDrawer.prop("hidden", true);
+				target.scrollIntoView({ behavior: "smooth", block: "center" });
+			}
+		});
+	}
+
+	function initHeroCarousel() {
+		const $banner = $(".sf-hero-banner");
+		const $slides = $(".sf-hero-slide");
+		const $dots = $(".sf-hero-dot");
+		if (!$banner.length || $slides.length <= 1) return;
+
+		let current = 0;
+		let timer = null;
+
+		function goTo(index) {
+			current = (index + $slides.length) % $slides.length;
+			$slides.each(function (i) {
+				const active = i === current;
+				$(this).prop("hidden", !active).toggleClass("is-active", active);
+			});
+			$dots.each(function (i) {
+				const active = i === current;
+				$(this).toggleClass("is-active", active).attr("aria-selected", active ? "true" : "false");
+			});
+		}
+
+		function startAuto() {
+			if (timer) clearInterval(timer);
+			timer = setInterval(() => goTo(current + 1), 7000);
+		}
+
+		$dots.on("click", function () {
+			goTo(Number($(this).data("slide-to")) || 0);
+			startAuto();
+		});
+
+		$banner.on("mouseenter focusin", () => timer && clearInterval(timer));
+		$banner.on("mouseleave focusout", startAuto);
+		startAuto();
+	}
+
+	function initWishlist() {
+		const STORAGE_KEY = "modaura_wishlist";
+		const isLoggedIn = Boolean(window.frappe && frappe.session && frappe.session.user && frappe.session.user !== "Guest");
+		let saved = [];
+		try {
+			saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+			if (!Array.isArray(saved)) saved = [];
+		} catch (e) {
+			saved = [];
+		}
+
+		function syncButtons() {
+			$(".sf-wish-btn").each(function () {
+				const code = String($(this).data("item") || "");
+				const active = saved.includes(code);
+				$(this).toggleClass("is-active", active).attr("aria-pressed", active ? "true" : "false");
+			});
+		}
+
+		syncButtons();
+		if (isLoggedIn && $(".sf-wish-btn").length) {
+			frappe.call({ method: "omni_retail.account.get_wishlist_codes", silent: true }).then((r) => {
+				if (r && Array.isArray(r.message)) {
+					saved = r.message;
+					syncButtons();
+				}
+			}).catch(() => {});
+		}
+
+		$(document).on("click", ".sf-wish-btn", function (e) {
+			e.preventDefault();
+			e.stopPropagation();
+			const code = String($(this).data("item") || "");
+			if (!code) return;
+			if (isLoggedIn) {
+				frappe.call({
+					method: "omni_retail.account.toggle_wishlist_item",
+					type: "POST",
+					args: { item_code: code },
+				}).then((r) => {
+					const res = (r && r.message) || {};
+					if (Array.isArray(res.codes)) {
+						saved = res.codes;
+						syncButtons();
+					}
+				});
+				return;
+			}
+			if (saved.includes(code)) {
+				saved = saved.filter((x) => x !== code);
+			} else {
+				saved.push(code);
+			}
+			try {
+				localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+			} catch (err) {
+				console.warn("Could not persist wishlist", err);
+			}
+			syncButtons();
+		});
+	}
+
+	function initStorefrontModals() {
+		const $infoBackdrop = $("#sf-info-modal");
+		const $infoTitle = $("#sf-info-modal-title");
+		const $infoBody = $("#sf-info-modal-body");
+
+		function readEmbeddedStores() {
+			const el = document.getElementById("sf-stores-data");
+			if (!el) return null;
+			try {
+				return JSON.parse(el.textContent || "[]");
+			} catch (e) {
+				return null;
+			}
+		}
+
+		function getStoresPromise() {
+			const cached = readEmbeddedStores();
+			if (cached && cached.length) return Promise.resolve(cached);
+			return frappe.call("omni_retail.storefront.get_store_locations").then((r) => (r && r.message) || []);
+		}
+
+		function renderStoresHtml(stores) {
+			if (!stores.length) {
+				return '<p class="sf-muted">Đang cập nhật danh sách cửa hàng.</p>';
+			}
+			return stores
+				.map(
+					(st) => `<div class="sf-info-card">
+						<strong>${esc(st.store_name)}</strong>
+						<p>${esc(st.address || "")}</p>
+						${st.phone ? `<a href="tel:${esc(st.phone)}">Hotline: ${esc(st.phone)}</a>` : ""}
+					</div>`
+				)
+				.join("");
+		}
+
+		$(document).on("click", "[data-sf-modal]", function (e) {
+			e.preventDefault();
+			if (!$infoBackdrop.length) return;
+			const kind = $(this).data("sf-modal");
+			if (kind === "policy") {
+				$infoTitle.text("Chính sách MODAURA");
+				$infoBody.html(`
+					<div class="sf-info-card">
+						<strong>Đổi trả & Hoàn tiền trong 7 ngày</strong>
+						<p>Hỗ trợ đổi trả trực tiếp tại chi nhánh (BORIS) hoặc gửi hoàn về Kho trung tâm khi sản phẩm còn nguyên tem mác.</p>
+					</div>
+					<div class="sf-info-card">
+						<strong>Giao hàng & Nhận tại cửa hàng (BOPIS)</strong>
+						<p>Giao tận nơi toàn quốc hoặc đặt online và nhận ngay tại chi nhánh còn tồn kho.</p>
+					</div>
+					<div class="sf-info-card">
+						<strong>Thanh toán linh hoạt</strong>
+						<p>Hỗ trợ COD khi nhận hàng và chuyển khoản trực tuyến VietQR / payOS bảo mật.</p>
+						<a href="/track">Tra cứu & Yêu cầu hỗ trợ đơn hàng →</a>
+					</div>
+				`);
+				$infoBackdrop.prop("hidden", false);
+			} else if (kind === "contact") {
+				$infoTitle.text("Liên hệ MODAURA");
+				$infoBody.html('<p class="sf-muted">Đang tải thông tin chi nhánh...</p>');
+				$infoBackdrop.prop("hidden", false);
+				getStoresPromise().then((stores) => {
+					$infoBody.html(
+						renderStoresHtml(stores) +
+							'<div class="sf-info-card"><strong>Hỗ trợ đơn hàng</strong><p>Theo dõi tiến trình, hủy đơn hoặc gửi yêu cầu hoàn trả trực tuyến.</p><a href="/track">Mở trang Theo dõi đơn →</a></div>'
+					);
+				});
+			} else if (kind === "stores") {
+				$infoTitle.text("Hệ thống cửa hàng MODAURA");
+				$infoBody.html('<p class="sf-muted">Đang tải danh sách cửa hàng...</p>');
+				$infoBackdrop.prop("hidden", false);
+				getStoresPromise().then((stores) => {
+					$infoBody.html(renderStoresHtml(stores));
+				});
+			}
+		});
+
+		$(document).on("click", "#sf-info-modal-close", () => $infoBackdrop.prop("hidden", true));
+		$(document).on("click", "#sf-info-modal", function (e) {
+			if (e.target === this) $infoBackdrop.prop("hidden", true);
+		});
+
+		const $offersBackdrop = $("#sf-offers-modal");
+		$(document).on("click", "#sf-open-offers-modal", () => $offersBackdrop.prop("hidden", false));
+		$(document).on("click", "#sf-offers-modal-close", () => $offersBackdrop.prop("hidden", true));
+		$(document).on("click", "#sf-offers-modal", function (e) {
+			if (e.target === this) $offersBackdrop.prop("hidden", true);
+		});
+
+		$(document).on("click", ".sf-copy-coupon-btn", function () {
+			const code = String($(this).data("coupon") || "");
+			if (!code) return;
+			const $small = $(this).find("small");
+			const done = () => {
+				$small.text("Đã chép!");
+				frappe.show_alert({ message: `Đã sao chép mã ${code}`, indicator: "green" });
+				setTimeout(() => $small.text("Sao chép"), 2000);
+			};
+			if (navigator.clipboard && navigator.clipboard.writeText) {
+				navigator.clipboard.writeText(code).then(done).catch(done);
+			} else {
+				const tmp = document.createElement("textarea");
+				tmp.value = code;
+				document.body.appendChild(tmp);
+				tmp.select();
+				try { document.execCommand("copy"); } catch (err) {}
+				document.body.removeChild(tmp);
+				done();
+			}
+		});
+
+		$(document).on("keydown", function (e) {
+			if (e.key === "Escape") {
+				$("#sf-account-dropdown").prop("hidden", true);
+				$("#sf-account-toggle").attr("aria-expanded", "false");
+				$("#sf-info-modal, #sf-offers-modal, #sf-qa-backdrop, #sf-cart-drawer-backdrop").prop("hidden", true);
+			}
+		});
+	}
+
 	frappe.ready(function () {
+		initNavUI();
+		initHeroCarousel();
+		initWishlist();
+		initStorefrontModals();
 		initCartUI();
 		initProduct();
 		initCheckout();

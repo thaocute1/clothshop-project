@@ -66,6 +66,11 @@ def get_checkout_options():
 				"shortages": short,
 			}
 		)
+	preferred_payment = None
+	if frappe.session.user not in ("Guest", "Administrator"):
+		pref = frappe.defaults.get_user_default("modaura_preferred_payment", frappe.session.user)
+		if pref == PAY_COD or (pref == PAY_TRANSFER and vietqr_configured):
+			preferred_payment = pref
 	return {
 		"delivery_methods": [DELIVERY_HOME, DELIVERY_PICKUP],
 		"payment_methods": [PAY_COD, PAY_TRANSFER],
@@ -86,7 +91,7 @@ def get_checkout_options():
 		"selected": {
 			"delivery_method": quotation.get("omni_delivery_method") or DELIVERY_HOME,
 			"pickup_store": quotation.get("omni_pickup_store"),
-			"payment_method": quotation.get("omni_payment_method") or PAY_COD,
+			"payment_method": quotation.get("omni_payment_method") or preferred_payment or PAY_COD,
 		},
 	}
 

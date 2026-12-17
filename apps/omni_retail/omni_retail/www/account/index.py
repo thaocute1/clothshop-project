@@ -1,5 +1,6 @@
 import frappe
 
+from omni_retail.account import get_account_dashboard
 from omni_retail.orders.service import customer_of_user
 from omni_retail.storefront import format_vnd
 
@@ -18,35 +19,22 @@ def get_context(context):
 		context.customer = None
 		return
 
+	dashboard = get_account_dashboard(frappe.session.user)
+	context.dashboard = dashboard
 	context.customer = frappe.get_doc("Customer", customer)
-	context.orders = frappe.get_all(
-		"Sales Order",
-		filters={"customer": customer, "docstatus": 1, "omni_is_online": 1},
-		fields=["name", "transaction_date", "grand_total", "omni_status", "omni_payment_method"],
-		order_by="transaction_date desc, creation desc",
-		limit_page_length=30,
-	)
-	for order in context.orders:
-		order.total_text = format_vnd(order.grand_total)
-
-	context.addresses = frappe.db.sql(
-		"""
-		SELECT address.address_title, address.address_line1, address.address_line2,
-			address.city, address.phone
-		FROM `tabAddress` address
-		INNER JOIN `tabDynamic Link` link ON link.parent = address.name
-		WHERE link.parenttype = 'Address' AND link.link_doctype = 'Customer' AND link.link_name = %s
-		ORDER BY address.is_primary_address DESC, address.address_title
-		""",
-		customer,
-		as_dict=True,
-	)
-	context.loyalty_program = (
-		context.customer.get("loyalty_program")
-		if context.customer.meta.has_field("loyalty_program")
-		else None
-	)
-	context.loyalty_points = frappe.db.sql(
-		"SELECT COALESCE(SUM(loyalty_points), 0) FROM `tabLoyalty Point Entry` WHERE customer = %s",
-		customer,
-	)[0][0]
+	context.orders = [
+		frappe._dict(
+			{
+				"name": o["name"],
+				"transaction_date": o["transaction_date"],
+				"omni_status": o["omni_status"],
+				"total_text": o["total_text"],
+			}
+		)
+		for o in dashboard["orders"]
+	]
+	context.addresses = [frappe._dict(a) for a in dashboard["addresses"]]
+	context.loyalty_program = dashboard["loyalty"]["program"]
+	context.loyalty_points = dashboard["loyalty"]["total_points"]
+	context.stores = dashboard["support"]["stores"]
+	context.total_spent_text = format_vnd(dashboard["loyalty"]["total_spent"])

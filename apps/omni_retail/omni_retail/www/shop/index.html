@@ -2,11 +2,12 @@
 {% block title %}Danh mục sản phẩm | MODAURA{% endblock %}
 
 {% block page_content %}
-<main class="sf-page">
+<div class="sf-page">
 	{% include "templates/includes/storefront_nav.html" %}
 	<header class="sf-page-heading"><p class="sf-eyebrow">MODAURA COLLECTION</p><h1>Danh mục sản phẩm</h1><p>Chọn dòng hàng, màu sắc và kích cỡ phù hợp với bạn.</p></header>
 	<form class="sf-filter-bar" method="get" action="/shop">
 		{% if pagination.per_page != 8 %}<input type="hidden" name="per_page" value="{{ pagination.per_page }}">{% endif %}
+		<label class="sf-filter-search">Từ khóa<input type="search" name="q" value="{{ filters.q or '' }}" placeholder="Tên hoặc mã sản phẩm..."></label>
 		<label>Dòng hàng<select name="group"><option value="">Tất cả dòng hàng</option>{% for value in groups %}<option value="{{ value }}" {% if filters.group == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
 		<label>Kích cỡ<select name="size"><option value="">Tất cả</option>{% for value in sizes %}<option value="{{ value }}" {% if filters.size == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
 		<label>Màu sắc<select name="color"><option value="">Tất cả</option>{% for value in colors %}<option value="{{ value }}" {% if filters.color == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
@@ -25,6 +26,7 @@
 		</p>
 		{% if pagination.total %}
 		<form class="sf-per-page-form" method="get" action="/shop">
+			{% if filters.q %}<input type="hidden" name="q" value="{{ filters.q }}">{% endif %}
 			{% if filters.group %}<input type="hidden" name="group" value="{{ filters.group }}">{% endif %}
 			{% if filters.size %}<input type="hidden" name="size" value="{{ filters.size }}">{% endif %}
 			{% if filters.color %}<input type="hidden" name="color" value="{{ filters.color }}">{% endif %}
@@ -89,5 +91,6 @@
 	</nav>
 	{% endif %}
 	{% else %}<div class="sf-empty"><h2>Chưa tìm thấy sản phẩm phù hợp</h2><p>Hãy thử thay đổi bộ lọc hoặc xem toàn bộ bộ sưu tập.</p><a class="sf-button sf-button-secondary" href="/shop">Xóa bộ lọc</a></div>{% endif %}
-</main>
+	{% include "templates/includes/storefront_footer.html" %}
+</div>
 {% endblock %}

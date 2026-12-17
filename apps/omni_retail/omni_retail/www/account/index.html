@@ -1,21 +1,636 @@
 {% extends "templates/web.html" %}
 {% block title %}Tài khoản của tôi | MODAURA{% endblock %}
 
+{% block style %}
+<link rel="stylesheet" href="/assets/omni_retail/css/account.css?v=1">
+{% endblock %}
+
 {% block page_content %}
-<main class="sf-page sf-account-page">
-	{% include "templates/includes/storefront_nav.html" %}
-	<header class="sf-page-heading"><p class="sf-eyebrow">MODAURA MEMBERS</p><h1>Tài khoản của tôi</h1><p>Tài khoản: {{ customer.customer_name if customer else frappe.session.user }}.</p></header>
-	{% if customer %}
-	<section class="sf-panel sf-loyalty-card"><div><p class="sf-eyebrow">ĐIỂM THÀNH VIÊN</p><h2>{{ loyalty_points or 0 }} điểm</h2>{% if loyalty_program %}<p>{{ loyalty_program }}</p>{% endif %}</div><span aria-hidden="true">✦</span></section>
-	<section class="sf-section"><div class="sf-section-heading"><div><p class="sf-eyebrow">LỊCH SỬ MUA SẮM</p><h2>Đơn hàng đã mua</h2></div><a href="/shop">Tiếp tục mua sắm</a></div>
-		{% if orders %}<div class="sf-order-list">{% for order in orders %}<article class="sf-order-card"><div><b>{{ order.name }}</b><span>{{ order.transaction_date }}</span></div><div><span class="sf-status">{{ order.omni_status }}</span><strong>{{ order.total_text }}</strong></div><a class="sf-button sf-button-secondary" href="/track?order={{ order.name|urlencode }}">Theo dõi</a></article>{% endfor %}</div>
-		{% else %}<div class="sf-empty"><p>Bạn chưa có đơn hàng online nào.</p><a href="/shop">Khám phá sản phẩm</a></div>{% endif %}
-	</section>
-	<section class="sf-section"><div class="sf-section-heading"><div><p class="sf-eyebrow">THÔNG TIN GIAO HÀNG</p><h2>Sổ địa chỉ</h2></div></div>
-		{% if addresses %}<div class="sf-store-grid">{% for address in addresses %}<article class="sf-store"><h3>{{ address.address_title }}</h3><p>{{ address.address_line1 }}{% if address.address_line2 %}, {{ address.address_line2 }}{% endif %}<br>{{ address.city }}</p>{% if address.phone %}<span>{{ address.phone }}</span>{% endif %}</article>{% endfor %}</div>
-		{% else %}<p class="sf-muted">Chưa có địa chỉ được lưu.</p>{% endif %}
-	</section>
-	{% elif is_guest %}<div class="sf-empty"><h2>Đăng nhập để xem tài khoản</h2><p>Đăng nhập để theo dõi đơn hàng, sổ địa chỉ và điểm thành viên.</p><a class="sf-button sf-button-primary" href="/login?redirect-to=/account">Đăng nhập</a></div>
-	{% else %}<div class="sf-empty"><h2>Chưa liên kết tài khoản khách hàng</h2><p>Vui lòng liên hệ bộ phận CSKH MODAURA để hỗ trợ kết nối đơn hàng.</p></div>{% endif %}
-</main>
+<div class="sf-page sf-account-page">
+	{% if customer and dashboard %}
+	{% set p = dashboard.profile %}
+	{% set s = dashboard.stats %}
+	<div class="acc-shell" id="acc-root">
+		<div class="acc-sidebar-backdrop" id="acc-sidebar-backdrop" hidden></div>
+
+		<!-- Left Navigation Sidebar -->
+		<aside class="acc-sidebar" id="acc-sidebar" aria-label="Menu tài khoản MODAURA">
+			<div class="acc-sidebar-top">
+				<a class="acc-sidebar-brand" href="/" aria-label="MODAURA Trang chủ">
+					<svg class="sf-brand-icon" viewBox="0 0 40 28" fill="none" aria-hidden="true">
+						<path d="M20 9.5C20 7.2 21.8 5.5 23.8 5.5C25.5 5.5 26.8 6.8 26.8 8.4C26.8 10.2 25.1 11.4 22.8 12.1L20 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+						<path d="M20 13L5.2 21.2C3.6 22.1 4.2 24.5 6 24.5H34C35.8 24.5 36.4 22.1 34.8 21.2L20 13Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+						<path d="M13 24.5C14.8 20.6 17.4 18.8 20 18.8C22.6 18.8 25.2 20.6 27 24.5" stroke="#D65B45" stroke-width="1.8" stroke-linecap="round"/>
+					</svg>
+					<span class="acc-sidebar-brand-copy">
+						<strong>MODAURA</strong>
+						<small>WEAR YOUR STYLE</small>
+					</span>
+				</a>
+				<button type="button" class="acc-sidebar-close" id="acc-sidebar-close" aria-label="Đóng menu">&times;</button>
+			</div>
+
+			<nav class="acc-sidebar-nav" aria-label="Danh mục tài khoản">
+				<button type="button" class="acc-nav-item is-active" data-tab="overview">
+					<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 10.5L12 4L20 10.5V19.5C20 20.1 19.6 20.5 19 20.5H5C4.4 20.5 4 20.1 4 19.5V10.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M9.5 20.5V14H14.5V20.5" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/></svg>
+					<span>Tổng quan</span>
+				</button>
+				<button type="button" class="acc-nav-item" data-tab="profile">
+					<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8.2" r="3.6" stroke="currentColor" stroke-width="1.75"/><path d="M5 19.5C5.9 16.2 8.7 14.5 12 14.5C15.3 14.5 18.1 16.2 19 19.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
+					<span>Hồ sơ cá nhân</span>
+				</button>
+				<button type="button" class="acc-nav-item" data-tab="orders">
+					<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.5 7.5H17.5L18.8 19.5H5.2L6.5 7.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M9.5 7.5V6C9.5 4.6 10.6 3.5 12 3.5C13.4 3.5 14.5 4.6 14.5 6V7.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
+					<span>Đơn hàng</span>
+					<em class="acc-nav-pill" id="acc-nav-orders-count" {% if not s.orders_count %}hidden{% endif %}>{{ s.orders_count }}</em>
+				</button>
+				<button type="button" class="acc-nav-item" data-tab="addresses">
+					<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20.5C12 20.5 18 14.9 18 10C18 6.7 15.3 4 12 4C8.7 4 6 6.7 6 10C6 14.9 12 20.5 12 20.5Z" stroke="currentColor" stroke-width="1.75"/><circle cx="12" cy="10" r="2.2" stroke="currentColor" stroke-width="1.75"/></svg>
+					<span>Địa chỉ</span>
+				</button>
+				<button type="button" class="acc-nav-item" data-tab="payments">
+					<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" stroke="currentColor" stroke-width="1.75"/><path d="M3.5 10H20.5" stroke="currentColor" stroke-width="1.75"/><path d="M7.5 14.5H11" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
+					<span>Thanh toán</span>
+				</button>
+				<button type="button" class="acc-nav-item" data-tab="vouchers">
+					<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 8.5C4.5 7.4 5.4 6.5 6.5 6.5H17.5C18.6 6.5 19.5 7.4 19.5 8.5V10.5C18.4 10.5 17.5 11.4 17.5 12.5C17.5 13.6 18.4 14.5 19.5 14.5V16.5C19.5 17.6 18.6 18.5 17.5 18.5H6.5C5.4 18.5 4.5 17.6 4.5 16.5V14.5C5.6 14.5 6.5 13.6 6.5 12.5C6.5 11.4 5.6 10.5 4.5 10.5V8.5Z" stroke="currentColor" stroke-width="1.75"/><path d="M10 10V15M14 10V15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+					<span>Voucher</span>
+				</button>
+				<button type="button" class="acc-nav-item" data-tab="loyalty">
+					<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4L14.4 8.9L19.8 9.7L15.9 13.5L16.8 18.9L12 16.4L7.2 18.9L8.1 13.5L4.2 9.7L9.6 8.9L12 4Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/></svg>
+					<span>Điểm thành viên</span>
+				</button>
+				<button type="button" class="acc-nav-item" data-tab="notifications">
+					<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.5 16.5H17.5L16.3 14.3V10.5C16.3 8 14.4 6 12 6C9.6 6 7.7 8 7.7 10.5V14.3L6.5 16.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M10 18.2C10.4 19 11.1 19.5 12 19.5C12.9 19.5 13.6 19 14 18.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
+					<span>Thông báo</span>
+					<em class="acc-nav-pill acc-nav-pill-accent" id="acc-nav-notif-count" {% if not s.unread_notifications %}hidden{% endif %}>{{ s.unread_notifications }}</em>
+				</button>
+				<button type="button" class="acc-nav-item" data-tab="support">
+					<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.75"/><path d="M9.7 9.6C10 8.5 10.9 7.8 12.1 7.8C13.4 7.8 14.4 8.7 14.4 9.9C14.4 11.2 13 11.7 12.2 12.4C11.9 12.7 11.9 13.1 11.9 13.6" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/><circle cx="12" cy="16.4" r="1" fill="currentColor"/></svg>
+					<span>Hỗ trợ</span>
+				</button>
+			</nav>
+
+			<a class="acc-sidebar-promo" href="/shop">
+				<img src="/assets/omni_retail/images/promo-rack.jpg" alt="" aria-hidden="true">
+				<div class="acc-sidebar-promo-copy">
+					<strong>MODAURA</strong>
+					<span>Fashion for a better you</span>
+				</div>
+			</a>
+		</aside>
+
+		<!-- Main Workspace -->
+		<div class="acc-main-wrap">
+			<!-- Top Utility Header (preserves .sf-store-nav, #sf-open-cart, #sf-cart-badge, [data-omni-logout]) -->
+			<header class="acc-topbar">
+				<nav class="sf-store-nav acc-topbar-nav" aria-label="Điều hướng MODAURA">
+					<div class="acc-topbar-left">
+						<button type="button" class="sf-icon-btn acc-mobile-sidebar-btn" id="acc-sidebar-toggle" aria-label="Mở menu tài khoản">
+							<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7H20M4 12H20M4 17H20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+						</button>
+						<a class="sf-brand acc-topbar-mobile-brand" href="/" aria-label="MODAURA">
+							<svg class="sf-brand-icon" viewBox="0 0 40 28" fill="none" aria-hidden="true">
+								<path d="M20 9.5C20 7.2 21.8 5.5 23.8 5.5C25.5 5.5 26.8 6.8 26.8 8.4C26.8 10.2 25.1 11.4 22.8 12.1L20 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+								<path d="M20 13L5.2 21.2C3.6 22.1 4.2 24.5 6 24.5H34C35.8 24.5 36.4 22.1 34.8 21.2L20 13Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+								<path d="M13 24.5C14.8 20.6 17.4 18.8 20 18.8C22.6 18.8 25.2 20.6 27 24.5" stroke="#D65B45" stroke-width="1.8" stroke-linecap="round"/>
+							</svg>
+							<span class="sf-brand-text">MODAURA</span>
+						</a>
+						<div class="sf-nav-links">
+							<a href="/" class="sf-nav-link">Trang chủ</a>
+							<a href="/shop" class="sf-nav-link">Sản phẩm</a>
+							<a href="/#uu-dai" class="sf-nav-link">Ưu đãi</a>
+						</div>
+					</div>
+
+					<div class="sf-nav-utils">
+						<form class="sf-nav-search" action="/shop" method="get" role="search">
+							<svg class="sf-search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+								<circle cx="9" cy="9" r="6.25" stroke="currentColor" stroke-width="1.6"/>
+								<path d="M13.6 13.6L17.5 17.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+							</svg>
+							<input type="search" name="q" placeholder="Tìm kiếm sản phẩm..." aria-label="Tìm kiếm sản phẩm">
+						</form>
+
+						<button type="button" class="sf-icon-btn sf-cart-btn" id="sf-open-cart" aria-label="Mở giỏ hàng">
+							<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+								<path d="M3.5 5H6.2L8.4 14.8C8.6 15.6 9.3 16.2 10.1 16.2H18.2C19 16.2 19.7 15.6 19.9 14.9L21.3 8.5H7.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+								<circle cx="10.2" cy="19.5" r="1.4" fill="currentColor"/>
+								<circle cx="17.8" cy="19.5" r="1.4" fill="currentColor"/>
+							</svg>
+							<span class="sf-cart-badge" id="sf-cart-badge" hidden>0</span>
+						</button>
+
+						<button type="button" class="sf-icon-btn sf-cart-btn" id="acc-top-notif-btn" aria-label="Xem thông báo">
+							<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.5 16.5H17.5L16.3 14.3V10.5C16.3 8 14.4 6 12 6C9.6 6 7.7 8 7.7 10.5V14.3L6.5 16.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M10 18.2C10.4 19 11.1 19.5 12 19.5C12.9 19.5 13.6 19 14 18.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
+							<span class="sf-cart-badge" id="acc-top-notif-badge" {% if not s.unread_notifications %}hidden{% endif %}>{{ s.unread_notifications }}</span>
+						</button>
+
+						<div class="sf-account-menu">
+							<button type="button" class="acc-avatar-pill" id="sf-account-toggle" aria-expanded="false" aria-controls="sf-account-dropdown" aria-label="Menu tài khoản">
+								<span class="acc-avatar-mini" id="acc-top-avatar">
+									{% if p.avatar %}
+									<img src="{{ p.avatar }}" alt="{{ p.full_name }}">
+									{% else %}
+									<span>{{ p.initials }}</span>
+									{% endif %}
+								</span>
+								<svg class="acc-chevron-down" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+							</button>
+							<div class="sf-account-dropdown" id="sf-account-dropdown" role="menu" hidden>
+								<div class="sf-dropdown-head">
+									<small>Đang đăng nhập</small>
+									<strong id="acc-dropdown-name">{{ p.full_name }}</strong>
+								</div>
+								<button type="button" class="sf-dropdown-item" data-jump-tab="profile" role="menuitem">Hồ sơ cá nhân</button>
+								<button type="button" class="sf-dropdown-item" data-jump-tab="orders" role="menuitem">Đơn hàng của tôi</button>
+								<a href="/track" class="sf-dropdown-item" role="menuitem">Theo dõi đơn hàng</a>
+								<div class="sf-dropdown-divider"></div>
+								<button class="sf-logout sf-dropdown-item sf-dropdown-danger" type="button" data-omni-logout role="menuitem">Đăng xuất</button>
+							</div>
+						</div>
+					</div>
+				</nav>
+			</header>
+
+			<main class="acc-content">
+				<div class="acc-page-title">
+					<div>
+						<h1 id="acc-section-title">Tài khoản của tôi</h1>
+						<p id="acc-section-subtitle">Quản lý thông tin và theo dõi hoạt động của bạn</p>
+					</div>
+				</div>
+
+				<!-- Hidden shared avatar input -->
+				<input type="file" id="acc-avatar-input" accept="image/jpeg,image/png,image/webp" hidden>
+
+				<!-- TAB 1: OVERVIEW -->
+				<section class="acc-panel is-active" data-panel="overview" aria-label="Tổng quan tài khoản">
+					<div class="acc-hero-card">
+						<div class="acc-hero-profile">
+							<div class="acc-avatar-wrap">
+								<div class="acc-avatar-circle" id="acc-hero-avatar">
+									{% if p.avatar %}
+									<img src="{{ p.avatar }}" alt="{{ p.full_name }}">
+									{% else %}
+									<span>{{ p.initials }}</span>
+									{% endif %}
+								</div>
+								<button type="button" class="acc-avatar-cam" id="acc-hero-avatar-btn" aria-label="Đổi ảnh đại diện" title="Đổi ảnh đại diện">
+									<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M7.2 5.5L8.4 4H11.6L12.8 5.5H15.5C16.3 5.5 17 6.2 17 7V14.5C17 15.3 16.3 16 15.5 16H4.5C3.7 16 3 15.3 3 14.5V7C3 6.2 3.7 5.5 4.5 5.5H7.2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="10" cy="10.8" r="2.6" stroke="currentColor" stroke-width="1.5"/></svg>
+								</button>
+							</div>
+							<div class="acc-hero-meta">
+								<div class="acc-hero-name-row">
+									<h2 id="acc-hero-name">{{ p.full_name }}</h2>
+									<span class="acc-role-badge">Khách hàng</span>
+									<span class="acc-tier-badge" id="acc-hero-tier">Hạng {{ p.tier }}</span>
+								</div>
+								<ul class="acc-hero-contacts">
+									<li>
+										<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 3.8H7.5L8.8 7L7 8.4C7.8 10 9 11.2 10.6 12L12 10.2L15.2 11.5V14.5C15.2 15.3 14.5 16 13.7 16C8.5 15.7 4.3 11.5 4 6.3C4 5.5 4.7 4.8 4.5 3.8Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+										<span id="acc-hero-phone">{{ p.phone or "Chưa cập nhật SĐT" }}</span>
+									</li>
+									<li>
+										<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3" y="4.5" width="14" height="11" rx="2" stroke="currentColor" stroke-width="1.4"/><path d="M3.5 6L10 10.8L16.5 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+										<span id="acc-hero-email">{{ p.email }}</span>
+									</li>
+								</ul>
+								<button type="button" class="acc-link-btn" data-jump-tab="profile">Chỉnh sửa thông tin <span aria-hidden="true">›</span></button>
+							</div>
+						</div>
+
+						<div class="acc-kpi-grid">
+							<button type="button" class="acc-kpi-card" data-jump-tab="orders">
+								<div class="acc-kpi-head">
+									<span class="acc-kpi-icon is-bag">
+										<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.5 7.5H17.5L18.8 19.5H5.2L6.5 7.5Z" fill="currentColor" opacity=".18" stroke="currentColor" stroke-width="1.7"/><path d="M9.5 7.5V6C9.5 4.6 10.6 3.5 12 3.5C13.4 3.5 14.5 4.6 14.5 6V7.5" stroke="currentColor" stroke-width="1.7"/></svg>
+									</span>
+									<span>Đơn hàng</span>
+								</div>
+								<strong id="acc-kpi-orders">{{ s.orders_count }}</strong>
+							</button>
+
+							<button type="button" class="acc-kpi-card" data-jump-tab="wishlist">
+								<div class="acc-kpi-head">
+									<span class="acc-kpi-icon is-heart">
+										<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.2C12 20.2 4.5 15.2 4.5 9.6C4.5 7 6.5 5 9 5C10.5 5 11.4 5.7 12 6.7C12.6 5.7 13.5 5 15 5C17.5 5 19.5 7 19.5 9.6C19.5 15.2 12 20.2 12 20.2Z"/></svg>
+									</span>
+									<span>Sản phẩm yêu thích</span>
+								</div>
+								<strong id="acc-kpi-wishlist">{{ s.wishlist_count }}</strong>
+							</button>
+
+							<button type="button" class="acc-kpi-card" data-jump-tab="loyalty">
+								<div class="acc-kpi-head">
+									<span class="acc-kpi-icon is-star">
+										<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 4L14.4 8.9L19.8 9.7L15.9 13.5L16.8 18.9L12 16.4L7.2 18.9L8.1 13.5L4.2 9.7L9.6 8.9L12 4Z"/></svg>
+									</span>
+									<span>Điểm tích lũy</span>
+								</div>
+								<strong id="acc-kpi-points">{{ s.loyalty_points }} điểm</strong>
+							</button>
+						</div>
+					</div>
+
+					<div class="acc-overview-grid">
+						<!-- Quick Menu Card (Shopee-inspired left panel inside overview) -->
+						<div class="acc-card acc-shortcut-card">
+							<button type="button" class="acc-shortcut-item is-highlighted" data-jump-tab="orders">
+								<span class="acc-shortcut-icon is-accent">
+									<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.5 7.5H17.5L18.8 19.5H5.2L6.5 7.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M9.5 7.5V6C9.5 4.6 10.6 3.5 12 3.5C13.4 3.5 14.5 4.6 14.5 6V7.5" stroke="currentColor" stroke-width="1.75"/></svg>
+								</span>
+								<span>
+									<strong>Đơn hàng</strong>
+									<small>Theo dõi đơn hàng và lịch sử mua</small>
+								</span>
+							</button>
+							<button type="button" class="acc-shortcut-item" data-jump-tab="addresses">
+								<span class="acc-shortcut-icon">
+									<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20.5C12 20.5 18 14.9 18 10C18 6.7 15.3 4 12 4C8.7 4 6 6.7 6 10C6 14.9 12 20.5 12 20.5Z" stroke="currentColor" stroke-width="1.75"/><circle cx="12" cy="10" r="2.2" stroke="currentColor" stroke-width="1.75"/></svg>
+								</span>
+								<span>
+									<strong>Địa chỉ</strong>
+									<small>Quản lý địa chỉ giao hàng</small>
+								</span>
+							</button>
+							<button type="button" class="acc-shortcut-item" data-jump-tab="payments">
+								<span class="acc-shortcut-icon">
+									<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" stroke="currentColor" stroke-width="1.75"/><path d="M3.5 10H20.5" stroke="currentColor" stroke-width="1.75"/></svg>
+								</span>
+								<span>
+									<strong>Phương thức thanh toán</strong>
+									<small>Quản lý phương thức thanh toán</small>
+								</span>
+							</button>
+							<button type="button" class="acc-shortcut-item" data-jump-tab="vouchers">
+								<span class="acc-shortcut-icon">
+									<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 8.5C4.5 7.4 5.4 6.5 6.5 6.5H17.5C18.6 6.5 19.5 7.4 19.5 8.5V10.5C18.4 10.5 17.5 11.4 17.5 12.5C17.5 13.6 18.4 14.5 19.5 14.5V16.5C19.5 17.6 18.6 18.5 17.5 18.5H6.5C5.4 18.5 4.5 17.6 4.5 16.5V14.5C5.6 14.5 6.5 13.6 6.5 12.5C6.5 11.4 5.6 10.5 4.5 10.5V8.5Z" stroke="currentColor" stroke-width="1.75"/></svg>
+								</span>
+								<span>
+									<strong>Voucher &amp; Ưu đãi</strong>
+									<small>Mã giảm giá của bạn ({{ s.vouchers_count }})</small>
+								</span>
+							</button>
+							<button type="button" class="acc-shortcut-item" data-jump-tab="notifications">
+								<span class="acc-shortcut-icon">
+									<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.5 16.5H17.5L16.3 14.3V10.5C16.3 8 14.4 6 12 6C9.6 6 7.7 8 7.7 10.5V14.3L6.5 16.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M10 18.2C10.4 19 11.1 19.5 12 19.5C12.9 19.5 13.6 19 14 18.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
+								</span>
+								<span>
+									<strong>Thông báo</strong>
+									<small>Cài đặt &amp; cập nhật đơn hàng</small>
+								</span>
+							</button>
+							<button type="button" class="acc-shortcut-item" data-jump-tab="support">
+								<span class="acc-shortcut-icon">
+									<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.75"/><path d="M9.7 9.6C10 8.5 10.9 7.8 12.1 7.8C13.4 7.8 14.4 8.7 14.4 9.9C14.4 11.2 13 11.7 12.2 12.4C11.9 12.7 11.9 13.1 11.9 13.6" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/><circle cx="12" cy="16.4" r="1" fill="currentColor"/></svg>
+								</span>
+								<span>
+									<strong>Hỗ trợ</strong>
+									<small>Liên hệ với chúng tôi</small>
+								</span>
+							</button>
+						</div>
+
+						<!-- Recent Orders Card -->
+						<div class="acc-card acc-orders-panel">
+							<div class="acc-card-head">
+								<h2>Đơn hàng của tôi</h2>
+								<button type="button" class="acc-link-btn" data-jump-tab="orders">Xem tất cả <span aria-hidden="true">›</span></button>
+							</div>
+							<div class="acc-status-pills" id="acc-overview-order-tabs" role="tablist">
+								<button type="button" class="acc-pill is-active" data-status="all">Tất cả ({{ dashboard.order_counts.all }})</button>
+								<button type="button" class="acc-pill" data-status="processing">Đang xử lý ({{ dashboard.order_counts.processing }})</button>
+								<button type="button" class="acc-pill" data-status="shipping">Đang giao ({{ dashboard.order_counts.shipping }})</button>
+								<button type="button" class="acc-pill" data-status="completed">Đã giao ({{ dashboard.order_counts.completed }})</button>
+								<button type="button" class="acc-pill" data-status="cancelled">Đã hủy ({{ dashboard.order_counts.cancelled }})</button>
+							</div>
+							<div class="acc-order-rows" id="acc-overview-order-list">
+								{% for o in dashboard.orders[:4] %}
+								<article class="acc-order-row" data-bucket="{{ o.status_bucket }}">
+									<img class="acc-order-thumb" src="{{ o.first_item_image }}" alt="{{ o.first_item_name }}" loading="lazy">
+									<div class="acc-order-info">
+										<strong>Đơn hàng #{{ o.name }}</strong>
+										<small>Đặt ngày: {{ o.date_text }} • {{ o.item_count }} sản phẩm</small>
+									</div>
+									<span class="acc-status-badge is-{{ o.status_bucket }}">{{ o.omni_status }}</span>
+									<strong class="acc-order-amount">{{ o.total_text }}</strong>
+									<a class="acc-btn-outline" href="{{ o.track_url }}">
+										{% if o.status_bucket in ('processing', 'shipping') %}Theo dõi đơn{% else %}Xem chi tiết{% endif %} <span aria-hidden="true">›</span>
+									</a>
+								</article>
+								{% else %}
+								<div class="acc-empty-box">
+									<p>Bạn chưa có đơn hàng online nào.</p>
+									<a class="sf-btn-pill sf-btn-navy" href="/shop">Khám phá sản phẩm</a>
+								</div>
+								{% endfor %}
+							</div>
+						</div>
+					</div>
+				</section>
+
+				<!-- TAB 2: PROFILE -->
+				<section class="acc-panel" data-panel="profile" hidden aria-label="Hồ sơ cá nhân">
+					<div class="acc-card acc-profile-card">
+						<div class="acc-card-head">
+							<div>
+								<h2>Hồ sơ cá nhân</h2>
+								<p class="acc-subcopy">Cập nhật thông tin cá nhân để bảo mật tài khoản và cá nhân hóa trải nghiệm MODAURA.</p>
+							</div>
+						</div>
+						<div class="acc-profile-layout">
+							<form id="acc-profile-form" class="acc-form-grid">
+								<label class="sf-field">
+									<span>Họ và tên <b class="acc-req">*</b></span>
+									<input id="acc-pf-name" type="text" required value="{{ p.full_name }}">
+								</label>
+								<label class="sf-field">
+									<span>Số điện thoại</span>
+									<input id="acc-pf-phone" type="tel" value="{{ p.phone }}" placeholder="Ví dụ: 0901234567">
+								</label>
+								<label class="sf-field">
+									<span>Email liên hệ</span>
+									<input id="acc-pf-email" type="email" value="{{ p.email }}" placeholder="email@domain.com">
+								</label>
+								<label class="sf-field">
+									<span>Ngày sinh</span>
+									<input id="acc-pf-dob" type="date" value="{{ p.birth_date }}">
+								</label>
+								<div class="sf-field acc-span-2">
+									<span>Giới tính</span>
+									<div class="acc-gender-radios">
+										{% for g in p.genders %}
+										<label class="acc-radio-pill">
+											<input type="radio" name="acc-pf-gender" value="{{ g.value }}" {% if p.gender == g.value %}checked{% endif %}>
+											<span>{{ g.label }}</span>
+										</label>
+										{% endfor %}
+									</div>
+								</div>
+								<div class="acc-span-2 acc-form-actions">
+									<button type="submit" class="sf-btn-pill sf-btn-navy" id="acc-pf-save">Lưu thay đổi</button>
+									<span class="acc-inline-status" id="acc-pf-status" aria-live="polite"></span>
+								</div>
+							</form>
+
+							<div class="acc-profile-avatar-box">
+								<div class="acc-avatar-circle acc-avatar-lg" id="acc-pf-avatar-preview">
+									{% if p.avatar %}
+									<img src="{{ p.avatar }}" alt="{{ p.full_name }}">
+									{% else %}
+									<span>{{ p.initials }}</span>
+									{% endif %}
+								</div>
+								<button type="button" class="acc-btn-outline" id="acc-pf-avatar-btn">Chọn ảnh đại diện</button>
+								<small>Định dạng JPG, PNG hoặc WEBP.<br>Dung lượng tối đa 3 MB.</small>
+							</div>
+						</div>
+					</div>
+				</section>
+
+				<!-- TAB 3: ORDERS -->
+				<section class="acc-panel" data-panel="orders" hidden aria-label="Quản lý đơn hàng">
+					<div class="acc-card">
+						<div class="acc-orders-toolbar">
+							<div class="acc-status-pills" id="acc-full-order-tabs" role="tablist">
+								<button type="button" class="acc-pill is-active" data-status="all">Tất cả ({{ dashboard.order_counts.all }})</button>
+								<button type="button" class="acc-pill" data-status="processing">Đang xử lý ({{ dashboard.order_counts.processing }})</button>
+								<button type="button" class="acc-pill" data-status="shipping">Đang giao ({{ dashboard.order_counts.shipping }})</button>
+								<button type="button" class="acc-pill" data-status="completed">Đã giao ({{ dashboard.order_counts.completed }})</button>
+								<button type="button" class="acc-pill" data-status="cancelled">Đã hủy ({{ dashboard.order_counts.cancelled }})</button>
+							</div>
+							<div class="acc-inline-search">
+								<input type="search" id="acc-order-search" placeholder="Tìm theo mã đơn hoặc tên sản phẩm...">
+							</div>
+						</div>
+						<div class="acc-order-cards" id="acc-full-order-list"></div>
+					</div>
+				</section>
+
+				<!-- TAB: WISHLIST (opened from KPI card) -->
+				<section class="acc-panel" data-panel="wishlist" hidden aria-label="Sản phẩm yêu thích">
+					<div class="acc-card">
+						<div class="acc-card-head">
+							<div>
+								<h2>Sản phẩm yêu thích</h2>
+								<p class="acc-subcopy">Các thiết kế bạn đã lưu lại để mua sắm sau.</p>
+							</div>
+							<a class="acc-link-btn" href="/shop">Khám phá thêm <span aria-hidden="true">›</span></a>
+						</div>
+						<div class="acc-wishlist-grid" id="acc-wishlist-grid"></div>
+					</div>
+				</section>
+
+				<!-- TAB 4: ADDRESSES -->
+				<section class="acc-panel" data-panel="addresses" hidden aria-label="Địa chỉ giao hàng">
+					<div class="acc-card">
+						<div class="acc-card-head">
+							<div>
+								<h2>Sổ địa chỉ giao hàng</h2>
+								<p class="acc-subcopy">Quản lý nhiều địa chỉ nhận hàng và chọn địa chỉ mặc định khi thanh toán.</p>
+							</div>
+							<button type="button" class="sf-btn-pill sf-btn-navy" id="acc-add-addr-btn">+ Thêm địa chỉ mới</button>
+						</div>
+						<div class="acc-addr-grid" id="acc-addr-list"></div>
+					</div>
+				</section>
+
+				<!-- TAB 5: PAYMENTS -->
+				<section class="acc-panel" data-panel="payments" hidden aria-label="Phương thức thanh toán">
+					<div class="acc-two-col">
+						<div class="acc-card">
+							<div class="acc-card-head">
+								<div>
+									<h2>Phương thức thanh toán mặc định</h2>
+									<p class="acc-subcopy">Ưu tiên chọn sẵn khi bạn thực hiện thanh toán tại MODAURA.</p>
+								</div>
+							</div>
+							<div class="acc-pay-methods" id="acc-pay-methods"></div>
+						</div>
+						<div class="acc-card">
+							<div class="acc-card-head">
+								<h2>Lịch sử thanh toán đơn hàng</h2>
+							</div>
+							<div class="acc-pay-history" id="acc-pay-history"></div>
+						</div>
+					</div>
+				</section>
+
+				<!-- TAB 6: VOUCHERS -->
+				<section class="acc-panel" data-panel="vouchers" hidden aria-label="Kho Voucher MODAURA">
+					<div class="acc-card">
+						<div class="acc-card-head">
+							<div>
+								<h2>Voucher &amp; Mã ưu đãi</h2>
+								<p class="acc-subcopy">Sao chép mã hoặc áp dụng trực tiếp tại bước thanh toán.</p>
+							</div>
+							<div class="acc-status-pills" id="acc-voucher-subtabs">
+								<button type="button" class="acc-pill is-active" data-vtab="available">Khả dụng ({{ dashboard.vouchers.available|length }})</button>
+								<button type="button" class="acc-pill" data-vtab="history">Lịch sử đã dùng ({{ dashboard.vouchers.history|length }})</button>
+							</div>
+						</div>
+						<div id="acc-voucher-content"></div>
+					</div>
+				</section>
+
+				<!-- TAB 7: LOYALTY -->
+				<section class="acc-panel" data-panel="loyalty" hidden aria-label="Điểm thành viên">
+					<div class="acc-loyalty-banner" id="acc-loyalty-banner"></div>
+					<div class="acc-two-col acc-mt-16">
+						<div class="acc-card">
+							<div class="acc-card-head"><h2>Cấp bậc &amp; Quyền lợi tích điểm</h2></div>
+							<div id="acc-loyalty-tiers"></div>
+						</div>
+						<div class="acc-card">
+							<div class="acc-card-head"><h2>Lịch sử tích &amp; dùng điểm</h2></div>
+							<div id="acc-loyalty-history"></div>
+						</div>
+					</div>
+				</section>
+
+				<!-- TAB 8: NOTIFICATIONS -->
+				<section class="acc-panel" data-panel="notifications" hidden aria-label="Thông báo">
+					<div class="acc-card">
+						<div class="acc-card-head">
+							<div>
+								<h2>Thông báo của bạn</h2>
+								<p class="acc-subcopy">Cập nhật trạng thái đơn hàng, đổi trả và thông báo từ hệ thống.</p>
+							</div>
+							<button type="button" class="acc-btn-outline" id="acc-mark-read-btn">Đánh dấu tất cả đã đọc</button>
+						</div>
+						<div class="acc-notif-pref">
+							<label class="acc-switch-row">
+								<span>Nhận email thông báo khi trạng thái đơn hàng thay đổi</span>
+								<input type="checkbox" id="acc-email-notif-toggle" {% if dashboard.notifications.email_enabled %}checked{% endif %}>
+							</label>
+						</div>
+						<div class="acc-notif-list" id="acc-notif-list"></div>
+					</div>
+				</section>
+
+				<!-- TAB 9: SUPPORT -->
+				<section class="acc-panel" data-panel="support" hidden aria-label="Trung tâm hỗ trợ">
+					<div class="acc-two-col">
+						<div class="acc-card">
+							<div class="acc-card-head">
+								<div>
+									<h2>Gửi yêu cầu hỗ trợ</h2>
+									<p class="acc-subcopy">Đội ngũ CSKH MODAURA sẽ tiếp nhận và phản hồi trực tiếp qua hồ sơ của bạn.</p>
+								</div>
+							</div>
+							<form id="acc-support-form" class="acc-form-stack">
+								<label class="sf-field">
+									<span>Tiêu đề yêu cầu <b class="acc-req">*</b></span>
+									<input id="acc-sup-subject" type="text" required placeholder="VD: Hỗ trợ đổi size, kiểm tra giao hàng...">
+								</label>
+								<label class="sf-field">
+									<span>Đơn hàng liên quan (tùy chọn)</span>
+									<select id="acc-sup-order">
+										<option value="">-- Không chọn đơn hàng --</option>
+									</select>
+								</label>
+								<label class="sf-field">
+									<span>Nội dung chi tiết <b class="acc-req">*</b></span>
+									<textarea id="acc-sup-desc" rows="4" required placeholder="Mô tả vấn đề bạn đang gặp phải..."></textarea>
+								</label>
+								<div class="acc-form-actions">
+									<button type="submit" class="sf-btn-pill sf-btn-navy" id="acc-sup-submit">Gửi yêu cầu hỗ trợ</button>
+									<a class="acc-btn-outline" href="/track">Tra cứu / Trả hàng (BORIS)</a>
+								</div>
+							</form>
+						</div>
+
+						<div class="acc-stack">
+							<div class="acc-card">
+								<div class="acc-card-head"><h2>Yêu cầu đã gửi</h2></div>
+								<div id="acc-support-tickets"></div>
+							</div>
+							<div class="acc-card">
+								<div class="acc-card-head"><h2>Hệ thống cửa hàng MODAURA</h2></div>
+								<div id="acc-support-stores"></div>
+							</div>
+						</div>
+					</div>
+				</section>
+			</main>
+
+			{% include "templates/includes/storefront_footer.html" %}
+		</div>
+	</div>
+
+	<!-- Address Modal -->
+	<div id="acc-addr-modal" class="sf-info-modal-backdrop" hidden>
+		<div class="sf-info-modal" role="dialog" aria-modal="true" aria-labelledby="acc-addr-modal-title">
+			<div class="sf-info-modal-head">
+				<h2 id="acc-addr-modal-title">Thêm địa chỉ mới</h2>
+				<button type="button" class="sf-cart-drawer-close" id="acc-addr-modal-close" aria-label="Đóng">&times;</button>
+			</div>
+			<form id="acc-addr-form" class="acc-form-stack">
+				<input type="hidden" id="acc-addr-name" value="">
+				<label class="sf-field">
+					<span>Họ tên người nhận <b class="acc-req">*</b></span>
+					<input id="acc-addr-title" type="text" required placeholder="VD: Nguyễn Văn An">
+				</label>
+				<label class="sf-field">
+					<span>Số điện thoại <b class="acc-req">*</b></span>
+					<input id="acc-addr-phone" type="tel" required placeholder="VD: 0901234567">
+				</label>
+				<label class="sf-field">
+					<span>Địa chỉ chi tiết (Số nhà, đường) <b class="acc-req">*</b></span>
+					<input id="acc-addr-line1" type="text" required placeholder="VD: 25 Nguyễn Thị Minh Khai">
+				</label>
+				<label class="sf-field">
+					<span>Phường / Xã / Quận (tùy chọn)</span>
+					<input id="acc-addr-line2" type="text" placeholder="VD: Phường Bến Nghé, Quận 1">
+				</label>
+				<label class="sf-field">
+					<span>Tỉnh / Thành phố <b class="acc-req">*</b></span>
+					<input id="acc-addr-city" type="text" required placeholder="VD: TP. Hồ Chí Minh">
+				</label>
+				<label class="acc-checkbox-row">
+					<input type="checkbox" id="acc-addr-primary">
+					<span>Đặt làm địa chỉ giao hàng mặc định</span>
+				</label>
+				<div class="acc-form-actions">
+					<button type="submit" class="sf-btn-pill sf-btn-navy" id="acc-addr-save">Lưu địa chỉ</button>
+					<button type="button" class="acc-btn-outline" id="acc-addr-cancel">Hủy</button>
+				</div>
+			</form>
+		</div>
+	</div>
+
+	<script type="application/json" id="acc-initial-data">{{ dashboard|tojson }}</script>
+
+	{% elif is_guest %}
+		{% include "templates/includes/storefront_nav.html" %}
+		<div class="acc-guest-wrap">
+			<div class="sf-empty acc-guest-card">
+				<p class="sf-hero-eyebrow">MODAURA MEMBERS</p>
+				<h1>Đăng nhập để xem tài khoản</h1>
+				<p>Đăng nhập để quản lý hồ sơ, theo dõi đơn hàng, sổ địa chỉ, voucher và điểm thành viên của bạn.</p>
+				<a class="sf-btn-pill sf-btn-navy" href="/login?redirect-to=/account">Đăng nhập ngay <span aria-hidden="true">→</span></a>
+			</div>
+		</div>
+		{% include "templates/includes/storefront_footer.html" %}
+	{% else %}
+		{% include "templates/includes/storefront_nav.html" %}
+		<div class="acc-guest-wrap">
+			<div class="sf-empty acc-guest-card">
+				<p class="sf-hero-eyebrow">MODAURA MEMBERS</p>
+				<h1>Chưa liên kết hồ sơ khách hàng</h1>
+				<p>Tài khoản <b>{{ frappe.session.user }}</b> chưa được liên kết với hồ sơ khách hàng. Vui lòng liên hệ CSKH MODAURA để được hỗ trợ.</p>
+				<a class="sf-btn-pill sf-btn-navy" href="/shop">Tiếp tục mua sắm</a>
+			</div>
+		</div>
+		{% include "templates/includes/storefront_footer.html" %}
+	{% endif %}
+</div>
+{% endblock %}
+
+{% block script %}
+{% if customer and dashboard %}
+<script src="/assets/omni_retail/js/account.js?v=1"></script>
+{% endif %}
 {% endblock %}

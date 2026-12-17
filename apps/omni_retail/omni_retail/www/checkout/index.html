@@ -2,7 +2,7 @@
 {% block title %}Giỏ hàng & thanh toán | MODAURA{% endblock %}
 
 {% block page_content %}
-<main class="sf-page sf-checkout-page" id="sf-checkout">
+<div class="sf-page sf-checkout-page" id="sf-checkout">
 	{% include "templates/includes/storefront_nav.html" %}
 	<header class="sf-page-heading"><p class="sf-eyebrow">THANH TOÁN AN TOÀN</p><h1>Giỏ hàng & thanh toán</h1><p>Kiểm tra sản phẩm, nhập thông tin nhận hàng và đặt đơn chỉ trong một bước.</p></header>
 	<div class="sf-checkout-layout">
@@ -43,5 +43,6 @@
 			<p class="sf-terms-note">Bằng việc đặt hàng, bạn đồng ý với chính sách mua hàng của MODAURA.</p>
 		</aside>
 	</div>
-</main>
+	{% include "templates/includes/storefront_footer.html" %}
+</div>
 {% endblock %}
