@@ -7,6 +7,10 @@ app_license = "MIT"
 
 required_apps = ["erpnext", "webshop"]
 
+override_whitelisted_methods = {
+	"webshop.webshop.shopping_cart.cart.update_cart": "omni_retail.orders.checkout.update_cart",
+}
+
 after_install = "omni_retail.setup.install.after_install"
 after_migrate = "omni_retail.setup.install.after_migrate"
 
@@ -35,9 +39,9 @@ web_include_css = [
 	"/assets/omni_retail/css/storefront.css?v=4",
 ]
 app_include_js = [
-	"/assets/omni_retail/js/desk_guard.js",
+	"/assets/omni_retail/js/desk_guard.js?v=3",
 	"/assets/omni_retail/js/omni_dashboard_cache.js?v=2",
-	"/assets/omni_retail/js/omni_sidebar.js?v=1",
+	"/assets/omni_retail/js/omni_sidebar.js?v=5",
 	"/assets/omni_retail/js/omni_assistant.js",
 	"/assets/omni_retail/js/omni_pos.js?v=6",
 	"/assets/omni_retail/js/omni_dispatch.js",
@@ -49,6 +53,7 @@ app_include_css = [
 	"/assets/omni_retail/css/brand.css",
 	"/assets/omni_retail/css/omni_assistant.css",
 	"/assets/omni_retail/css/omni_pos.css?v=5",
+	"/assets/omni_retail/css/stock_entry.css?v=1",
 ]
 
 # Trang chủ: Website Settings.home_page = "index"; điều hướng tự động theo Role khi đăng nhập

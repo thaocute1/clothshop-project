@@ -8,6 +8,7 @@
 {% endblock %}
 
 {% block portal_content %}
+{% include "templates/includes/purchase_plans.html" %}
 <div class="space-y-6">
 	<!-- TỔNG QUAN SỐ LIỆU KHO -->
 	<section id="wh-overview-kpis" class="grid grid-cols-2 md:grid-cols-5 gap-3">
@@ -170,6 +171,7 @@
 {% endblock %}
 
 {% block portal_script %}
+<script src="/assets/omni_retail/js/purchase_plans.js?v=1"></script>
 <script>
 frappe.ready(function () {
 	const esc = (v) => frappe.utils.escape_html(v == null ? "" : String(v));

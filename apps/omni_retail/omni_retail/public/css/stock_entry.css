@@ -1,0 +1,152 @@
+/* Scope Desk styling to the stock list and its new / existing forms. */
+body:is([data-route="List/Stock Entry"], [data-route^="List/Stock Entry/"], [data-route^="Form/Stock Entry/"]) {
+	--bg-color: var(--md-bg-canvas);
+	--fg-color: var(--md-bg-surface);
+	--card-bg: var(--md-bg-surface);
+	--navbar-bg: var(--md-bg-surface);
+	--control-bg: var(--md-bg-subtle);
+	--control-bg-on-gray: var(--md-bg-surface);
+	--border-color: var(--md-border);
+	--table-border-color: var(--md-border);
+	--heading-color: var(--md-navy);
+	--text-color: var(--md-text-primary);
+	--text-muted: var(--md-text-secondary);
+	--primary: var(--md-navy);
+	--btn-primary: var(--md-navy);
+	--btn-default-bg: var(--md-bg-surface);
+	--highlight-color: var(--md-navy-soft);
+	--font-stack: var(--md-font-sans);
+	background: var(--md-bg-canvas);
+	color: var(--md-text-primary);
+	font-family: var(--md-font-sans);
+
+	& #omni-global-sidebar, & #omni-global-sidebar .omni-sidebar {
+		background: var(--md-navy);
+		border: 0;
+	}
+	& .omni-sidebar-brand { display: none; }
+	& .omni-stock-brand {
+		display: flex !important;
+		align-items: center;
+		gap: 12px;
+		margin: 0 16px;
+		padding: 18px 0;
+		border-bottom: 1px solid #ffffff30;
+		color: white;
+		text-decoration: none;
+	}
+	& .omni-stock-brand img {
+		width: 48px;
+		height: 44px;
+		object-fit: contain;
+		background: white;
+		border-radius: 10px;
+		padding: 4px;
+	}
+	& .omni-stock-brand b { font-size: 17px; font-weight: 800; }
+	& .omni-stock-brand small { display: block; color: #d5deed; font-size: 12px; }
+	& .omni-sidebar-group > span { color: #aebdd1; font-size: 11px; margin: 10px 0 5px; }
+	& .omni-sidebar-group > button {
+		color: white;
+		font-size: 14px;
+		font-weight: 600;
+		padding: 11px 12px;
+		min-height: 42px;
+		border-radius: 10px;
+	}
+	& .omni-sidebar-group > button i { color: inherit; width: 18px; font-size: 15px; }
+	& .omni-sidebar-group > button:hover { background: #ffffff18; }
+	& .omni-sidebar-group > button[data-stock-entry] {
+		color: var(--md-navy);
+		background: white;
+		font-weight: 700;
+	}
+
+	& .navbar { background: white; border-bottom: 1px solid var(--md-border); box-shadow: none; }
+	& .page-head { background: var(--md-bg-canvas); }
+	& .page-head .title-text {
+		color: var(--md-navy);
+		font-weight: 800;
+		font-size: clamp(18px, 2vw, 24px);
+	}
+	& .page-actions .btn, & .filter-section .btn, & .list-paging-area .btn {
+		border-radius: var(--md-radius-sm);
+		font-weight: 600;
+		min-height: 34px;
+	}
+	& .page-actions .btn-default, & .filter-section .btn {
+		background: white;
+		border: 1px solid var(--md-border-strong);
+		color: var(--md-navy);
+	}
+	& .btn-primary {
+		background: var(--md-navy);
+		border-color: var(--md-navy);
+		color: white;
+		border-radius: var(--md-radius-sm);
+		font-weight: 700;
+	}
+	& .btn-primary:hover { background: var(--md-navy-hover); }
+	& .layout-main-section, & .form-page {
+		background: white;
+		border: 1px solid var(--md-border);
+		border-radius: var(--md-radius-lg);
+		box-shadow: var(--md-shadow-sm);
+	}
+	& .layout-main-section:has(.form-page) {
+		border: 0;
+		background: transparent;
+		box-shadow: none;
+	}
+	& .standard-filter-section .form-control, & .form-layout .form-control:not(:disabled) {
+		background-color: white;
+		border: 1px solid var(--md-border-strong);
+		border-radius: var(--md-radius-sm);
+		color: var(--md-navy);
+	}
+	& .form-control:focus {
+		border-color: var(--md-navy);
+		box-shadow: 0 0 0 3px var(--md-navy-soft);
+	}
+	& .list-row-head, & .grid-heading-row {
+		background: var(--md-bg-subtle);
+		color: var(--md-text-secondary);
+		font-size: 12px;
+		font-weight: 700;
+		letter-spacing: .025em;
+		border-radius: 10px 10px 0 0;
+	}
+	& .list-row-head { min-height: 42px; }
+	& .list-row { min-height: 54px; color: var(--md-text-primary); font-size: 14px; }
+	& .list-row .level-item a { color: var(--md-navy); font-weight: 650; }
+	& .list-row-container:hover .list-row, & .list-row:hover { background: var(--md-bg-canvas); }
+	& .list-row-border { border-color: var(--md-border); }
+	& .list-row .indicator-pill { font-weight: 700; border-radius: var(--md-radius-pill); }
+	& .list-row .indicator-pill.green { color: var(--md-success); background: var(--md-success-bg); }
+	& .list-row .indicator-pill.red { color: var(--md-danger); background: var(--md-danger-bg); }
+	& .form-section .section-head { font-weight: 700; color: var(--md-navy); }
+	& .form-grid { border-radius: var(--md-radius-md); border-color: var(--md-border); }
+
+	@media (max-width: 900px) {
+		& #omni-global-sidebar {
+			position: static;
+			width: 100%;
+			height: auto;
+		}
+		& #omni-global-sidebar .omni-sidebar { height: auto; }
+		& .omni-sidebar-nav { display: none; }
+		& .omni-stock-brand { display: none !important; }
+		& .omni-stock-back {
+			display: flex !important;
+			align-items: center;
+			gap: 10px;
+			padding: 12px 16px;
+			color: white;
+			font-weight: 700;
+		}
+		&.omni-global-sidebar-enabled .navbar, &.omni-global-sidebar-enabled .main-section {
+			width: 100% !important;
+			margin-left: 0 !important;
+		}
+	}
+}

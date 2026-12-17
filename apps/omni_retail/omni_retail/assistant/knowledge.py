@@ -182,7 +182,7 @@ GUIDES = {
 			"5. Khi hàng về kho: mở `Purchase Order` tương ứng → bấm **Tạo → Purchase Receipt** (Phiếu nhập kho) và **Submit** để cộng tồn kho."
 		),
 		"actions": [
-			{"label": "Kế hoạch mua hàng (AI)", "route": ["List", "Purchase Plan"]},
+			{"label": "Kế hoạch mua hàng AI", "url": "/#replenishment"},
 			{"label": "Đơn đặt hàng (PO)", "route": ["List", "Purchase Order"]},
 			{"label": "Phiếu nhập kho", "route": ["List", "Purchase Receipt"]},
 		],

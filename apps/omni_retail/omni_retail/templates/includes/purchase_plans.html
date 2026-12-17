@@ -1,0 +1,29 @@
+<section id="purchase-plans" class="hidden md-card p-4 sm:p-5 space-y-4 mb-5" aria-labelledby="plans-title">
+	<div class="flex flex-wrap items-center justify-between gap-3">
+		<h2 id="plans-title" class="text-xl font-extrabold m-0">Kế hoạch mua hàng AI</h2>
+		<div class="flex flex-wrap gap-2">
+			<select class="md-select" id="plans-status" aria-label="Trạng thái kế hoạch">
+				<option value="">Tất cả trạng thái</option>
+				{% for status in ["Đang chạy", "Chờ duyệt", "Đã tạo PO", "Đã gửi NCC", "Từ chối", "Lỗi"] %}
+				<option>{{ status }}</option>
+				{% endfor %}
+			</select>
+			<button type="button" class="md-btn md-btn-secondary" id="plans-refresh">Làm mới</button>
+			{% if can_run_forecast %}
+			<button type="button" class="md-btn md-btn-primary" id="plans-run" aria-expanded="false" aria-controls="plans-period">Chạy dự báo AI</button>
+			{% endif %}
+		</div>
+	</div>
+	{% if can_run_forecast %}
+	<form id="plans-period" class="hidden md-card-subtle p-4">
+		<div class="flex flex-wrap gap-3 items-end">
+			<label class="grid gap-1">Dự báo từ ngày<input class="md-input" type="date" name="forecast_from" required></label>
+			<label class="grid gap-1">Đến ngày<input class="md-input" type="date" name="forecast_to" required></label>
+			<label class="py-2"><input type="checkbox" name="use_ai"> Phân tích mùa vụ và khuyến mãi bằng AI</label>
+			<button class="md-btn md-btn-primary" type="submit">Lập kế hoạch</button>
+		</div>
+	</form>
+	{% endif %}
+	<div id="plans-list" aria-live="polite"></div>
+	<div id="plans-detail"></div>
+</section>

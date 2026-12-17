@@ -1164,6 +1164,42 @@ def get_inventory_module(store=None, search="", only_alerts=0):
 
 
 @frappe.whitelist()
+def get_stock_transfers():
+	"""Chỉ trả các dòng chuyển hàng liên quan đến kho được quản lý."""
+	_require_manager_access()
+	allowed = get_allowed_store_scope()["allowed_warehouses"]
+	if allowed is not None and not allowed:
+		return []
+	scope_filter = ""
+	if allowed is not None:
+		scope_filter = "AND (d.s_warehouse IN %(warehouses)s OR d.t_warehouse IN %(warehouses)s)"
+	rows = frappe.db.sql(
+		f"""SELECT e.name, e.posting_date, e.docstatus, d.item_code, d.item_name,
+			d.qty, d.uom, d.s_warehouse, d.t_warehouse
+		FROM `tabStock Entry` e
+		JOIN `tabStock Entry Detail` d ON d.parent = e.name
+		WHERE e.purpose = 'Material Transfer' {scope_filter}
+		ORDER BY e.posting_date DESC, e.creation DESC, d.idx""",
+		{"warehouses": tuple(allowed or [])},
+		as_dict=True,
+	)
+	transfers = {}
+	for row in rows:
+		if row.name not in transfers:
+			transfers[row.name] = {
+				"name": row.name,
+				"date": formatdate(row.posting_date),
+				"status": cint(row.docstatus),
+				"lines": [],
+			}
+		transfers[row.name]["lines"].append({
+			"code": row.item_code, "name": row.item_name, "qty": row.qty, "uom": row.uom,
+			"source": row.s_warehouse, "target": row.t_warehouse,
+		})
+	return list(transfers.values())
+
+
+@frappe.whitelist()
 def create_quick_stock_audit(warehouse, item_code, counted_qty, reason=None):
 	"""Kiểm kê điều chỉnh tồn kho thực tế qua Stock Entry (hỗ trợ cả SKU quản lý theo lô)."""
 	_require_manager_access()
