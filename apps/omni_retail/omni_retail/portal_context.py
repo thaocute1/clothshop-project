@@ -35,9 +35,10 @@ def _portal_nav_for_user(user, roles):
 	if ROLE_WAREHOUSE_MANAGER in roles_set:
 		return [
 			{"key": "overview", "label": "Tổng quan Kho", "href": "/warehouse-hub#overview", "icon": "chart"},
-			{"key": "step-1", "label": "1. Đề xuất nhập hàng", "href": "/warehouse-hub#step-1", "icon": "clipboard"},
-			{"key": "step-2", "label": "2. Nhập kho NCC", "href": "/warehouse-hub#step-2", "icon": "box"},
-			{"key": "step-3", "label": "3. Điều chuyển chi nhánh", "href": "/warehouse-hub#step-3", "icon": "truck"},
+			{"key": "step-1", "label": "1. Nhập hàng & AI", "href": "/warehouse-hub#step-1", "icon": "clipboard"},
+			{"key": "step-2", "label": "2. Nhập kho & Lô", "href": "/warehouse-hub#step-2", "icon": "box"},
+			{"key": "step-3", "label": "3. Điều chuyển", "href": "/warehouse-hub#step-3", "icon": "truck"},
+			{"key": "step-4", "label": "4. Kiểm kê & Hoàn", "href": "/warehouse-hub#step-4", "icon": "return"},
 		]
 
 	if ROLE_SALES_STAFF in roles_set:

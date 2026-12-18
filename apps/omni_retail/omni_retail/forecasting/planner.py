@@ -4,6 +4,7 @@ import frappe
 from frappe.utils import add_days, cint, flt, getdate, nowdate
 
 from omni_retail.forecasting import baseline, data, llm
+from omni_retail.omni_retail.doctype.omni_retail_settings.omni_retail_settings import safe_get_password
 
 RECENT_WEEKS = 8
 CHUNK = 25  # số sản phẩm mẫu gửi AI mỗi lần gọi
@@ -11,7 +12,7 @@ CHUNK = 25  # số sản phẩm mẫu gửi AI mỗi lần gọi
 
 def get_config():
 	s = frappe.get_single("Omni Retail Settings")
-	api_key = s.get_password("openrouter_api_key", raise_exception=False) or frappe.conf.get("openrouter_api_key")
+	api_key = safe_get_password(s, "openrouter_api_key") or frappe.conf.get("openrouter_api_key")
 	return frappe._dict(
 		ai_enabled=cint(s.ai_enabled),
 		api_key=api_key,

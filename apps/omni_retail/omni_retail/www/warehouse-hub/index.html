@@ -3,561 +3,258 @@
 {% block portal_header_actions %}
 <button type="button" id="wh-refresh-btn" class="cs-btn cs-btn-sm cs-btn-outline border-[#D4C8B8]">
 	<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-	<span>Làm mới tồn kho</span>
+	<span>Làm mới dữ liệu</span>
 </button>
 {% endblock %}
 
 {% block portal_content %}
-{% include "templates/includes/purchase_plans.html" %}
-<div class="space-y-6">
-	<!-- TỔNG QUAN SỐ LIỆU KHO -->
-	<section id="wh-overview-kpis" class="grid grid-cols-2 md:grid-cols-5 gap-3">
-		<div class="md-kpi-card">
-			<div class="md-kpi-label">Sản phẩm danh mục</div>
-			<div id="kpi-wh-items" class="md-kpi-value">--</div>
-		</div>
-		<div class="md-kpi-card">
-			<div class="md-kpi-label">Lô hàng theo dõi</div>
-			<div id="kpi-wh-batches" class="md-kpi-value">--</div>
-		</div>
-		<div class="md-kpi-card">
-			<div class="md-kpi-label">Kế hoạch nhập hàng</div>
-			<div id="kpi-wh-plans" class="md-kpi-value text-[#C86446]">--</div>
-		</div>
-		<div class="md-kpi-card">
-			<div class="md-kpi-label">Phiếu nhập kho</div>
-			<div id="kpi-wh-receipts" class="md-kpi-value text-[#2E7D5B]">--</div>
-		</div>
-		<div class="md-kpi-card col-span-2 md:col-span-1">
-			<div class="md-kpi-label">Kế hoạch chia hàng</div>
-			<div id="kpi-wh-transfers" class="md-kpi-value">--</div>
-		</div>
-	</section>
-
-	<!-- THANH ĐIỀU HƯỚNG TỔNG QUAN & 3 BƯỚC TUẦN TỰ -->
+<div class="space-y-5">
+	<!-- THANH ĐIỀU HƯỚNG TỔNG QUAN & 4 BƯỚC NGHIỆP VỤ KHO -->
 	<section class="md-card p-3">
-		<div class="md-stepper">
-			<button type="button" data-wh-step="overview"
-				class="wh-step-btn md-step-item is-active">
+		<div class="md-stepper md-stepper-5">
+			<button type="button" data-wh-step="overview" class="wh-step-btn md-step-item is-active">
 				<span class="md-step-num">★</span>
-				<span class="text-left">
-					<span class="block text-sm font-extrabold leading-tight">Tổng quan Kho</span>
-					<span class="block text-xs font-normal opacity-85">Biểu đồ Nhập-Xuất-Tồn &amp; cảnh báo</span>
+				<span class="text-left min-w-0 flex-1">
+					<span class="block text-sm font-extrabold leading-tight truncate">Tổng quan Kho</span>
+					<span class="block text-xs font-normal opacity-80 truncate">Nhập-Xuất-Tồn &amp; cảnh báo</span>
 				</span>
 			</button>
 
-			<button type="button" data-wh-step="step-1"
-				class="wh-step-btn md-step-item">
+			<button type="button" data-wh-step="step-1" class="wh-step-btn md-step-item">
 				<span class="md-step-num">1</span>
-				<span class="text-left">
-					<span class="block text-sm font-extrabold leading-tight">1. Kế hoạch nhập hàng AI</span>
-					<span class="block text-xs font-normal opacity-85">SKU dưới mức tồn an toàn</span>
+				<span class="text-left min-w-0 flex-1">
+					<span class="flex items-center gap-1.5 text-sm font-extrabold leading-tight">
+						<span class="truncate">Nhập hàng &amp; AI</span>
+						<span id="badge-step-1" class="hidden px-1.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#C86446] text-white cs-num"></span>
+					</span>
+					<span class="block text-xs font-normal opacity-80 truncate">Đề xuất &amp; kế hoạch mua</span>
 				</span>
 			</button>
 
-			<button type="button" data-wh-step="step-2"
-				class="wh-step-btn md-step-item">
+			<button type="button" data-wh-step="step-2" class="wh-step-btn md-step-item">
 				<span class="md-step-num">2</span>
-				<span class="text-left">
-					<span class="block text-sm font-extrabold leading-tight">2. Nhập lô theo SKU</span>
-					<span class="block text-xs font-normal opacity-80">Ghi nhận phiếu nhập và lô hàng</span>
+				<span class="text-left min-w-0 flex-1">
+					<span class="flex items-center gap-1.5 text-sm font-extrabold leading-tight">
+						<span class="truncate">Nhập kho &amp; Lô</span>
+						<span id="badge-step-2" class="hidden px-1.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#1B2A4A] text-white cs-num"></span>
+					</span>
+					<span class="block text-xs font-normal opacity-80 truncate">Nhận PO &amp; theo dõi lô</span>
 				</span>
 			</button>
 
-			<button type="button" data-wh-step="step-3"
-				class="wh-step-btn md-step-item">
+			<button type="button" data-wh-step="step-3" class="wh-step-btn md-step-item">
 				<span class="md-step-num">3</span>
-				<span class="text-left">
-					<span class="block text-sm font-extrabold leading-tight">3. Ma trận phân bổ GPS</span>
-					<span class="block text-xs font-normal opacity-80">Chia hàng về 3 chi nhánh</span>
+				<span class="text-left min-w-0 flex-1">
+					<span class="flex items-center gap-1.5 text-sm font-extrabold leading-tight">
+						<span class="truncate">Điều chuyển</span>
+						<span id="badge-step-3" class="hidden px-1.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#2E7D5B] text-white cs-num"></span>
+					</span>
+					<span class="block text-xs font-normal opacity-80 truncate">YC chi nhánh &amp; ma trận GPS</span>
+				</span>
+			</button>
+
+			<button type="button" data-wh-step="step-4" class="wh-step-btn md-step-item">
+				<span class="md-step-num">4</span>
+				<span class="text-left min-w-0 flex-1">
+					<span class="flex items-center gap-1.5 text-sm font-extrabold leading-tight">
+						<span class="truncate">Kiểm kê &amp; Hoàn</span>
+						<span id="badge-step-4" class="hidden px-1.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#C86446] text-white cs-num"></span>
+					</span>
+					<span class="block text-xs font-normal opacity-80 truncate">Nhận hoàn &amp; điều chỉnh tồn</span>
 				</span>
 			</button>
 		</div>
 	</section>
 
-	<!-- DASHBOARD QUẢN LÝ KHO -->
+	<!-- TỔNG QUAN KHO -->
 	<section id="panel-overview" class="space-y-5"></section>
 
-	<!-- BƯỚC 1: ĐỀ XUẤT NHẬP HÀNG -->
-	<section id="panel-step-1" class="hidden space-y-4">
+	<!-- BƯỚC 1: ĐỀ XUẤT NHẬP HÀNG & KẾ HOẠCH MUA HÀNG AI -->
+	<section id="panel-step-1" class="hidden space-y-5">
 		<div class="cs-card p-5 space-y-4">
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<div>
-					<h2 class="text-[22px] font-extrabold text-[#1B2A4A] m-0">Đề xuất nhập hàng bổ sung</h2>
-					<p class="text-base text-[#5A657C] m-0 mt-0.5">Danh sách SKU có mức tồn thấp hơn định mức an toàn</p>
+					<h2 class="text-xl font-extrabold text-[#1B2A4A] m-0">Đề xuất nhập hàng nhanh</h2>
+					<p class="text-sm text-[#5A657C] m-0 mt-0.5">SKU dưới mức an toàn — chỉnh số lượng theo bước MOQ và gửi Quản lý phê duyệt</p>
 				</div>
-				<button type="button" id="btn-submit-proposal" class="cs-btn cs-btn-success">
-					<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
-					<span>Gửi phê duyệt</span>
-				</button>
+				<div class="flex flex-wrap items-center gap-2">
+					<button type="button" id="s1-select-all" class="cs-btn cs-btn-sm cs-btn-outline">Chọn mặc định</button>
+					<button type="button" id="s1-clear-all" class="cs-btn cs-btn-sm cs-btn-outline">Về 0 tất cả</button>
+					<button type="button" id="btn-submit-proposal" class="cs-btn cs-btn-sm cs-btn-success">
+						<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+						<span>Gửi phê duyệt</span>
+					</button>
+				</div>
 			</div>
-			<div id="step1-list" class="space-y-3">
+
+			<div class="flex flex-wrap items-center justify-between gap-3 bg-[#FAF7F2] px-4 py-3 rounded-xl border border-[#E5DDD2]">
+				<input id="s1-search" type="search" placeholder="Tìm theo mã SKU, tên sản phẩm hoặc NCC..."
+					class="min-h-[40px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white w-full sm:w-80">
+				<div id="s1-summary-bar" class="text-sm text-[#5A657C]"></div>
+			</div>
+
+			<div id="step1-list" class="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
 				<div class="py-8 text-center text-[#5A657C]">Đang tính toán mức tồn kho...</div>
 			</div>
 		</div>
 
-		<div class="cs-card p-5 space-y-2">
-			<h3 class="text-lg font-extrabold text-[#1B2A4A] m-0">Phiếu đề xuất đã gửi gần đây</h3>
-			<div id="step1-recent" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
-		</div>
+		{% include "templates/includes/purchase_plans.html" %}
 	</section>
 
-	<!-- BƯỚC 2: NHẬP LÔ HÀNG VỀ KHO -->
-	<section id="panel-step-2" class="hidden space-y-4">
+	<!-- BƯỚC 2: NHẬP KHO NCC & THEO DÕI LÔ HÀNG -->
+	<section id="panel-step-2" class="hidden space-y-5">
 		<div class="cs-card p-5 space-y-4">
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<div>
-					<h2 class="text-[22px] font-extrabold text-[#1B2A4A] m-0">Nhập kho hàng hóa từ nhà cung cấp</h2>
-					<p class="text-base text-[#5A657C] m-0 mt-0.5">Ghi nhận số lượng thực nhận theo đơn đặt hàng hoặc nhập trực tiếp theo nhà cung cấp</p>
+					<h2 class="text-xl font-extrabold text-[#1B2A4A] m-0">Nhập kho hàng hóa từ nhà cung cấp</h2>
+					<p class="text-sm text-[#5A657C] m-0 mt-0.5">Nhận theo đơn đặt hàng (PO) hoặc nhập ngoài PO; hệ thống tự tạo Purchase Receipt và sinh mã Lô</p>
 				</div>
-				<button type="button" id="btn-confirm-receipt" class="cs-btn cs-btn-success">
-					<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+				<button type="button" id="btn-confirm-receipt" class="cs-btn cs-btn-sm cs-btn-success">
+					<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
 					<span>Ghi nhận nhập kho</span>
 				</button>
 			</div>
 
+			<div id="s2-last-receipt-banner" class="hidden p-4 rounded-xl border border-[#B7DFC8] bg-[#EBF5F0]"></div>
+
 			<div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-[#FAF7F2] p-4 rounded-xl border border-[#E5DDD2]">
 				<div>
-					<label class="block text-sm font-bold text-[#1B2A4A] mb-1">Chọn đơn hàng từ nhà cung cấp</label>
-					<select id="rcpt-po-select" class="w-full min-h-[46px] px-3 text-base border border-[#D4C8B8] rounded-xl bg-white">
-						<option value="">-- Nhập lô hàng mới (không theo đơn) --</option>
+					<label class="block text-xs font-bold text-[#1B2A4A] mb-1">Đơn đặt hàng (PO)</label>
+					<select id="rcpt-po-select" class="w-full min-h-[42px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white">
+						<option value="">-- Nhập ngoài PO theo nhà cung cấp --</option>
 					</select>
 				</div>
 				<div id="rcpt-supplier-wrap">
-					<label class="block text-sm font-bold text-[#1B2A4A] mb-1">Nhà cung cấp</label>
-					<select id="rcpt-supplier-select" class="w-full min-h-[46px] px-3 text-base border border-[#D4C8B8] rounded-xl bg-white"></select>
+					<label class="block text-xs font-bold text-[#1B2A4A] mb-1">Nhà cung cấp</label>
+					<select id="rcpt-supplier-select" class="w-full min-h-[42px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white"></select>
 				</div>
 				<div>
-					<label class="block text-sm font-bold text-[#1B2A4A] mb-1">Mã lô nhà cung cấp (tùy chọn)</label>
+					<label class="block text-xs font-bold text-[#1B2A4A] mb-1">Mã lô NCC (tùy chọn)</label>
 					<input id="rcpt-supplier-lot" type="text" placeholder="Ví dụ: LO-THANG-12"
-						class="w-full min-h-[46px] px-3 text-base border border-[#D4C8B8] rounded-xl bg-white">
+						class="w-full min-h-[42px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white">
 				</div>
 			</div>
 
-			<div id="step2-items-wrap" class="overflow-x-auto"></div>
+			<div id="s2-manual-filters" class="flex flex-wrap items-center justify-between gap-3">
+				<div class="flex flex-wrap items-center gap-2">
+					<input id="s2-search" type="search" placeholder="Tìm mã SKU hoặc tên sản phẩm..."
+						class="min-h-[40px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white w-64">
+					<select id="s2-group-filter" class="min-h-[40px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white">
+						<option value="">Tất cả nhóm hàng</option>
+					</select>
+					<label class="flex items-center gap-1.5 text-sm font-semibold text-[#1B2A4A] px-2 cursor-pointer">
+						<input id="s2-only-filled" type="checkbox"> Chỉ hiện dòng đã nhập SL &gt; 0
+					</label>
+				</div>
+				<div id="s2-summary-bar" class="text-sm text-[#5A657C]"></div>
+			</div>
+
+			<div id="step2-items-wrap"></div>
 		</div>
 
 		<div class="cs-card p-5 space-y-3">
-			<h3 class="text-lg font-extrabold text-[#1B2A4A] m-0">Lịch sử phiếu nhập kho gần đây</h3>
-			<div id="step2-recent-receipts" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+			<div class="flex flex-wrap items-center justify-between gap-3">
+				<div class="flex items-center gap-2">
+					<button type="button" class="s2-hist-tab cs-btn cs-btn-sm cs-btn-primary" data-tab="receipts">Phiếu nhập gần đây</button>
+					<button type="button" class="s2-hist-tab cs-btn cs-btn-sm cs-btn-outline" data-tab="batches">Tồn kho theo Lô (Batch)</button>
+				</div>
+				<div id="s2-batch-search-wrap" class="hidden">
+					<input id="s2-batch-search" type="search" placeholder="Tìm mã lô hoặc SKU..."
+						class="min-h-[38px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white w-64">
+				</div>
+			</div>
+			<div id="step2-history-body"></div>
 		</div>
 	</section>
 
-	<!-- BƯỚC 3: CHIA HÀNG VỀ 3 CỬA HÀNG -->
-	<section id="panel-step-3" class="hidden space-y-4">
+	<!-- BƯỚC 3: YÊU CẦU CHI NHÁNH & MA TRẬN PHÂN BỔ -->
+	<section id="panel-step-3" class="hidden space-y-5">
+		<div class="cs-card p-5 space-y-3">
+			<div>
+				<h2 class="text-lg font-extrabold text-[#1B2A4A] m-0">Yêu cầu bổ sung hàng từ các Chi nhánh</h2>
+				<p class="text-sm text-[#5A657C] m-0 mt-0.5">Các phiếu Material Request do Quản lý chi nhánh gửi về Kho tổng</p>
+			</div>
+			<div id="s3-mr-wrap"></div>
+		</div>
+
 		<div class="cs-card p-5 space-y-4">
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<div>
-					<h2 class="text-[22px] font-extrabold text-[#1B2A4A] m-0">Điều chuyển tồn kho về các chi nhánh</h2>
-					<p class="text-base text-[#5A657C] m-0 mt-0.5">Phân bổ số lượng điều chuyển từ kho tổng dựa trên mức tồn hiện tại và khoảng cách chi nhánh</p>
+					<h2 class="text-xl font-extrabold text-[#1B2A4A] m-0">Ma trận phân bổ Kho tổng → Chi nhánh</h2>
+					<p class="text-sm text-[#5A657C] m-0 mt-0.5">Gợi ý chia hàng theo tốc độ bán và khoảng cách GPS; tự tạo Transfer Plan &amp; gán lô FIFO khi xuất</p>
 				</div>
-				<button type="button" id="btn-execute-transfer" class="cs-btn cs-btn-accent">
-					<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
-					<span>Tạo phiếu điều chuyển</span>
-				</button>
+				<div class="flex flex-wrap items-center gap-2">
+					<button type="button" id="btn-create-transfer-plan" class="cs-btn cs-btn-sm cs-btn-outline">Tạo nháp Transfer Plan AI</button>
+					<button type="button" id="btn-execute-transfer" class="cs-btn cs-btn-sm cs-btn-accent">
+						<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
+						<span>Xuất chuyển theo ma trận</span>
+					</button>
+				</div>
 			</div>
 
-			<div id="step3-matrix-wrap" class="overflow-x-auto">
+			<div class="flex flex-wrap items-center justify-between gap-3 bg-[#FAF7F2] px-4 py-3 rounded-xl border border-[#E5DDD2]">
+				<div class="flex flex-wrap items-center gap-2">
+					<input id="s3-search" type="search" placeholder="Tìm mã SKU hoặc tên sản phẩm..."
+						class="min-h-[40px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white w-64">
+					<label class="flex items-center gap-1.5 text-sm font-semibold text-[#1B2A4A] px-2 cursor-pointer">
+						<input id="s3-only-short" type="checkbox"> Chỉ hiện chi nhánh sắp thiếu
+					</label>
+				</div>
+				<div id="s3-summary-bar" class="text-sm text-[#5A657C]"></div>
+			</div>
+
+			<div id="step3-matrix-wrap">
 				<div class="py-8 text-center text-[#5A657C]">Đang tải ma trận tồn kho 3 chi nhánh...</div>
 			</div>
 		</div>
 
 		<div class="cs-card p-5 space-y-3">
-			<h3 class="text-lg font-extrabold text-[#1B2A4A] m-0">Kế hoạch chia hàng &amp; Phiếu xuất chuyển gần đây</h3>
+			<h3 class="text-lg font-extrabold text-[#1B2A4A] m-0">Lịch sử Kế hoạch chia hàng &amp; Phiếu xuất chuyển</h3>
 			<div id="step3-transfer-history" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+		</div>
+	</section>
+
+	<!-- BƯỚC 4: KIỂM KÊ & NHẬN HÀNG HOÀN -->
+	<section id="panel-step-4" class="hidden space-y-5">
+		<div class="cs-card p-5 space-y-4">
+			<div>
+				<h2 class="text-xl font-extrabold text-[#1B2A4A] m-0">Nhận hàng hoàn về Kho tổng</h2>
+				<p class="text-sm text-[#5A657C] m-0 mt-0.5">Đơn trả hàng khách gửi vận chuyển đã được shipper bàn giao về kho — xác nhận để nhập lại tồn và tạo Credit Note</p>
+			</div>
+			<div id="s4-returns-pending"></div>
+			<div class="pt-2 border-t border-[#E5DDD2] space-y-2">
+				<h3 class="text-sm font-extrabold text-[#5A657C] m-0 uppercase tracking-wide">Đã nhận gần đây</h3>
+				<div id="s4-returns-recent"></div>
+			</div>
+		</div>
+
+		<div class="cs-card p-5 space-y-4">
+			<div class="flex flex-wrap items-center justify-between gap-3">
+				<div>
+					<h2 class="text-xl font-extrabold text-[#1B2A4A] m-0">Kiểm kê &amp; Điều chỉnh tồn kho</h2>
+					<p class="text-sm text-[#5A657C] m-0 mt-0.5">Đối chiếu số lượng thực đếm và ghi sổ Stock Entry bù thừa / xuất thiếu (hỗ trợ trừ lô FIFO)</p>
+				</div>
+				<div class="flex flex-wrap items-center gap-2">
+					<select id="s4-audit-wh" class="min-h-[40px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white font-semibold"></select>
+					<input id="s4-audit-search" type="search" placeholder="Tìm SKU / tên..."
+						class="min-h-[40px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white w-52">
+					<button type="button" id="s4-audit-filter-btn" class="cs-btn cs-btn-sm cs-btn-primary">Lọc</button>
+				</div>
+			</div>
+
+			<div id="s4-audit-table"></div>
+
+			<div class="pt-3 border-t border-[#E5DDD2] space-y-2">
+				<h3 class="text-sm font-extrabold text-[#5A657C] m-0 uppercase tracking-wide">Phiếu điều chỉnh kiểm kê gần đây</h3>
+				<div id="s4-audit-history"></div>
+			</div>
 		</div>
 	</section>
 </div>
 {% endblock %}
 
 {% block portal_script %}
-<script src="/assets/omni_retail/js/purchase_plans.js?v=2"></script>
-<script>
-frappe.ready(function () {
-	const esc = (v) => frappe.utils.escape_html(v == null ? "" : String(v));
-	const money = (v) => `${new Intl.NumberFormat("vi-VN").format(Math.round(Number(v) || 0))} đ`;
-
-	const state = {
-		activeStep: "step-1",
-		suggestions: [],
-		recentPlans: [],
-		recentReceipts: [],
-		transferPlans: [],
-		recentTransfers: [],
-		orders: [],
-		suppliers: [],
-		quickItems: [],
-		matrix: { stores: [], rows: [] },
-	};
-
-	function showErr(err) {
-		const msg = (err && err.message) || "Không thể hoàn tất thao tác. Vui lòng thử lại.";
-		frappe.msgprint({ title: "Thông báo", indicator: "red", message: esc(msg) });
-	}
-
-	function switchStep(step) {
-		state.activeStep = step;
-		$("#panel-overview, #panel-step-1, #panel-step-2, #panel-step-3").addClass("hidden");
-		$(`#panel-${step}`).removeClass("hidden");
-
-		$(".wh-step-btn").each(function () {
-			const isMe = $(this).data("wh-step") === step;
-			$(this).toggleClass("is-active", isMe);
-		});
-		$("[data-portal-nav]").removeClass("is-active");
-		$(`[data-portal-nav="${step}"]`).addClass("is-active");
-	}
-
-	async function loadOverview() {
-		const r = await frappe.call({ method: "omni_retail.warehouse_hub.get_warehouse_overview" });
-		const counts = (r.message && r.message.counts) || {};
-		$("#kpi-wh-items").text(counts.items ?? 0);
-		$("#kpi-wh-batches").text(counts.batches ?? 0);
-		$("#kpi-wh-plans").text(counts.purchase_plans ?? 0);
-		$("#kpi-wh-receipts").text(counts.purchase_receipts ?? 0);
-		$("#kpi-wh-transfers").text(counts.transfer_plans ?? 0);
-	}
-
-	async function loadStep1() {
-		const r = await frappe.call({ method: "omni_retail.warehouse_hub.get_reorder_suggestions" });
-		const res = r.message || {};
-		state.suggestions = (res.suggestions || []).map((s) => ({ ...s, qty: s.suggested_qty }));
-		state.recentPlans = res.recent_plans || [];
-		renderStep1();
-	}
-
-	function renderStep1() {
-		const $list = $("#step1-list");
-		if (!state.suggestions.length) {
-			$list.html('<div class="py-8 text-center text-[#2E7D5B] font-bold">Hiện tất cả sản phẩm đều còn đủ hàng, chưa cần nhập thêm.</div>');
-		} else {
-			$list.html(
-				state.suggestions
-					.map(
-						(s, idx) => `<div class="p-4 rounded-xl border border-[#E5DDD2] bg-white flex flex-wrap items-center justify-between gap-4">
-							<div class="flex items-center gap-3 min-w-[260px] flex-1">
-								<img src="${esc(s.image)}" alt="" class="w-16 h-16 rounded-xl object-cover border border-[#E5DDD2] shrink-0">
-								<div>
-									<div class="text-base font-extrabold text-[#1B2A4A]">${esc(s.item_name)}</div>
-									<div class="text-sm text-[#5A657C]">Mã: ${esc(s.item_code)} · Nhà cung cấp: <b>${esc(s.supplier)}</b></div>
-									<div class="text-sm text-[#C86446] font-semibold mt-0.5">${esc(s.reason)}</div>
-								</div>
-							</div>
-							<div class="flex items-center gap-3">
-								<div class="text-right mr-2">
-									<div class="text-sm text-[#5A657C]">Tồn hiện tại: <b class="text-[#1B2A4A] cs-num">${s.current_stock}</b></div>
-									<div class="text-sm text-[#5A657C]">Đơn giá: <b class="cs-num">${money(s.rate)}</b></div>
-								</div>
-								<div class="flex items-center gap-1.5">
-									<button type="button" class="s1-dec w-11 h-11 rounded-xl border border-[#D4C8B8] bg-[#FAF7F2] font-extrabold text-xl" data-idx="${idx}">&minus;</button>
-									<input type="number" min="0" step="${s.moq_step}" value="${s.qty}"
-										class="s1-qty w-20 min-h-[44px] text-center text-lg font-extrabold border border-[#D4C8B8] rounded-xl cs-num" data-idx="${idx}">
-									<button type="button" class="s1-inc w-11 h-11 rounded-xl border border-[#D4C8B8] bg-[#FAF7F2] font-extrabold text-xl" data-idx="${idx}">+</button>
-								</div>
-							</div>
-						</div>`
-					)
-					.join("")
-			);
-		}
-
-		$("#step1-recent").html(
-			!state.recentPlans.length
-				? '<div class="text-[#5A657C]">Chưa có phiếu đề xuất nào.</div>'
-				: state.recentPlans
-						.map(
-							(p) => `<div class="p-3 rounded-xl border border-[#E5DDD2] bg-[#FAF7F2]">
-								<div class="font-bold text-[#1B2A4A]">${esc(p.title)}</div>
-								<div class="text-sm text-[#5A657C]">${esc(p.run_date)} · Trạng thái: <b>${esc(p.status)}</b></div>
-								<div class="text-base font-extrabold text-[#1B2A4A] cs-num mt-1">${money(p.total_amount)}</div>
-							</div>`
-						)
-						.join("")
-		);
-	}
-
-	async function loadStep2() {
-		const r = await frappe.call({ method: "omni_retail.warehouse_hub.get_receivable_orders" });
-		const res = r.message || {};
-		state.orders = res.orders || [];
-		state.suppliers = res.suppliers || [];
-		state.quickItems = res.quick_items || [];
-		state.recentReceipts = res.recent_receipts || [];
-
-		$("#rcpt-po-select").html(
-			'<option value="">-- Nhập lô hàng mới (không theo đơn) --</option>' +
-			state.orders.map((po) => `<option value="${esc(po.name)}">${esc(po.name)} — ${esc(po.supplier_name)} (Hẹn ${esc(po.schedule_date)})</option>`).join("")
-		);
-		$("#rcpt-supplier-select").html(
-			state.suppliers.map((s) => `<option value="${esc(s.name)}">${esc(s.supplier_name || s.name)}</option>`).join("")
-		);
-		renderStep2Table();
-		$("#step2-recent-receipts").html(
-			!state.recentReceipts.length
-				? '<div class="text-[#5A657C]">Chưa có phiếu nhập kho nào.</div>'
-				: state.recentReceipts
-						.map(
-							(rc) => `<div class="p-3.5 rounded-xl border border-[#E5DDD2] bg-[#FAF7F2]">
-								<div class="flex items-center justify-between gap-2">
-									<span class="font-bold text-[#1B2A4A]">${esc(rc.supplier_name)}</span>
-									<span class="px-2 py-0.5 rounded-full text-xs font-bold ${rc.docstatus === 1 ? "bg-[#EBF5F0] text-[#2E7D5B]" : "bg-[#FDF6E9] text-[#9A6418]"}">${esc(rc.status)}</span>
-								</div>
-								<div class="text-sm text-[#5A657C] mt-1">${esc(rc.posting_date)} · SL: <b class="cs-num">${rc.total_qty}</b></div>
-								<div class="text-base font-extrabold text-[#1B2A4A] cs-num mt-1">${money(rc.grand_total)}</div>
-							</div>`
-						)
-						.join("")
-		);
-	}
-
-	function renderStep2Table() {
-		const poName = $("#rcpt-po-select").val();
-		const po = state.orders.find((o) => o.name === poName);
-		let rows = [];
-		if (po) {
-			$("#rcpt-supplier-wrap").addClass("opacity-50 pointer-events-none");
-			rows = po.items.map((it) => ({
-				item_code: it.item_code,
-				item_name: it.item_name,
-				expected: it.pending_qty,
-				qty: it.pending_qty,
-				rate: it.rate,
-			}));
-		} else {
-			$("#rcpt-supplier-wrap").removeClass("opacity-50 pointer-events-none");
-			rows = state.quickItems.slice(0, 20).map((it) => ({
-				item_code: it.item_code,
-				item_name: it.item_name,
-				expected: null,
-				qty: 0,
-				rate: it.rate,
-			}));
-		}
-
-		$("#step2-items-wrap").html(`
-			<div class="md-table-wrap"><table class="md-table text-base">
-				<thead>
-					<tr>
-						<th>Sản phẩm (Size / Màu)</th>
-						${po ? '<th class="text-center">SL đặt còn chờ</th>' : ""}
-						<th class="text-right">Đơn giá nhập</th>
-						<th class="text-right">SL thực nhận</th>
-					</tr>
-				</thead>
-				<tbody>
-					${rows
-						.map(
-							(r) => `<tr>
-								<td class="font-bold text-[#1B2A4A]">${esc(r.item_name)}<div class="text-sm font-normal text-[#5A657C]">${esc(r.item_code)}</div></td>
-								${po ? `<td class="text-center font-semibold md-num">${r.expected}</td>` : ""}
-								<td class="text-right md-num">${money(r.rate)}</td>
-								<td class="text-right">
-									<input type="number" min="0" step="1" value="${r.qty}"
-										class="rcpt-qty-input md-input w-28 text-right font-extrabold md-num"
-										data-code="${esc(r.item_code)}" data-rate="${r.rate}">
-								</td>
-							</tr>`
-						)
-						.join("")}
-				</tbody>
-			</table></div>
-		`);
-	}
-
-	async function loadStep3() {
-		const r = await frappe.call({ method: "omni_retail.warehouse_hub.get_store_allocation_matrix" });
-		state.matrix = r.message || { stores: [], rows: [] };
-		state.transferPlans = state.matrix.transfer_plans || [];
-		state.recentTransfers = state.matrix.recent_transfers || [];
-		renderStep3();
-	}
-
-	function renderStep3() {
-		const stores = state.matrix.stores || [];
-		const rows = state.matrix.rows || [];
-		const histCards = [
-			...state.transferPlans.map(
-				(tp) => `<div class="p-3.5 rounded-xl border border-[#E5DDD2] bg-[#FAF7F2]">
-					<div class="flex items-center justify-between gap-2">
-						<span class="font-bold text-[#1B2A4A]">Kế hoạch chia hàng (${esc(tp.posting_date)})</span>
-						<span class="px-2 py-0.5 rounded-full text-xs font-bold ${tp.docstatus === 1 ? "bg-[#EBF5F0] text-[#2E7D5B]" : "bg-[#E5DDD2] text-[#5A657C]"}">${esc(tp.status)}</span>
-					</div>
-					<div class="text-sm text-[#5A657C] mt-1">${tp.item_count} mẫu · Tổng <b class="cs-num">${tp.total_qty}</b> SP</div>
-				</div>`
-			),
-			...state.recentTransfers.slice(0, 6).map(
-				(se) => `<div class="p-3.5 rounded-xl border border-[#E5DDD2] bg-white">
-					<div class="font-bold text-[#1B2A4A]">Xuất chuyển chi nhánh (${esc(se.posting_date)})</div>
-					<div class="text-sm text-[#5A657C] mt-1 truncate">${esc(se.remarks || "Điều chuyển từ kho tổng")}</div>
-				</div>`
-			),
-		];
-		$("#step3-transfer-history").html(
-			histCards.length ? histCards.join("") : '<div class="text-[#5A657C]">Chưa có kế hoạch chia hàng nào.</div>'
-		);
-		if (!rows.length) {
-			$("#step3-matrix-wrap").html('<div class="py-8 text-center text-[#5A657C]">Kho tổng hiện chưa có hàng để chia về chi nhánh.</div>');
-			return;
-		}
-		$("#step3-matrix-wrap").html(`
-			<div class="md-table-wrap"><table class="md-table text-base">
-				<thead>
-					<tr>
-						<th>Sản phẩm &amp; Lý do ưu tiên</th>
-						<th class="text-center">Tồn kho tổng</th>
-						${stores.map((st) => `<th class="text-center">Chi nhánh ${esc(st.short_name)}${st.distance_km != null ? `<div class="text-[11px] font-normal normal-case">${st.distance_km} km</div>` : ""}</th>`).join("")}
-					</tr>
-				</thead>
-				<tbody>
-					${rows
-						.slice(0, 30)
-						.map((r) => {
-							const cols = stores
-								.map((st) => {
-									const cell = (r.per_store && r.per_store[st.store_name]) || { current_qty: 0, suggested_qty: 0 };
-									const lowCls = cell.current_qty <= 5 ? "text-[#C24141]" : "text-[#5A657C]";
-									return `<td class="px-2 text-center">
-										<div class="text-xs font-semibold ${lowCls} mb-1">Còn: ${cell.current_qty}</div>
-										<input type="number" min="0" max="${r.central_qty}" step="1" value="${cell.suggested_qty}"
-											class="s3-alloc-input md-input w-20 text-center font-extrabold md-num"
-											data-code="${esc(r.item_code)}" data-store="${esc(st.store_name)}">
-									</td>`;
-								})
-								.join("");
-							return `<tr>
-								<td>
-									<div class="font-bold text-[#1B2A4A]">${esc(r.item_name)}</div>
-									<div class="text-sm text-[#5A657C]">${esc(r.item_code)}</div>
-									<div class="text-sm font-semibold text-[#C86446] mt-0.5">${esc(r.reason)}</div>
-								</td>
-								<td class="text-center font-extrabold text-[#1B2A4A] md-num">${r.central_qty}</td>
-								${cols}
-							</tr>`;
-						})
-						.join("")}
-				</tbody>
-			</table></div>
-		`);
-	}
-
-	async function loadAll() {
-		await Promise.all([loadOverview(), loadStep1(), loadStep2(), loadStep3()]);
-		if (window.whReloadDashboard) window.whReloadDashboard();
-	}
-
-	// Events
-	$(".wh-step-btn").on("click", function () {
-		switchStep($(this).data("wh-step"));
-	});
-	$("[data-portal-nav]").on("click", function (e) {
-		const k = $(this).data("portal-nav");
-		if (["overview", "step-1", "step-2", "step-3"].includes(k)) {
-			e.preventDefault();
-			switchStep(k);
-		}
-	});
-	$("#wh-refresh-btn").on("click", () => loadAll().catch(showErr));
-
-	$("#step1-list").on("click", ".s1-inc", function () {
-		const idx = Number($(this).data("idx"));
-		const item = state.suggestions[idx];
-		if (!item) return;
-		item.qty += item.moq_step || 5;
-		renderStep1();
-	});
-	$("#step1-list").on("click", ".s1-dec", function () {
-		const idx = Number($(this).data("idx"));
-		const item = state.suggestions[idx];
-		if (!item) return;
-		item.qty = Math.max(0, item.qty - (item.moq_step || 5));
-		renderStep1();
-	});
-	$("#step1-list").on("change", ".s1-qty", function () {
-		const idx = Number($(this).data("idx"));
-		if (state.suggestions[idx]) state.suggestions[idx].qty = Math.max(0, Number($(this).val() || 0));
-	});
-
-	$("#btn-submit-proposal").on("click", function () {
-		const chosen = state.suggestions.filter((s) => s.qty > 0).map((s) => ({ item_code: s.item_code, qty: s.qty }));
-		if (!chosen.length) return frappe.msgprint("Vui lòng chọn ít nhất 1 sản phẩm có số lượng lớn hơn 0.");
-		frappe.confirm(`Gửi đề xuất nhập <b>${chosen.length}</b> SKU để phê duyệt?`, () => {
-			frappe.call({
-				method: "omni_retail.warehouse_hub.submit_purchase_proposal",
-				args: { items: JSON.stringify(chosen) },
-				freeze: true,
-				freeze_message: "Đang tạo phiếu đề xuất nhập hàng...",
-			}).then((r) => {
-				const res = r.message || {};
-				frappe.show_alert({ message: `Đã tạo phiếu đề xuất nhập hàng (${res.title}).`, indicator: "green" });
-				loadStep1();
-			}).catch(showErr);
-		});
-	});
-
-	$("#rcpt-po-select").on("change", renderStep2Table);
-	$("#btn-confirm-receipt").on("click", function () {
-		const poName = $("#rcpt-po-select").val() || null;
-		const supplier = $("#rcpt-supplier-select").val() || null;
-		const supplierLot = ($("#rcpt-supplier-lot").val() || "").trim();
-		const items = [];
-		$(".rcpt-qty-input").each(function () {
-			const qty = Number($(this).val() || 0);
-			if (qty > 0) {
-				items.push({ item_code: $(this).data("code"), qty, rate: Number($(this).data("rate") || 0) });
-			}
-		});
-		if (!items.length) return frappe.msgprint("Vui lòng nhập số lượng thực nhận cho ít nhất 1 SKU.");
-		frappe.confirm(`Ghi nhận nhập kho <b>${items.length}</b> dòng hàng vào kho tổng?`, () => {
-			frappe.call({
-				method: "omni_retail.warehouse_hub.confirm_warehouse_receipt",
-				args: {
-					purchase_order: poName,
-					supplier,
-					supplier_lot: supplierLot,
-					items: JSON.stringify(items),
-				},
-				freeze: true,
-				freeze_message: "Đang ghi nhận phiếu nhập và tạo lô hàng...",
-			}).then((r) => {
-				const res = r.message || {};
-				frappe.show_alert({ message: `Đã ghi nhận nhập kho (${res.total_qty} SP).`, indicator: "green" });
-				loadAll();
-			}).catch(showErr);
-		});
-	});
-
-	$("#btn-execute-transfer").on("click", function () {
-		const allocations = [];
-		$(".s3-alloc-input").each(function () {
-			const qty = Number($(this).val() || 0);
-			if (qty > 0) {
-				allocations.push({
-					item_code: $(this).data("code"),
-					store_name: $(this).data("store"),
-					qty,
-				});
-			}
-		});
-		if (!allocations.length) return frappe.msgprint("Vui lòng nhập số lượng điều chuyển cho ít nhất 1 chi nhánh.");
-		frappe.confirm(`Tạo phiếu điều chuyển cho <b>${allocations.length}</b> dòng phân bổ?`, () => {
-			frappe.call({
-				method: "omni_retail.warehouse_hub.execute_store_transfer",
-				args: { allocations: JSON.stringify(allocations) },
-				freeze: true,
-				freeze_message: "Đang tạo phiếu điều chuyển kho...",
-			}).then((r) => {
-				const res = r.message || {};
-				frappe.show_alert({ message: `Đã tạo phiếu điều chuyển ${res.total_qty} SP.`, indicator: "green" });
-				loadStep3();
-			}).catch(showErr);
-		});
-	});
-
-	const hashStep = (window.location.hash || "").replace("#", "");
-	if (["overview", "step-1", "step-2", "step-3"].includes(hashStep)) switchStep(hashStep);
-	else switchStep("overview");
-	loadAll().catch(showErr);
-});
-</script>
-<script src="/assets/omni_retail/js/warehouse_dashboard.js?v=2"></script>
+<script src="/assets/omni_retail/js/purchase_plans.js?v=3"></script>
+<script src="/assets/omni_retail/js/warehouse_dashboard.js?v=3"></script>
+<script src="/assets/omni_retail/js/warehouse_hub.js?v=1"></script>
 {% endblock %}

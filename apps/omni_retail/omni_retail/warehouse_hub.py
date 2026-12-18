@@ -4,10 +4,11 @@ import json
 import math
 
 import frappe
-from frappe.utils import add_days, cint, flt, formatdate, getdate, nowdate
+from frappe.utils import add_days, cint, flt, format_datetime, formatdate, getdate, nowdate
 
 from omni_retail.constants import ROLE_WAREHOUSE_MANAGER
 from omni_retail.orders.dispatch import haversine_km
+from omni_retail.stock.batch_utils import batch_balances
 
 
 def _require_warehouse_access():
@@ -74,7 +75,43 @@ def get_warehouse_overview():
 		order_by="from_date asc",
 		limit_page_length=20,
 	)
-	return {"counts": counts, "seasonal_events": seasonal_events}
+	central = frappe.db.get_single_value("Omni Retail Settings", "central_warehouse") or ""
+	pending_po_count = frappe.db.count(
+		"Purchase Order",
+		{"docstatus": 1, "per_received": ["<", 100], "status": ["not in", ["Closed", "Cancelled"]]},
+	)
+	pending_mr_count = frappe.db.count(
+		"Material Request",
+		{"material_request_type": "Material Transfer", "docstatus": 1, "per_ordered": ["<", 100], "status": ["!=", "Stopped"]},
+	)
+	pending_returns_count = 0
+	if frappe.db.exists("DocType", "Return Request"):
+		ret_filters = {"request_type": "Trả hàng hoàn tiền", "status": "Chờ nhận hàng hoàn"}
+		if central:
+			pending_returns_count = frappe.db.sql(
+				"""
+				SELECT COUNT(*)
+				FROM `tabReturn Request`
+				WHERE request_type = 'Trả hàng hoàn tiền'
+				  AND status = 'Chờ nhận hàng hoàn'
+				  AND (return_method = 'Gửi vận chuyển về kho' OR return_warehouse = %s)
+				""",
+				(central,),
+			)[0][0]
+		else:
+			pending_returns_count = frappe.db.count("Return Request", ret_filters)
+	pending_plans_count = frappe.db.count("Purchase Plan", {"status": ["in", ["Chờ duyệt", "Đã tạo PO"]]})
+
+	return {
+		"counts": counts,
+		"seasonal_events": seasonal_events,
+		"badges": {
+			"pending_po_count": cint(pending_po_count),
+			"pending_mr_count": cint(pending_mr_count),
+			"pending_returns_count": cint(pending_returns_count),
+			"pending_plans_count": cint(pending_plans_count),
+		},
+	}
 
 
 @frappe.whitelist()
@@ -273,10 +310,27 @@ def get_receivable_orders():
 		FROM `tabItem` i
 		WHERE i.disabled = 0 AND i.has_variants = 0 AND i.is_stock_item = 1 AND i.is_purchase_item = 1
 		ORDER BY i.item_group ASC, i.name ASC
-		LIMIT 200
+		LIMIT 500
 		""",
 		as_dict=True,
 	)
+	central = _central_warehouse()
+	central_batches_map = batch_balances([r.item_code for r in quick_items], central)
+	batch_rows = []
+	item_name_map = {r.item_code: (r.item_name or r.item_code) for r in quick_items}
+	for code, b_list in central_batches_map.items():
+		for b in b_list:
+			batch_rows.append(
+				{
+					"batch_no": b["batch_no"],
+					"item_code": code,
+					"item_name": item_name_map.get(code, code),
+					"qty": flt(b["qty"]),
+					"received_on": formatdate(b["received_on"]) if b.get("received_on") else "",
+					"received_iso": str(b["received_on"]) if b.get("received_on") else "",
+				}
+			)
+	batch_rows.sort(key=lambda x: (x["received_iso"] or "0000-00-00", x["batch_no"]), reverse=True)
 	recent_receipts = []
 	for pr in frappe.get_list(
 		"Purchase Receipt",
@@ -302,6 +356,7 @@ def get_receivable_orders():
 		"suppliers": suppliers,
 		"quick_items": quick_items,
 		"recent_receipts": recent_receipts,
+		"central_batches": batch_rows,
 		"total_batches": len(frappe.get_list("Batch", fields=["name"], limit_page_length=0)),
 		"total_items": len(frappe.get_list("Item", fields=["name"], limit_page_length=0)),
 	}
@@ -556,18 +611,90 @@ def get_store_allocation_matrix():
 		)
 	]
 
+	store_by_wh = {s["warehouse"]: s["display_name"] for s in store_list}
+	wh_avail_map = dict(central_avail)
+	material_requests = []
+	for mr in frappe.get_all(
+		"Material Request",
+		filters={"material_request_type": "Material Transfer", "docstatus": 1, "per_ordered": ["<", 100], "status": ["!=", "Stopped"]},
+		fields=["name", "transaction_date", "schedule_date", "set_from_warehouse", "set_warehouse", "per_ordered", "title"],
+		order_by="schedule_date asc, creation asc",
+		limit_page_length=30,
+	):
+		mr_items = frappe.get_all(
+			"Material Request Item",
+			filters={"parent": mr.name},
+			fields=["name", "item_code", "item_name", "qty", "ordered_qty", "from_warehouse", "warehouse"],
+			order_by="idx asc",
+		)
+		pending_lines = []
+		can_fulfill_all = True
+		for r in mr_items:
+			pending = max(0.0, flt(r.qty) - flt(r.ordered_qty))
+			if pending <= 0:
+				continue
+			avail = flt(wh_avail_map.get(r.item_code, 0.0))
+			if pending > avail + 1e-6:
+				can_fulfill_all = False
+			pending_lines.append(
+				{
+					"item_code": r.item_code,
+					"item_name": r.item_name or r.item_code,
+					"pending_qty": pending,
+					"central_avail": avail,
+				}
+			)
+		if not pending_lines:
+			continue
+		material_requests.append(
+			{
+				"name": mr.name,
+				"transaction_date": formatdate(mr.transaction_date) if mr.transaction_date else "",
+				"schedule_date": formatdate(mr.schedule_date) if mr.schedule_date else "",
+				"to_warehouse": mr.set_warehouse or "",
+				"store_label": store_by_wh.get(mr.set_warehouse, mr.set_warehouse or ""),
+				"reason": mr.title or "Yêu cầu bổ sung tồn kho",
+				"total_pending_qty": sum(l["pending_qty"] for l in pending_lines),
+				"can_fulfill": can_fulfill_all,
+				"items": pending_lines,
+			}
+		)
+
 	matrix_rows.sort(key=lambda r: (-r["urgency"], -r["central_qty"], r["item_code"]))
 	return {
 		"stores": store_list,
-		"rows": matrix_rows[:80],
+		"rows": matrix_rows[:200],
 		"transfer_plans": transfer_plans,
 		"recent_transfers": recent_transfers,
+		"material_requests": material_requests,
 	}
+
+
+def _allocate_fifo_batches(item_code, qty, warehouse, batch_pool, has_batch_no=False):
+	"""Chia số lượng xuất theo lô FIFO; nếu không dùng lô hoặc hết pool trả về [(batch_no, take)]."""
+	remaining = flt(qty)
+	allocated = []
+	for batch in batch_pool.get(item_code, []):
+		if remaining <= 1e-6:
+			break
+		avail = flt(batch.get("qty"))
+		if avail <= 1e-6:
+			continue
+		take = min(avail, remaining)
+		batch["qty"] = avail - take
+		remaining -= take
+		allocated.append((batch.get("batch_no"), take))
+
+	if remaining > 1e-6:
+		if has_batch_no and batch_pool.get(item_code):
+			frappe.throw(f"Kho {warehouse} không đủ số lượng theo lô cho mã {item_code} (thiếu {remaining:g}).")
+		allocated.append((None, remaining))
+	return allocated
 
 
 @frappe.whitelist()
 def execute_store_transfer(allocations=None, note=None):
-	"""Bước 3: Xuất chuyển hàng từ kho tổng về các chi nhánh (tạo ngầm Stock Entry Material Transfer)."""
+	"""Bước 3: Tạo & ghi sổ Transfer Plan (kèm phân bổ lô FIFO và Stock Entry Material Transfer)."""
 	_require_warehouse_access()
 	if isinstance(allocations, str):
 		allocations = json.loads(allocations or "[]")
@@ -580,26 +707,22 @@ def execute_store_transfer(allocations=None, note=None):
 
 	central = _central_warehouse()
 	company = _company_for_warehouse(central)
-	store_wh_map = dict(frappe.get_all("Retail Store", fields=["name", "warehouse"], as_list=True))
+	c_loc = frappe.db.get_value("Warehouse", central, ["latitude", "longitude"], as_dict=True) or frappe._dict()
+	c_lat, c_lon = flt(c_loc.get("latitude")), flt(c_loc.get("longitude"))
+	stores = frappe.get_all("Retail Store", fields=["name", "warehouse", "latitude", "longitude"])
+	store_map = {s.name: s for s in stores}
 
 	total_by_item = {}
-	se_items = []
 	for row in clean:
 		code = row["item_code"]
 		qty = flt(row["qty"])
-		t_wh = store_wh_map.get(row["store_name"])
+		st = store_map.get(row["store_name"])
+		t_wh = st.warehouse if st else None
 		if not t_wh:
 			frappe.throw(f"Không tìm thấy kho của cửa hàng {row['store_name']}.")
+		if t_wh == central:
+			frappe.throw("Kho đích không được trùng với kho tổng.")
 		total_by_item[code] = total_by_item.get(code, 0.0) + qty
-		se_items.append(
-			{
-				"item_code": code,
-				"qty": qty,
-				"s_warehouse": central,
-				"t_warehouse": t_wh,
-				"use_serial_batch_fields": 0,
-			}
-		)
 
 	for code, need in total_by_item.items():
 		b = frappe.db.get_value("Bin", {"item_code": code, "warehouse": central}, ["actual_qty", "reserved_qty"], as_dict=True) or frappe._dict()
@@ -607,22 +730,417 @@ def execute_store_transfer(allocations=None, note=None):
 		if need > avail + 1e-6:
 			frappe.throw(f"Kho tổng không đủ tồn khả dụng cho {code}: cần {need:g}, còn {avail:g}.")
 
+	item_codes = list(total_by_item.keys())
+	batch_pool = batch_balances(item_codes, central)
+	has_batch_map = {
+		r.name: cint(r.has_batch_no)
+		for r in frappe.get_all("Item", filters={"name": ["in", item_codes]}, fields=["name", "has_batch_no"])
+	}
+	target_whs = list({store_map[r["store_name"]].warehouse for r in clean})
+	store_bins = {
+		(b.item_code, b.warehouse): flt(b.actual_qty)
+		for b in frappe.get_all(
+			"Bin",
+			filters={"warehouse": ["in", target_whs], "item_code": ["in", item_codes]},
+			fields=["item_code", "warehouse", "actual_qty"],
+		)
+	}
+
+	tp_rows = []
+	for row in clean:
+		code = row["item_code"]
+		qty = flt(row["qty"])
+		st = store_map[row["store_name"]]
+		t_wh = st.warehouse
+		dist_km = (
+			round(haversine_km(c_lat, c_lon, st.latitude, st.longitude), 2)
+			if c_lat and c_lon and st.latitude is not None and st.longitude is not None
+			else 0.0
+		)
+		cur_qty = store_bins.get((code, t_wh), 0.0)
+		for batch_no, take in _allocate_fifo_batches(code, qty, central, batch_pool, has_batch_no=bool(has_batch_map.get(code))):
+			tp_rows.append(
+				{
+					"item_code": code,
+					"from_warehouse": central,
+					"to_warehouse": t_wh,
+					"current_qty": cur_qty,
+					"suggested_qty": qty,
+					"transfer_qty": take,
+					"batch_no": batch_no,
+					"distance_km": dist_km,
+					"allocation_reason": (note or "Điều chuyển từ kho tổng về chi nhánh (Warehouse Hub)").strip(),
+				}
+			)
+
+	plan = frappe.get_doc(
+		{
+			"doctype": "Transfer Plan",
+			"posting_date": nowdate(),
+			"central_warehouse": central,
+			"company": company,
+			"items": tp_rows,
+		}
+	)
+	plan.flags.ignore_permissions = True
+	plan.insert(ignore_permissions=True)
+	plan.submit()
+	plan.reload()
+
+	return {
+		"name": plan.stock_entry,
+		"transfer_plan": plan.name,
+		"line_count": len(plan.items),
+		"total_qty": sum(flt(r.transfer_qty) for r in plan.items),
+		"batches": [
+			{"item_code": r.item_code, "to_warehouse": r.to_warehouse, "qty": flt(r.transfer_qty), "batch_no": r.batch_no or ""}
+			for r in plan.items
+		],
+	}
+
+
+@frappe.whitelist()
+def fulfill_material_request(mr_name):
+	"""Bước 3: Xuất chuyển kho theo yêu cầu bổ sung (Material Request) từ chi nhánh."""
+	_require_warehouse_access()
+	if not mr_name or not frappe.db.exists("Material Request", mr_name):
+		frappe.throw("Không tìm thấy yêu cầu bổ sung từ chi nhánh.")
+
+	mr = frappe.get_doc("Material Request", mr_name)
+	if mr.docstatus != 1 or mr.material_request_type != "Material Transfer":
+		frappe.throw("Chỉ xử lý được Yêu cầu điều chuyển đã xác nhận.")
+	if flt(mr.per_ordered) >= 100 or mr.status == "Stopped":
+		frappe.throw("Yêu cầu bổ sung này đã được xử lý xong hoặc đã đóng.")
+
+	central = _central_warehouse()
+	company = mr.company or _company_for_warehouse(central)
+	pending_rows = []
+	total_by_item = {}
+	for row in mr.items:
+		pending = max(0.0, flt(row.qty) - flt(row.ordered_qty))
+		if pending <= 0:
+			continue
+		s_wh = row.from_warehouse or mr.set_from_warehouse or central
+		t_wh = row.warehouse or mr.set_warehouse
+		if not t_wh or s_wh == t_wh:
+			frappe.throw(f"Kho nguồn/đích không hợp lệ ở dòng {row.item_code}.")
+		pending_rows.append((row, pending, s_wh, t_wh))
+		key = (row.item_code, s_wh)
+		total_by_item[key] = total_by_item.get(key, 0.0) + pending
+
+	if not pending_rows:
+		frappe.throw("Yêu cầu này không còn sản phẩm chờ xuất.")
+
+	for (code, s_wh), need in total_by_item.items():
+		b = frappe.db.get_value("Bin", {"item_code": code, "warehouse": s_wh}, ["actual_qty", "reserved_qty"], as_dict=True) or frappe._dict()
+		avail = max(0.0, flt(b.actual_qty) - flt(b.reserved_qty))
+		if need > avail + 1e-6:
+			frappe.throw(f"Kho {s_wh} không đủ tồn khả dụng cho {code}: cần {need:g}, còn {avail:g}.")
+
+	item_codes = list({code for code, _ in total_by_item})
+	has_batch_map = {
+		r.name: cint(r.has_batch_no)
+		for r in frappe.get_all("Item", filters={"name": ["in", item_codes]}, fields=["name", "has_batch_no"])
+	}
+	batch_pools = {}
+	for s_wh in {s for _, _, s, _ in pending_rows}:
+		batch_pools[s_wh] = batch_balances(item_codes, s_wh)
+
+	se_items = []
+	for row, pending, s_wh, t_wh in pending_rows:
+		for batch_no, take in _allocate_fifo_batches(
+			row.item_code, pending, s_wh, batch_pools[s_wh], has_batch_no=bool(has_batch_map.get(row.item_code))
+		):
+			se_items.append(
+				{
+					"item_code": row.item_code,
+					"qty": take,
+					"s_warehouse": s_wh,
+					"t_warehouse": t_wh,
+					"material_request": mr.name,
+					"material_request_item": row.name,
+					"batch_no": batch_no,
+					"use_serial_batch_fields": 1 if batch_no else 0,
+				}
+			)
+
 	se = frappe.get_doc(
 		{
 			"doctype": "Stock Entry",
 			"stock_entry_type": "Material Transfer",
 			"company": company,
 			"posting_date": nowdate(),
-			"remarks": note or "Chuyển hàng từ kho tổng về cửa hàng (Warehouse Hub)",
+			"remarks": f"Xuất chuyển theo yêu cầu chi nhánh {mr.name}",
 			"items": se_items,
 		}
 	)
 	se.flags.ignore_permissions = True
-	se.insert()
+	se.insert(ignore_permissions=True)
 	se.submit()
 
 	return {
 		"name": se.name,
-		"line_count": len(se.items),
+		"material_request": mr.name,
 		"total_qty": sum(flt(r.qty) for r in se.items),
 	}
+
+
+@frappe.whitelist()
+def get_warehouse_returns():
+	"""Bước 4: Danh sách hàng hoàn khách gửi vận chuyển về Kho tổng chờ xác nhận & đã nhận gần đây."""
+	_require_warehouse_access()
+	if not frappe.db.exists("DocType", "Return Request"):
+		return {"pending": [], "recent": []}
+	central = _central_warehouse()
+
+	def _serialize(rows):
+		out = []
+		for rr in rows:
+			items = frappe.get_all(
+				"Return Request Item",
+				filters={"parent": rr.name},
+				fields=["item_code", "item_name", "return_qty", "rate"],
+				order_by="idx asc",
+			)
+			shipper_name = frappe.utils.get_fullname(rr.return_shipper) if rr.get("return_shipper") else ""
+			out.append(
+				{
+					"name": rr.name,
+					"sales_order": rr.sales_order,
+					"customer_name": rr.customer_name or "Khách hàng",
+					"return_method": rr.return_method or "",
+					"return_warehouse": rr.return_warehouse or central,
+					"status": rr.status,
+					"reason": rr.reason or "",
+					"shipper_name": shipper_name,
+					"shipper_picked_on": format_datetime(rr.shipper_picked_on, "dd/MM/yyyy HH:mm") if rr.get("shipper_picked_on") else "",
+					"received_on": format_datetime(rr.received_on, "dd/MM/yyyy HH:mm") if rr.get("received_on") else "",
+					"received_by": frappe.utils.get_fullname(rr.received_by) if rr.get("received_by") else "",
+					"refund_amount": flt(rr.refund_amount),
+					"items": [
+						{
+							"item_code": it.item_code,
+							"item_name": it.item_name or it.item_code,
+							"qty": flt(it.return_qty),
+						}
+						for it in items
+						if flt(it.return_qty) > 0
+					],
+				}
+			)
+		return out
+
+	pending_rows = frappe.db.sql(
+		"""
+		SELECT name, sales_order, customer_name, return_method, return_warehouse, status,
+			reason, return_shipper, shipper_picked_on, received_on, received_by, refund_amount
+		FROM `tabReturn Request`
+		WHERE request_type = 'Trả hàng hoàn tiền'
+		  AND status = 'Chờ nhận hàng hoàn'
+		  AND (return_method = 'Gửi vận chuyển về kho' OR return_warehouse = %s)
+		ORDER BY COALESCE(shipper_picked_on, modified) ASC
+		LIMIT 50
+		""",
+		(central,),
+		as_dict=True,
+	)
+	recent_rows = frappe.db.sql(
+		"""
+		SELECT name, sales_order, customer_name, return_method, return_warehouse, status,
+			reason, return_shipper, shipper_picked_on, received_on, received_by, refund_amount
+		FROM `tabReturn Request`
+		WHERE request_type = 'Trả hàng hoàn tiền'
+		  AND status IN ('Chờ hoàn tiền', 'Đã hoàn tiền')
+		  AND (return_method = 'Gửi vận chuyển về kho' OR return_warehouse = %s)
+		ORDER BY COALESCE(received_on, modified) DESC
+		LIMIT 15
+		""",
+		(central,),
+		as_dict=True,
+	)
+	return {"pending": _serialize(pending_rows), "recent": _serialize(recent_rows)}
+
+
+def perform_quick_stock_audit(warehouse, item_code, counted_qty, batch_no=None, reason=None):
+	"""Kiểm kê điều chỉnh tồn kho thực tế qua Stock Entry (hỗ trợ cả SKU quản lý theo lô FIFO)."""
+	if not frappe.db.exists("Warehouse", warehouse) or not frappe.db.exists("Item", item_code):
+		frappe.throw("Kho hoặc sản phẩm không hợp lệ.")
+
+	target_qty = flt(counted_qty)
+	if target_qty < 0:
+		frappe.throw("Số lượng kiểm kê không được âm.")
+
+	cur_qty = flt(frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": warehouse}, "actual_qty"))
+	diff = target_qty - cur_qty
+	if abs(diff) < 1e-6:
+		return {"changed": False, "actual_qty": cur_qty, "message": "Số lượng khớp hệ thống, không cần điều chỉnh."}
+
+	company = _company_for_warehouse(warehouse)
+	item_doc = frappe.get_cached_doc("Item", item_code)
+	se_type = "Material Receipt" if diff > 0 else "Material Issue"
+	has_batch = bool(cint(item_doc.has_batch_no))
+	clean_batch = (batch_no or "").strip() or None
+	if clean_batch:
+		b_item = frappe.db.get_value("Batch", clean_batch, "item")
+		if b_item != item_code:
+			frappe.throw(f"Lô {clean_batch} không thuộc mã hàng {item_code}.")
+
+	se_items = []
+	if diff > 0:
+		basic_rate = flt(item_doc.valuation_rate) or flt(item_doc.last_purchase_rate) or 100000
+		row = {
+			"item_code": item_code,
+			"qty": abs(diff),
+			"t_warehouse": warehouse,
+			"basic_rate": basic_rate,
+			"use_serial_batch_fields": 1 if (clean_batch and has_batch) else 0,
+		}
+		if clean_batch and has_batch:
+			row["batch_no"] = clean_batch
+		se_items.append(row)
+	else:
+		need = abs(diff)
+		if has_batch:
+			batches = batch_balances([item_code], warehouse).get(item_code, [])
+			if clean_batch:
+				avail_batch = next((flt(b["qty"]) for b in batches if b["batch_no"] == clean_batch), 0.0)
+				if need > avail_batch + 1e-6:
+					frappe.throw(f"Lô {clean_batch} tại {warehouse} chỉ còn {avail_batch:g}, không đủ trừ {need:g}.")
+				se_items.append(
+					{
+						"item_code": item_code,
+						"qty": need,
+						"s_warehouse": warehouse,
+						"batch_no": clean_batch,
+						"use_serial_batch_fields": 1,
+					}
+				)
+			elif batches:
+				for b_no, take in _allocate_fifo_batches(item_code, need, warehouse, {item_code: batches}, has_batch_no=True):
+					se_items.append(
+						{
+							"item_code": item_code,
+							"qty": take,
+							"s_warehouse": warehouse,
+							"batch_no": b_no,
+							"use_serial_batch_fields": 1 if b_no else 0,
+						}
+					)
+			else:
+				se_items.append({"item_code": item_code, "qty": need, "s_warehouse": warehouse, "use_serial_batch_fields": 0})
+		else:
+			se_items.append({"item_code": item_code, "qty": need, "s_warehouse": warehouse, "use_serial_batch_fields": 0})
+
+	se = frappe.get_doc(
+		{
+			"doctype": "Stock Entry",
+			"stock_entry_type": se_type,
+			"company": company,
+			"posting_date": nowdate(),
+			"remarks": (reason or "").strip() or f"Kiểm kê điều chỉnh tồn ({cur_qty:g} -> {target_qty:g})",
+			"items": se_items,
+		}
+	)
+	se.flags.ignore_permissions = True
+	se.insert(ignore_permissions=True)
+	se.submit()
+	new_qty = flt(frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": warehouse}, "actual_qty"))
+	return {"changed": True, "stock_entry": se.name, "previous_qty": cur_qty, "actual_qty": new_qty}
+
+
+@frappe.whitelist()
+def get_stock_audit_items(warehouse=None, search=""):
+	"""Bước 4: Danh sách tồn kho để kiểm kê nhanh & lịch sử điều chỉnh kiểm kê gần đây."""
+	_require_warehouse_access()
+	central = _central_warehouse()
+	stores = frappe.get_all(
+		"Retail Store",
+		filters={"is_active": 1},
+		fields=["name", "store_name", "warehouse"],
+		order_by="store_name asc",
+	)
+	warehouses = [{"value": central, "label": "Kho trung tâm MODAURA"}]
+	wh_labels = {central: "Kho trung tâm MODAURA"}
+	for st in stores:
+		if st.warehouse:
+			lbl = st.store_name or st.name
+			warehouses.append({"value": st.warehouse, "label": lbl})
+			wh_labels[st.warehouse] = lbl
+
+	target_wh = warehouse if warehouse and warehouse in wh_labels else central
+	q = (search or "").strip().lower()
+
+	items = frappe.db.sql(
+		"""
+		SELECT i.name AS item_code, i.item_name, COALESCE(i.item_group, '') AS item_group,
+			COALESCE(i.has_batch_no, 0) AS has_batch_no,
+			COALESCE(b.actual_qty, 0) AS actual_qty,
+			COALESCE(b.reserved_qty, 0) AS reserved_qty
+		FROM `tabItem` i
+		LEFT JOIN `tabBin` b ON b.item_code = i.name AND b.warehouse = %s
+		WHERE i.disabled = 0 AND i.has_variants = 0 AND i.is_stock_item = 1
+		ORDER BY COALESCE(b.actual_qty, 0) DESC, i.name ASC
+		LIMIT 300
+		""",
+		(target_wh,),
+		as_dict=True,
+	)
+	filtered = []
+	for it in items:
+		if q and q not in it.item_code.lower() and q not in (it.item_name or "").lower() and q not in (it.item_group or "").lower():
+			continue
+		filtered.append(it)
+
+	batches_map = batch_balances([r.item_code for r in filtered if cint(r.has_batch_no)], target_wh)
+	rows = [
+		{
+			"item_code": r.item_code,
+			"item_name": r.item_name or r.item_code,
+			"item_group": r.item_group,
+			"has_batch_no": cint(r.has_batch_no),
+			"actual_qty": flt(r.actual_qty),
+			"reserved_qty": flt(r.reserved_qty),
+			"batches": [
+				{"batch_no": b["batch_no"], "qty": flt(b["qty"])}
+				for b in batches_map.get(r.item_code, [])
+			],
+		}
+		for r in filtered
+	]
+
+	recent_audits = []
+	for se in frappe.get_all(
+		"Stock Entry",
+		filters={"docstatus": 1, "stock_entry_type": ["in", ["Material Receipt", "Material Issue"]], "remarks": ["like", "%Kiểm kê%"]},
+		fields=["name", "posting_date", "stock_entry_type", "from_warehouse", "to_warehouse", "remarks"],
+		order_by="posting_date desc, creation desc",
+		limit_page_length=15,
+	):
+		se_items = frappe.get_all("Stock Entry Detail", filters={"parent": se.name}, fields=["item_code", "qty"])
+		is_gain = se.stock_entry_type == "Material Receipt"
+		wh_code = se.to_warehouse if is_gain else se.from_warehouse
+		qty_sum = sum(flt(d.qty) for d in se_items)
+		recent_audits.append(
+			{
+				"name": se.name,
+				"posting_date": formatdate(se.posting_date) if se.posting_date else "",
+				"warehouse": wh_labels.get(wh_code, wh_code or ""),
+				"item_codes": ", ".join(sorted({d.item_code for d in se_items})),
+				"variance_qty": qty_sum if is_gain else -qty_sum,
+				"remarks": se.remarks or "",
+			}
+		)
+
+	return {
+		"warehouses": warehouses,
+		"selected_warehouse": target_wh,
+		"rows": rows,
+		"recent_audits": recent_audits,
+	}
+
+
+@frappe.whitelist()
+def warehouse_quick_stock_audit(warehouse, item_code, counted_qty, batch_no=None, reason=None):
+	"""Bước 4: Quản lý kho cập nhật số lượng kiểm kê thực tế."""
+	_require_warehouse_access()
+	return perform_quick_stock_audit(warehouse, item_code, counted_qty, batch_no=batch_no, reason=reason)

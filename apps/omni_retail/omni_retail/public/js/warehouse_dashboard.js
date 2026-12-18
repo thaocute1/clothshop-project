@@ -136,9 +136,17 @@ frappe.ready(function () {
 					<div class="md-kpi-meta">Phiếu điều chuyển kho: <b>${k.transfer_count || 0}</b> phiếu</div>
 				</div>
 				<div class="md-kpi-card border-l-4 border-l-[#C86446]">
-					<div class="md-kpi-label">Cảnh báo hàng cần xử lý</div>
+					<div class="md-kpi-label">Cảnh báo &amp; Việc cần xử lý</div>
 					<div class="md-kpi-value text-[#C86446]">${(k.low_stock_count || 0) + (k.out_of_stock_count || 0)} sắp/hết hàng</div>
-					<div class="md-kpi-meta">Tồn lâu (&ge;30d): <b>${k.slow_moving_count || 0}</b> · Cần nhập: <b>${k.reorder_needed_count || 0}</b> · Lệch kiểm kê: <b>${k.audit_variance_count || 0}</b></div>
+					<div class="md-kpi-meta flex flex-wrap gap-x-2 gap-y-1">
+						<span>Tồn lâu (&ge;30d): <b>${k.slow_moving_count || 0}</b></span>
+						<span>·</span>
+						<button type="button" class="whd-jump font-bold text-[#1B2A4A] underline" data-step="step-1">Cần nhập: ${k.reorder_needed_count || 0}</button>
+						<span>·</span>
+						<button type="button" class="whd-jump font-bold text-[#1B2A4A] underline" data-step="step-3">YC chi nhánh: ${k.pending_mr_count || 0}</button>
+						<span>·</span>
+						<button type="button" class="whd-jump font-bold text-[#C86446] underline" data-step="step-4">Hàng hoàn: ${k.pending_returns_count || 0}</button>
+					</div>
 				</div>
 			</div>
 
@@ -187,15 +195,21 @@ frappe.ready(function () {
 				</div>
 				<div class="md-table-wrap">
 					<table class="md-table">
-						<thead><tr><th>Sản phẩm</th><th>Kho</th><th class="text-right">Tồn</th><th class="text-right">Ngày chưa xuất</th><th>Cảnh báo</th></tr></thead>
+						<thead><tr><th>Sản phẩm</th><th>Kho</th><th class="text-right">Tồn</th><th class="text-right">Ngày chưa xuất</th><th>Cảnh báo</th><th class="text-right">Thao tác</th></tr></thead>
 						<tbody>
-							${!alerts.items.length ? '<tr><td colspan="5" class="py-6 text-center text-[#2E7D5B] font-bold">Không có cảnh báo nào phù hợp bộ lọc.</td></tr>'
+							${!alerts.items.length ? '<tr><td colspan="6" class="py-6 text-center text-[#2E7D5B] font-bold">Không có cảnh báo nào phù hợp bộ lọc.</td></tr>'
 								: alerts.items.map((r) => `<tr>
 									<td class="font-bold">${esc(r.item_name)}<div class="text-xs font-normal text-[#5A657C]">${esc(r.item_code)}</div></td>
 									<td>${esc(r.store_name)}</td>
 									<td class="text-right font-extrabold md-num">${num(r.actual_qty)}</td>
 									<td class="text-right md-num">${r.idle_days} ngày</td>
 									<td>${r.alerts.map((a) => `<span class="md-badge mr-1 ${a.tone === "danger" ? "md-badge-danger" : (a.tone === "warning" ? "md-badge-warning" : "md-badge-info")}">${esc(a.label)}</span>`).join("")}</td>
+									<td class="text-right whitespace-nowrap">
+										<div class="inline-flex gap-1.5">
+											<button type="button" class="whd-jump-item cs-btn cs-btn-sm cs-btn-outline" data-step="step-1" data-code="${esc(r.item_code)}">Nhập</button>
+											<button type="button" class="whd-jump-audit cs-btn cs-btn-sm cs-btn-outline" data-wh="${esc(r.warehouse)}" data-code="${esc(r.item_code)}">Kiểm kê</button>
+										</div>
+									</td>
 								</tr>`).join("")}
 						</tbody>
 					</table>
@@ -212,7 +226,10 @@ frappe.ready(function () {
 			<!-- ĐƠN NHẬP HÀNG, YÊU CẦU ĐIỀU CHUYỂN & CHÊNH LỆCH KIỂM KÊ -->
 			<div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
 				<div class="cs-card p-5 space-y-2">
-					<h3 class="text-base font-extrabold m-0">Đơn nhập hàng (PO) (${pos.length})</h3>
+					<div class="flex items-center justify-between gap-2">
+						<h3 class="text-base font-extrabold m-0">Đơn nhập hàng (PO) (${pos.length})</h3>
+						<button type="button" class="whd-jump text-xs font-bold text-[#1B2A4A] underline" data-step="step-2">Nhập kho →</button>
+					</div>
 					<div class="space-y-2 max-h-64 overflow-y-auto text-sm">
 						${!pos.length ? '<div class="text-[#5A657C]">Chưa có đơn đặt hàng NCC.</div>' : pos.map((p) => `
 							<div class="p-3 rounded-xl border border-[#E5DDD2] bg-[#FAF7F2]">
@@ -222,7 +239,10 @@ frappe.ready(function () {
 					</div>
 				</div>
 				<div class="cs-card p-5 space-y-2">
-					<h3 class="text-base font-extrabold m-0">Yêu cầu điều chuyển kho (${trfs.length})</h3>
+					<div class="flex items-center justify-between gap-2">
+						<h3 class="text-base font-extrabold m-0">Yêu cầu điều chuyển kho (${trfs.length})</h3>
+						<button type="button" class="whd-jump text-xs font-bold text-[#1B2A4A] underline" data-step="step-3">Xử lý →</button>
+					</div>
 					<div class="space-y-2 max-h-64 overflow-y-auto text-sm">
 						${!trfs.length ? '<div class="text-[#5A657C]">Chưa có yêu cầu điều chuyển.</div>' : trfs.map((t) => `
 							<div class="p-3 rounded-xl border border-[#E5DDD2] bg-[#FAF7F2]">
@@ -232,7 +252,10 @@ frappe.ready(function () {
 					</div>
 				</div>
 				<div class="cs-card p-5 space-y-2">
-					<h3 class="text-base font-extrabold m-0">Cảnh báo chênh lệch kiểm kê (${audits.length})</h3>
+					<div class="flex items-center justify-between gap-2">
+						<h3 class="text-base font-extrabold m-0">Cảnh báo chênh lệch kiểm kê (${audits.length})</h3>
+						<button type="button" class="whd-jump text-xs font-bold text-[#1B2A4A] underline" data-step="step-4">Kiểm kê →</button>
+					</div>
 					<div class="space-y-2 max-h-64 overflow-y-auto text-sm">
 						${!audits.length ? '<div class="text-[#2E7D5B] font-semibold">Không có chênh lệch kiểm kê trong kỳ.</div>' : audits.map((a) => `
 							<div class="p-3 rounded-xl border border-[#E8CFA0] bg-[#FDF6E9]">
@@ -281,6 +304,20 @@ frappe.ready(function () {
 			st.page = p;
 			loadDashboard();
 		}
+	});
+	$panel.on("click", ".whd-jump", function () {
+		const step = $(this).data("step");
+		if (step && window.whSwitchStep) window.whSwitchStep(step);
+	});
+	$panel.on("click", ".whd-jump-item", function () {
+		const step = $(this).data("step");
+		const code = $(this).data("code") || "";
+		if (window.whJumpToStep) window.whJumpToStep(step, { search: code });
+	});
+	$panel.on("click", ".whd-jump-audit", function () {
+		const wh = $(this).data("wh") || "";
+		const code = $(this).data("code") || "";
+		if (window.whJumpToStep) window.whJumpToStep("step-4", { warehouse: wh, search: code });
 	});
 
 	window.whReloadDashboard = loadDashboard;

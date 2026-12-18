@@ -1306,53 +1306,15 @@ def get_transfer_plans_module():
 
 
 @frappe.whitelist()
-def create_quick_stock_audit(warehouse, item_code, counted_qty, reason=None):
+def create_quick_stock_audit(warehouse, item_code, counted_qty, batch_no=None, reason=None):
 	"""Kiểm kê điều chỉnh tồn kho thực tế qua Stock Entry (hỗ trợ cả SKU quản lý theo lô)."""
 	_require_manager_access()
 	scope = get_allowed_store_scope()
 	if scope["allowed_warehouses"] is not None and warehouse not in scope["allowed_warehouses"]:
 		frappe.throw("Bạn không có quyền kiểm kê kho này.", frappe.PermissionError)
-	if not frappe.db.exists("Warehouse", warehouse) or not frappe.db.exists("Item", item_code):
-		frappe.throw("Kho hoặc sản phẩm không hợp lệ.")
+	from omni_retail.warehouse_hub import perform_quick_stock_audit
 
-	target_qty = flt(counted_qty)
-	if target_qty < 0:
-		frappe.throw("Số lượng kiểm kê không được âm.")
-
-	cur_qty = flt(frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": warehouse}, "actual_qty"))
-	diff = target_qty - cur_qty
-	if abs(diff) < 1e-6:
-		return {"changed": False, "actual_qty": cur_qty, "message": "Số lượng khớp hệ thống, không cần điều chỉnh."}
-
-	company = frappe.db.get_value("Warehouse", warehouse, "company") or "ClothShop"
-	item_doc = frappe.get_cached_doc("Item", item_code)
-	se_type = "Material Receipt" if diff > 0 else "Material Issue"
-	item_row = {
-		"item_code": item_code,
-		"qty": abs(diff),
-		"use_serial_batch_fields": 0,
-	}
-	if diff > 0:
-		item_row["t_warehouse"] = warehouse
-		item_row["basic_rate"] = flt(item_doc.valuation_rate) or flt(item_doc.last_purchase_rate) or 100000
-	else:
-		item_row["s_warehouse"] = warehouse
-
-	se = frappe.get_doc(
-		{
-			"doctype": "Stock Entry",
-			"stock_entry_type": se_type,
-			"company": company,
-			"posting_date": nowdate(),
-			"remarks": reason or f"Kiểm kê điều chỉnh tồn ({cur_qty:g} -> {target_qty:g})",
-			"items": [item_row],
-		}
-	)
-	se.flags.ignore_permissions = True
-	se.insert()
-	se.submit()
-	new_qty = flt(frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": warehouse}, "actual_qty"))
-	return {"changed": True, "stock_entry": se.name, "previous_qty": cur_qty, "actual_qty": new_qty}
+	return perform_quick_stock_audit(warehouse, item_code, counted_qty, batch_no=batch_no, reason=reason)
 
 
 # ---------------------------------------------------------------------------

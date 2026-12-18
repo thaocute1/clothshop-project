@@ -470,6 +470,27 @@ def get_warehouse_dashboard(
 		limit_page_length=200,
 	)
 
+	pending_mr_count = sum(1 for t in transfer_requests if t.get("status") == "Chờ xuất chuyển")
+	pending_returns_count = 0
+	if frappe.db.exists("DocType", "Return Request"):
+		if central_wh:
+			pending_returns_count = cint(
+				frappe.db.sql(
+					"""
+					SELECT COUNT(*)
+					FROM `tabReturn Request`
+					WHERE request_type = 'Trả hàng hoàn tiền'
+					  AND status = 'Chờ nhận hàng hoàn'
+					  AND (return_method = 'Gửi vận chuyển về kho' OR return_warehouse = %s)
+					""",
+					(central_wh,),
+				)[0][0]
+			)
+		else:
+			pending_returns_count = cint(
+				frappe.db.count("Return Request", {"request_type": "Trả hàng hoàn tiền", "status": "Chờ nhận hàng hoàn"})
+			)
+
 	return {
 		"period": {"preset": preset, "from_date": str(start), "to_date": str(end)},
 		"warehouses": warehouse_options,
@@ -485,6 +506,8 @@ def get_warehouse_dashboard(
 			"issue_count": issue_se_count + dn_count,
 			"transfer_count": transfer_count,
 			"audit_variance_count": len(audit_variances),
+			"pending_mr_count": pending_mr_count,
+			"pending_returns_count": pending_returns_count,
 		},
 		"by_warehouse": by_warehouse,
 		"in_out_trend": in_out_trend,
@@ -840,7 +863,7 @@ def create_store_replenishment_request(store_name, items, note=None):
 			"schedule_date": sched,
 			"set_from_warehouse": central_wh,
 			"set_warehouse": st.warehouse,
-			"reason": (note or f"Yêu cầu bổ sung hàng cho {st.store_name or st.name}").strip(),
+			"title": (note or f"Yêu cầu bổ sung hàng cho {st.store_name or st.name}").strip(),
 			"items": mr_items,
 		}
 	)

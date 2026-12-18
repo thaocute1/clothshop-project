@@ -6,6 +6,7 @@ import frappe
 from frappe.utils import cint, flt
 
 from omni_retail.constants import PAY_TRANSFER
+from omni_retail.omni_retail.doctype.omni_retail_settings.omni_retail_settings import safe_get_password
 from omni_retail.orders import service
 
 _ORDER_CODE = re.compile(r"(?<![A-Z0-9])SAL-ORD-\d{4}-\d+(?!\d)", re.IGNORECASE)
@@ -37,7 +38,7 @@ def get_vietqr_url(so_name, amount):
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def payment_webhook():
 	settings = frappe.get_cached_doc("Omni Retail Settings")
-	expected_key = settings.get_password("webhook_api_key", raise_exception=False)
+	expected_key = safe_get_password(settings, "webhook_api_key")
 	if not expected_key:
 		return _respond(503, {"status": "webhook_not_configured"})
 

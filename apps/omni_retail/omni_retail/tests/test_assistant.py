@@ -221,6 +221,34 @@ class TestLLMToolCallingLoop(unittest.TestCase):
 		self.assertEqual(len(tool_msgs), 1)
 		self.assertEqual(json.loads(tool_msgs[0]["content"])["counts"]["Chờ xác nhận"], 3)
 
+	def test_safe_get_password_suppresses_spurious_message_log(self):
+		import frappe
+		from omni_retail.omni_retail.doctype.omni_retail_settings.omni_retail_settings import safe_get_password
+
+		prev_log = getattr(frappe.local, "message_log", None)
+		try:
+			frappe.local.message_log = [{"message": "existing"}]
+
+			class BadDoc:
+				def get_password(self, fieldname, raise_exception=True):
+					frappe.local.message_log.append({"message": "Encryption key is invalid!"})
+					return None
+
+			self.assertIsNone(safe_get_password(BadDoc(), "openrouter_api_key"))
+			self.assertEqual(frappe.local.message_log, [{"message": "existing"}])
+
+			class GoodDoc:
+				def get_password(self, fieldname, raise_exception=True):
+					return "sk-test-123"
+
+			self.assertEqual(safe_get_password(GoodDoc(), "openrouter_api_key"), "sk-test-123")
+			self.assertEqual(frappe.local.message_log, [{"message": "existing"}])
+		finally:
+			if prev_log is None and hasattr(frappe.local, "message_log"):
+				delattr(frappe.local, "message_log")
+			else:
+				frappe.local.message_log = prev_log
+
 
 if __name__ == "__main__":
 	unittest.main()

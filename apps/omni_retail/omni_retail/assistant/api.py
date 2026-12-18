@@ -18,6 +18,7 @@ from omni_retail.assistant.knowledge import (
 )
 from omni_retail.assistant.llm_client import run_chat_with_tools
 from omni_retail.assistant.tools import TOOL_LABELS, execute_tool, get_allowed_tool_schemas
+from omni_retail.omni_retail.doctype.omni_retail_settings.omni_retail_settings import safe_get_password
 
 RATE_LIMIT_PER_MIN = 30
 MAX_HISTORY_MESSAGES = 8
@@ -36,7 +37,7 @@ def _require_desk_staff():
 
 def _get_ai_config():
 	s = frappe.get_single("Omni Retail Settings")
-	api_key = s.get_password("openrouter_api_key", raise_exception=False) or frappe.conf.get("openrouter_api_key")
+	api_key = safe_get_password(s, "openrouter_api_key") or frappe.conf.get("openrouter_api_key")
 	return frappe._dict(
 		ai_enabled=cint(s.ai_enabled),
 		api_key=api_key,

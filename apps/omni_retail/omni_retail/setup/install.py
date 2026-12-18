@@ -46,6 +46,9 @@ def after_install():
 
 
 def after_migrate():
+	from omni_retail.omni_retail.doctype.omni_retail_settings.omni_retail_settings import cleanup_unreadable_passwords
+
+	cleanup_unreadable_passwords()
 	ensure_base()
 	ensure_vietqr_settings()
 	ensure_permissions()

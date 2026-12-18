@@ -14,6 +14,7 @@ import frappe
 from frappe.utils import cint, flt
 
 from omni_retail.constants import PAY_TRANSFER
+from omni_retail.omni_retail.doctype.omni_retail_settings.omni_retail_settings import safe_get_password
 from omni_retail.orders import service
 
 PAYOS_API_BASE = "https://api-merchant.payos.vn"
@@ -164,9 +165,9 @@ def verify_webhook_signature(data, signature, checksum_key):
 def get_config():
 	s = frappe.get_cached_doc("Omni Retail Settings")
 	client_id = (s.get("payos_client_id") or frappe.conf.get("payos_client_id") or "").strip()
-	api_key = (s.get_password("payos_api_key", raise_exception=False) or frappe.conf.get("payos_api_key") or "").strip()
+	api_key = (safe_get_password(s, "payos_api_key") or frappe.conf.get("payos_api_key") or "").strip()
 	checksum_key = (
-		s.get_password("payos_checksum_key", raise_exception=False) or frappe.conf.get("payos_checksum_key") or ""
+		safe_get_password(s, "payos_checksum_key") or frappe.conf.get("payos_checksum_key") or ""
 	).strip()
 	base_url = (s.get("payos_public_base_url") or frappe.conf.get("payos_public_base_url") or "").strip().rstrip("/")
 	if not base_url:

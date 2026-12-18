@@ -152,6 +152,7 @@ class TestZeroERPPortals(FrappeTestCase):
 			note="Test xuất chuyển chi nhánh",
 		)
 		self.assertTrue(frappe.db.exists("Stock Entry", transfer["name"]))
+		self.assertTrue(frappe.db.exists("Transfer Plan", transfer["transfer_plan"]))
 		self.assertEqual(flt(transfer["total_qty"]), 2.0)
 		after_store = flt(
 			frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": target_store["warehouse"]}, "actual_qty")
@@ -323,3 +324,49 @@ class TestZeroERPPortals(FrappeTestCase):
 		pos.get_pos_transfer_qr(0)
 		pos.check_pos_payos_status("")
 		pos.lookup_pos_customer_by_phone("0901234567")
+
+	def test_warehouse_mr_fulfillment_batch_audit_and_returns(self):
+		from omni_retail.role_dashboards import create_store_replenishment_request
+		from omni_retail.warehouse_hub import (
+			fulfill_material_request,
+			get_stock_audit_items,
+			get_store_allocation_matrix,
+			get_warehouse_returns,
+			warehouse_quick_stock_audit,
+		)
+
+		central = frappe.db.get_single_value("Omni Retail Settings", "central_warehouse")
+		item_code = self._find_batch_stock_item(central, min_qty=3)
+
+		# 1. Quản lý chi nhánh tạo Material Request gửi Kho tổng
+		frappe.set_user("quanly@clothshop.local")
+		mr = create_store_replenishment_request(
+			"ClothShop Quận 1", items=[{"item_code": item_code, "qty": 1}], note="Test YC bổ sung Q1"
+		)
+
+		# 2. Quản lý kho thấy yêu cầu trên ma trận & xuất chuyển 1-click
+		frappe.set_user("kho@clothshop.local")
+		matrix = get_store_allocation_matrix()
+		mr_names = [m["name"] for m in matrix.get("material_requests") or []]
+		self.assertIn(mr["name"], mr_names)
+
+		res_fulfill = fulfill_material_request(mr["name"])
+		self.assertTrue(frappe.db.exists("Stock Entry", res_fulfill["name"]))
+		self.assertEqual(flt(frappe.db.get_value("Material Request", mr["name"], "per_ordered")), 100.0)
+
+		# 3. Kiểm kê kho tăng rồi giảm (hỗ trợ lô FIFO)
+		audit_list = get_stock_audit_items(warehouse=central, search=item_code)
+		self.assertTrue(any(r["item_code"] == item_code for r in audit_list["rows"]))
+		cur_qty = flt(frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": central}, "actual_qty"))
+		res_up = warehouse_quick_stock_audit(central, item_code, cur_qty + 1, reason="Kiểm kê test tăng")
+		self.assertTrue(res_up["changed"])
+		self.assertAlmostEqual(res_up["actual_qty"], cur_qty + 1, places=3)
+
+		res_down = warehouse_quick_stock_audit(central, item_code, cur_qty, reason="Kiểm kê test giảm FIFO")
+		self.assertTrue(res_down["changed"])
+		self.assertAlmostEqual(res_down["actual_qty"], cur_qty, places=3)
+
+		# 4. API hàng hoàn trả về kho hoạt động đúng quyền
+		ret_data = get_warehouse_returns()
+		self.assertIn("pending", ret_data)
+		self.assertIn("recent", ret_data)

@@ -3,6 +3,8 @@ frappe.ready(function () {
 	const list = $("#plans-list");
 	const detail = $("#plans-detail");
 	const boss = $("#admin-console-root").length > 0;
+	const inWarehouseHub = $("#panel-step-1").length > 0;
+	const isAdminUser = Boolean(window.frappe && frappe.boot && frappe.boot.user && frappe.boot.user.roles && frappe.boot.user.roles.includes("System Manager"));
 	const esc = (v) => frappe.utils.escape_html(String(v ?? ""));
 	const number = (v) => Number(v || 0).toLocaleString("vi-VN");
 	const pct = (v) => (v == null || v === "" ? "—" : `${Number(v).toFixed(2)}%`);
@@ -116,7 +118,8 @@ frappe.ready(function () {
 			if (selected !== name) return;
 			currentPlan = p;
 			const rows = p.items || [];
-			const editable = boss && p.status === "Chờ duyệt";
+			const editable = (boss || inWarehouseHub) && p.status === "Chờ duyệt";
+			const canApproveReject = boss && p.status === "Chờ duyệt";
 			const canCalcMape = Boolean(p.forecast_to && p.forecast_to < todayIso());
 			const poList = (p.purchase_orders || "").split("\n").map((s) => s.trim()).filter(Boolean);
 
@@ -139,6 +142,8 @@ frappe.ready(function () {
 						<div class="flex flex-wrap gap-2">
 							${editable ? `
 								<button type="button" id="plan-save-qty" class="md-btn md-btn-sm md-btn-secondary" data-plan="${esc(name)}">Lưu số lượng</button>
+							` : ""}
+							${canApproveReject ? `
 								<button type="button" id="plan-approve" class="md-btn md-btn-sm md-btn-success" data-plan="${esc(name)}">Duyệt &amp; tạo đơn nháp</button>
 								<button type="button" id="plan-reject" class="md-btn md-btn-sm md-btn-danger-outline" data-plan="${esc(name)}">Từ chối</button>
 							` : ""}
@@ -156,7 +161,10 @@ frappe.ready(function () {
 
 					${poList.length ? `<div class="flex flex-wrap items-center gap-2 text-xs">
 						<span class="font-bold text-[#1B2A4A]">Đơn mua hàng đã tạo:</span>
-						${poList.map((po) => `<a href="/app/purchase-order/${encodeURIComponent(po)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded bg-white border border-[#D4C8B8] font-bold text-[#1B2A4A] hover:bg-[#F2ECE3] no-underline">${esc(po)} ↗</a>`).join("")}
+						${poList.map((po) => (boss || isAdminUser)
+							? `<a href="/app/purchase-order/${encodeURIComponent(po)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded bg-white border border-[#D4C8B8] font-bold text-[#1B2A4A] hover:bg-[#F2ECE3] no-underline">${esc(po)} ↗</a>`
+							: `<span class="px-2 py-0.5 rounded bg-white border border-[#D4C8B8] font-bold text-[#1B2A4A]">${esc(po)}</span>`
+						).join("")}
 					</div>` : ""}
 
 					${(p.baseline_mape != null || p.ai_mape != null) ? `<div class="p-2.5 rounded-lg bg-white border border-[#E5DDD2] text-xs">
@@ -381,7 +389,7 @@ frappe.ready(function () {
 		}
 	});
 
-	if (!boss) {
+	if (!boss && !inWarehouseHub) {
 		function syncHash() {
 			const open = location.hash === "#replenishment";
 			root.toggleClass("hidden", !open);
