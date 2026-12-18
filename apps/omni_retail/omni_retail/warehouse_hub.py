@@ -1315,8 +1315,6 @@ def warehouse_quick_stock_audit(warehouse, item_code, counted_qty, batch_no=None
 		frappe.throw("Kho không thuộc phạm vi kiểm kê.", frappe.PermissionError)
 	return perform_quick_stock_audit(warehouse, item_code, counted_qty, batch_no=batch_no,
 		reason=reason, count_batch=bool(batch_no), expected_qty=expected_qty)
-
-
 # =============================================================================
 # BƯỚC 5: HÓA ĐƠN MUA HÀNG (PURCHASE INVOICE) & THANH TOÁN NHÀ CUNG CẤP
 # =============================================================================
