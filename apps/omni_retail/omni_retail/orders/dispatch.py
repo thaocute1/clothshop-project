@@ -449,6 +449,7 @@ def assign_order_to_store(sales_order_name, store_name, auto_reserve=1, routing_
 		moved_other_wh = any(s.warehouse != store.warehouse for s in sres)
 		if sres and moved_other_wh:
 			recreated = False
+			prev_msg_len = len(getattr(frappe.local, "message_log", []) or [])
 			try:
 				so.reload()
 				so.cancel_stock_reservation_entries()
@@ -457,6 +458,10 @@ def assign_order_to_store(sales_order_name, store_name, auto_reserve=1, routing_
 				recreated = True
 			except Exception:
 				recreated = False
+			finally:
+				# Ẩn các toast nội bộ màu đỏ/xanh của ERPNext ("Các mục dự trữ tồn kho đã bị hủy/tạo") khi chuyển kho
+				if hasattr(frappe.local, "message_log") and isinstance(frappe.local.message_log, list):
+					frappe.local.message_log = frappe.local.message_log[:prev_msg_len]
 			if not recreated:
 				for sre_row in sres:
 					frappe.db.set_value("Stock Reservation Entry", sre_row.name, "warehouse", store.warehouse, update_modified=False)

@@ -2690,11 +2690,14 @@ frappe.ready(function () {
 	$root.on("click", ".adm-assign-store", function () {
 		const so = $(this).data("so");
 		const args = { sales_order_name: so, store_name: $(this).data("store"), routing_reason: $(this).data("reason") };
-		frappe.call({ method: "omni_retail.boss_hub.boss_assign_order", args, freeze: true })
+		frappe.call({ method: "omni_retail.boss_hub.boss_assign_order", args, freeze: true, freeze_message: "Đang chia đơn về chi nhánh..." })
 			.then(() => {
 				state.selectedDispatchSo = so;
 				state.expandChangeStoreSo = null;
-				frappe.show_alert({ message: "Đã chia đơn về chi nhánh", indicator: "green" });
+				if (state.dispatchStatusFilter === "pending") {
+					state.dispatchStatusFilter = "processing";
+				}
+				frappe.show_alert({ message: "Đã chia về chi nhánh — Đơn chuyển sang Đang xử lý", indicator: "green" });
 				loadSection("delivery");
 			})
 			.catch(showErr);

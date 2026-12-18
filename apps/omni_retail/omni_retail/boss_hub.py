@@ -245,11 +245,17 @@ def get_boss_overview():
 
 @frappe.whitelist()
 def boss_assign_order(sales_order_name, store_name, routing_reason=None):
-	"""Phân bổ đơn online về chi nhánh được chọn."""
+	"""Phân bổ đơn online về chi nhánh được chọn -> chuyển sang Đang xử lý (chờ bấm Sẵn sàng giao, không tự gán Shipper)."""
 	_require_boss_access()
 	from omni_retail.orders.dispatch import assign_order_to_store
 
-	return assign_order_to_store(sales_order_name, store_name, auto_reserve=1, routing_reason=routing_reason)
+	return assign_order_to_store(
+		sales_order_name,
+		store_name,
+		auto_reserve=1,
+		routing_reason=routing_reason,
+		auto_dispatch_shipper=0,
+	)
 
 
 @frappe.whitelist()
@@ -264,7 +270,13 @@ def boss_confirm_ready_to_ship(sales_order_name, store_name=None, routing_reason
 
 	so = frappe.get_doc("Sales Order", sales_order_name)
 	if not so.get("omni_assigned_store") and store_name:
-		assign_order_to_store(sales_order_name, store_name, auto_reserve=1, routing_reason=routing_reason)
+		assign_order_to_store(
+			sales_order_name,
+			store_name,
+			auto_reserve=1,
+			routing_reason=routing_reason,
+			auto_dispatch_shipper=0,
+		)
 		so.reload()
 
 	assigned_store = so.get("omni_assigned_store") or so.get("omni_pickup_store") or ""
