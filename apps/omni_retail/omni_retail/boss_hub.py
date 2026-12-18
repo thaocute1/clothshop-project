@@ -1,9 +1,16 @@
 """API cho Màn hình Chủ doanh nghiệp (/boss) — thiết kế Zero-ERP tối giản, thao tác 1-click."""
 
 import frappe
-from frappe.utils import cint, flt, formatdate
+from frappe.utils import cint, flt, format_datetime, formatdate
 
-from omni_retail.constants import DELIVERY_HOME, ROLE_STORE_MANAGER
+from omni_retail.constants import (
+	DELIVERY_HOME,
+	PENDING,
+	PROCESSING,
+	READY_PICKUP,
+	READY_SHIP,
+	ROLE_STORE_MANAGER,
+)
 
 
 def _require_boss_access():
@@ -35,6 +42,30 @@ def get_boss_overview():
 	# 1. Đơn online chờ chia / chờ giao
 	pending_orders = get_pending_dispatch_orders()
 	shippers = list_shippers_with_load()
+
+	# Lịch sử xác nhận / chuyển trạng thái của các đơn đang điều phối
+	order_names = [o["name"] for o in pending_orders]
+	logs_by_so = {}
+	if order_names and frappe.db.exists("DocType", "Order Status Log"):
+		raw_logs = frappe.get_all(
+			"Order Status Log",
+			filters={"sales_order": ["in", order_names]},
+			fields=["sales_order", "from_status", "to_status", "actor", "actor_name", "log_time", "note"],
+			order_by="log_time asc, creation asc",
+			limit_page_length=500,
+		)
+		for lg in raw_logs:
+			logs_by_so.setdefault(lg.sales_order, []).append(
+				{
+					"from_status": lg.from_status or "",
+					"to_status": lg.to_status or "",
+					"actor": lg.actor or "",
+					"actor_name": lg.actor_name or (frappe.utils.get_fullname(lg.actor) if lg.actor else "Hệ thống"),
+					"log_time": format_datetime(lg.log_time, "dd/MM/yyyy HH:mm") if lg.log_time else "",
+					"note": lg.note or "",
+				}
+			)
+
 	dispatch_orders = []
 	for order in pending_orders:
 		suggestion = suggest_store_for_order(order["name"])
@@ -55,6 +86,7 @@ def get_boss_overview():
 				"shipper_name": order.get("omni_shipper") or "",
 				"needs_manual": bool(order.get("needs_manual")),
 				"routing_reason": order.get("omni_routing_reason") or "",
+				"status_logs": logs_by_so.get(order["name"], []),
 				"stores": [
 					{
 						"store_name": st.get("store_name"),
@@ -192,6 +224,9 @@ def get_boss_overview():
 			{
 				"user": sp["user"],
 				"full_name": sp["full_name"],
+				"retail_store": sp.get("retail_store") or "",
+				"is_active": cint(sp.get("is_active", 1)),
+				"can_accept_orders": cint(sp.get("can_accept_orders", 1)),
 				"active_deliveries": cint(sp.get("active_deliveries")),
 				"is_recommended": bool(sp.get("is_recommended")),
 			}
@@ -218,6 +253,50 @@ def boss_assign_order(sales_order_name, store_name, routing_reason=None):
 
 
 @frappe.whitelist()
+def boss_confirm_ready_to_ship(sales_order_name, store_name=None, routing_reason=None):
+	"""Xác nhận đơn hàng và chuyển sang trạng thái Sẵn sàng giao hàng (lưu lịch sử Order Status Log)."""
+	_require_boss_access()
+	from omni_retail.orders import state_machine
+	from omni_retail.orders.dispatch import assign_order_to_store
+
+	if not frappe.db.exists("Sales Order", sales_order_name):
+		frappe.throw("Không tìm thấy đơn hàng.")
+
+	so = frappe.get_doc("Sales Order", sales_order_name)
+	if not so.get("omni_assigned_store") and store_name:
+		assign_order_to_store(sales_order_name, store_name, auto_reserve=1, routing_reason=routing_reason)
+		so.reload()
+
+	assigned_store = so.get("omni_assigned_store") or so.get("omni_pickup_store") or ""
+	if so.omni_delivery_method == DELIVERY_HOME and not assigned_store:
+		frappe.throw("Vui lòng chia đơn về một chi nhánh đủ hàng trước khi xác nhận sẵn sàng giao.")
+
+	actor = frappe.session.user
+	if so.omni_status == PENDING:
+		state_machine.transition(
+			so.name,
+			PROCESSING,
+			actor=actor,
+			reason=f"Đã xác nhận đơn hàng{f' tại {assigned_store}' if assigned_store else ''}",
+			system=False,
+		)
+		so.reload()
+
+	target_ready = READY_SHIP if so.omni_delivery_method == DELIVERY_HOME else READY_PICKUP
+	if so.omni_status == PROCESSING:
+		state_machine.transition(
+			so.name,
+			target_ready,
+			actor=actor,
+			reason=f"Đã xác nhận & sẵn sàng giao hàng{f' từ {assigned_store}' if assigned_store else ''}",
+			system=False,
+		)
+		so.reload()
+
+	return {"sales_order": so.name, "status": so.omni_status, "assigned_store": assigned_store}
+
+
+@frappe.whitelist()
 def boss_assign_shipper(sales_order_name, shipper_user):
 	"""Phân công nhân viên giao hàng cho đơn online."""
 	_require_boss_access()
@@ -227,11 +306,15 @@ def boss_assign_shipper(sales_order_name, shipper_user):
 
 
 @frappe.whitelist()
-def boss_approve_purchase_plan(plan_name):
+def boss_approve_purchase_plan(plan_name, items_json=None):
 	"""Phê duyệt kế hoạch nhập hàng và tạo đơn đặt hàng nhà cung cấp."""
 	_require_boss_access()
 	if not frappe.db.exists("Purchase Plan", plan_name):
 		frappe.throw("Không tìm thấy phiếu đề xuất nhập hàng.")
+	if items_json:
+		from omni_retail.omni_retail.doctype.purchase_plan.purchase_plan import save_plan_items
+
+		save_plan_items(plan_name, items_json)
 	plan = frappe.get_doc("Purchase Plan", plan_name)
 	po_names = plan.approve_and_create_pos()
 	return {"plan": plan.name, "status": plan.status, "created_orders": po_names}

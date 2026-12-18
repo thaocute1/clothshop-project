@@ -99,6 +99,8 @@ def build_replenishment_recommendations(store=None, supplier=None, priority=None
 			continue
 
 		branches = branch_map.get(code, [])
+		lowest_br = min(branches, key=lambda b: b["avail_qty"], default=None)
+		lowest_label = lowest_br["label"] if lowest_br else "Kho trung tâm"
 		if store_filter_wh:
 			br = next((b for b in branches if b["warehouse"] == store_filter_wh), None)
 			focus_stock = flt(br["avail_qty"]) if br else 0.0
@@ -106,10 +108,9 @@ def build_replenishment_recommendations(store=None, supplier=None, priority=None
 			focus_label = wh_labels.get(store_filter_wh, store_filter_wh)
 		else:
 			focus_stock = it.stock
-			# Chọn kho có tồn thấp nhất để ưu tiên bổ sung
-			lowest_br = min(branches, key=lambda b: b["avail_qty"], default=None)
-			focus_wh = lowest_br["warehouse"] if lowest_br else central_wh
-			focus_label = lowest_br["label"] if lowest_br else "Kho trung tâm"
+			# Toàn hệ thống: nhập hàng NCC về Kho trung tâm (giữ lowest_label để tham khảo điều chuyển)
+			focus_wh = central_wh or (lowest_br["warehouse"] if lowest_br else "")
+			focus_label = "Kho trung tâm" if central_wh else lowest_label
 
 		recent_slice = (it.weekly or [])[-planner.RECENT_WEEKS :]
 		weeks_with_sales = sum(1 for w in recent_slice if flt(w) > 0)
@@ -209,6 +210,7 @@ def build_replenishment_recommendations(store=None, supplier=None, priority=None
 				"suggested_qty": round(suggested_qty, 2),
 				"target_warehouse": focus_wh,
 				"target_store_label": focus_label,
+				"lowest_store_label": lowest_label,
 				"branch_summary": branch_summary or "Chưa có tồn kho",
 				"supplier": sup,
 				"lead_time_days": lead,

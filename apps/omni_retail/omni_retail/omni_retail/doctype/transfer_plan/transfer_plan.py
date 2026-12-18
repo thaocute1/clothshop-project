@@ -1,3 +1,4 @@
+import json
 import math
 
 import frappe
@@ -425,3 +426,64 @@ def create_transfer_plan(source_purchase_receipt=None, source_purchase_plan=None
 	)
 	plan.insert(ignore_permissions=True)
 	return plan.name
+
+
+def _require_transfer_manager():
+	from omni_retail.constants import ROLE_STORE_MANAGER
+
+	roles = set(frappe.get_roles())
+	if frappe.session.user != "Administrator" and not roles.intersection({ROLE_WAREHOUSE_MANAGER, ROLE_STORE_MANAGER, "System Manager"}):
+		frappe.throw("Chỉ Quản trị / Quản lý kho mới được thao tác kế hoạch chuyển hàng.", frappe.PermissionError)
+
+
+@frappe.whitelist()
+def save_transfer_plan_items(plan_name, items_json):
+	"""Cập nhật số lượng chuyển thực tế (transfer_qty) trên Transfer Plan đang Nháp."""
+	_require_transfer_manager()
+	if not frappe.db.exists("Transfer Plan", plan_name):
+		frappe.throw("Không tìm thấy phiếu chuyển hàng.")
+	plan = frappe.get_doc("Transfer Plan", plan_name)
+	if plan.docstatus != 0:
+		frappe.throw("Chỉ chỉnh sửa được số lượng khi phiếu chuyển hàng đang ở trạng thái Nháp.")
+	updates = json.loads(items_json or "{}") if isinstance(items_json, str) else (items_json or {})
+	if isinstance(updates, list):
+		updates = {str(r.get("name")): r.get("transfer_qty") for r in updates}
+	for row in plan.items:
+		if row.name in updates:
+			row.transfer_qty = max(0.0, flt(updates[row.name]))
+	plan.flags.ignore_permissions = True
+	plan.save()
+	return {"name": plan.name, "docstatus": plan.docstatus}
+
+
+@frappe.whitelist()
+def submit_transfer_plan(plan_name, items_json=None):
+	"""Duyệt & ghi sổ Transfer Plan (tự sinh và Submit Stock Entry chuyển kho)."""
+	_require_transfer_manager()
+	if not frappe.db.exists("Transfer Plan", plan_name):
+		frappe.throw("Không tìm thấy phiếu chuyển hàng.")
+	if items_json:
+		save_transfer_plan_items(plan_name, items_json)
+	plan = frappe.get_doc("Transfer Plan", plan_name)
+	if plan.docstatus != 0:
+		frappe.throw("Phiếu chuyển hàng này không ở trạng thái Chờ duyệt (Nháp).")
+	plan.flags.ignore_permissions = True
+	plan.submit()
+	return {"name": plan.name, "docstatus": plan.docstatus, "stock_entry": plan.stock_entry or ""}
+
+
+@frappe.whitelist()
+def cancel_transfer_plan(plan_name):
+	"""Xóa phiếu Nháp hoặc Hủy phiếu đã ghi sổ (tự hủy Stock Entry liên kết)."""
+	_require_transfer_manager()
+	if not frappe.db.exists("Transfer Plan", plan_name):
+		frappe.throw("Không tìm thấy phiếu chuyển hàng.")
+	plan = frappe.get_doc("Transfer Plan", plan_name)
+	if plan.docstatus == 0:
+		frappe.delete_doc("Transfer Plan", plan.name, ignore_permissions=True)
+		return {"name": plan.name, "action": "deleted"}
+	if plan.docstatus == 1:
+		plan.flags.ignore_permissions = True
+		plan.cancel()
+		return {"name": plan.name, "action": "cancelled", "docstatus": 2}
+	frappe.throw("Phiếu chuyển hàng này đã bị hủy trước đó.")

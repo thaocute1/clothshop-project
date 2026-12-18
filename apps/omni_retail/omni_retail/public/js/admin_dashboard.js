@@ -40,7 +40,9 @@ frappe.ready(function () {
 		repEdits: {},
 		repSelected: {},
 		deliverySubtab: "dispatch",
+		dispatchStatusFilter: "all",
 		selectedDispatchSo: null,
+		expandChangeStoreSo: null,
 		reportType: "summary",
 		aiOpen: false,
 		aiHistory: [],
@@ -150,7 +152,9 @@ frappe.ready(function () {
 		$("#adm-export-xlsx-btn, #adm-export-pdf-btn").toggle(sec !== "stock-entry");
 		$("#purchase-plans").toggleClass("hidden", sec !== "replenishment");
 		$(".adm-panel").addClass("hidden");
-		$(`#panel-${sec}`).removeClass("hidden");
+		if (sec !== "replenishment") {
+			$(`#panel-${sec}`).removeClass("hidden");
+		}
 		$("[data-portal-nav]").removeClass("is-active");
 		$(`[data-portal-nav="${sec}"]`).addClass("is-active");
 		if (pushHash && window.location.hash !== `#${sec}`) {
@@ -160,6 +164,10 @@ frappe.ready(function () {
 	}
 
 	async function loadSection(sec) {
+		if (sec === "replenishment") {
+			$("#purchase-plans").trigger("plans:refresh");
+			return;
+		}
 		renderLoading(sec);
 		try {
 			if (sec === "dashboard") {
@@ -193,8 +201,10 @@ frappe.ready(function () {
 				state.cache.inventory = r.message || {};
 				renderInventory(state.cache.inventory);
 			} else if (sec === "stock-entry") {
-				const r = await frappe.call({ method: "omni_retail.admin_console.get_stock_transfers" });
-				state.cache.transfers = r.message || [];
+				const r = await frappe.call({ method: "omni_retail.admin_console.get_transfer_plans_module" });
+				const d = r.message || {};
+				state.cache.transferPlans = d.plans || [];
+				state.cache.transfers = d.stock_entries || [];
 				renderTransfers();
 			} else if (sec === "suppliers") {
 				const r = await frappe.call({
@@ -209,19 +219,6 @@ frappe.ready(function () {
 				});
 				state.cache.suppliers = r.message || {};
 				renderSuppliers(state.cache.suppliers);
-			} else if (sec === "replenishment") {
-				$("#purchase-plans").trigger("plans:refresh");
-				const r = await frappe.call({
-					method: "omni_retail.admin_console.get_ai_replenishment_module",
-					args: {
-						store: state.repStore || undefined,
-						supplier: state.repSupplier || undefined,
-						priority: state.repPriority || "all",
-						search: state.repSearch || "",
-					},
-				});
-				state.cache.replenishment = r.message || {};
-				renderReplenishment(state.cache.replenishment);
 			} else if (sec === "delivery") {
 				const r = await frappe.call({ method: "omni_retail.admin_console.get_delivery_cod_module", args: filterArgs() });
 				state.cache.delivery = r.message || {};
@@ -983,72 +980,231 @@ frappe.ready(function () {
 	}
 
 	// =========================================================================
-	// 4. RENDER KHO VẬN
+	// 4. RENDER YÊU CẦU CHUYỂN HÀNG (TRANSFER PLAN + LỊCH SỬ STOCK ENTRY)
 	// =========================================================================
 	function renderTransfers() {
-		const rows = state.cache.transfers;
-		const labels = ["Nháp", "Đã ghi sổ", "Đã hủy"];
+		const tab = state.transferTab || "plans";
+		const plans = state.cache.transferPlans || [];
+		const entries = state.cache.transfers || [];
+		const planLabels = ["Chờ duyệt (Nháp)", "Đã chuyển kho", "Đã hủy"];
+		const entryLabels = ["Nháp", "Đã ghi sổ", "Đã hủy"];
 		const tones = ["warning", "success", "danger"];
 		const query = (state.transferSearch || "").trim().toLowerCase();
 		const status = state.transferStatus || "";
-		const matches = rows.filter(r => {
-			if (status && String(r.status) !== status) return false;
-			return !query || r.name.toLowerCase().includes(query) || r.lines.some(l =>
-				[l.code, l.name, l.source, l.target].join(" ").toLowerCase().includes(query));
-		});
-		const pg = paginateArr(matches, state.transferPage, 10);
-		const warehouses = (r, key) => [...new Set(r.lines.map(l => l[key]).filter(Boolean))].join(", ") || "—";
-		const stats = [["Tổng phiếu", rows.length], ...labels.map((label, i) => [label, rows.filter(r => r.status === i).length])];
-		$("#panel-stock-entry").html(`
+
+		const tabBar = `
 			<div class="flex flex-wrap items-center justify-between gap-3">
-				<h2 class="text-xl font-extrabold m-0">Yêu cầu chuyển hàng</h2>
-				${IS_ADMIN ? '<a class="md-btn md-btn-secondary" href="/app/stock-entry">Tất cả phiếu kho ↗</a>' : ""}
-			</div>
-			<div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-				${stats.map(([label, count]) => `<div class="md-kpi-card">
-					<span class="md-kpi-label">${label}</span><strong class="md-kpi-value">${num(count)}</strong>
-				</div>`).join("")}
-			</div>
-			<div class="md-card p-4 sm:p-5 space-y-4">
-				<form id="transfer-filters" class="flex flex-wrap gap-3">
-					<input class="md-input flex-1 min-w-0 w-full" type="search" name="search" aria-label="Tìm phiếu chuyển hàng" placeholder="Mã phiếu, SKU, sản phẩm hoặc kho">
-					<select class="md-select" name="status" aria-label="Trạng thái phiếu">
-						<option value="">Tất cả trạng thái</option>
-						${labels.map((label, i) => `<option value="${i}">${label}</option>`).join("")}
-					</select>
-					<button class="md-btn md-btn-primary" type="submit">Tìm kiếm</button>
-					<button class="md-btn md-btn-secondary" type="reset">Xóa lọc</button>
-				</form>
-				<div class="md-table-wrap">
-					<table class="md-table">
-						<thead><tr><th>Mã phiếu</th><th>Ngày ghi sổ</th><th>Kho đi</th><th>Kho đến</th><th>Số SKU</th><th>Trạng thái</th></tr></thead>
-						<tbody>${pg.items.map((r, i) => `<tr>
-							<td><button type="button" class="transfer-toggle font-bold underline underline-offset-4 whitespace-nowrap" aria-expanded="false" aria-controls="transfer-lines-${i}">${esc(r.name)}</button></td>
-							<td class="whitespace-nowrap">${esc(r.date)}</td>
-							<td>${esc(warehouses(r, "source"))}</td><td>${esc(warehouses(r, "target"))}</td>
-							<td>${new Set(r.lines.map(l => l.code)).size}</td>
-							<td><span class="md-badge md-badge-${tones[r.status]}">${labels[r.status]}</span></td>
-						</tr>
-						<tr id="transfer-lines-${i}" hidden><td colspan="6">
-							<div class="flex justify-between items-center mb-3">
-								<strong>Chi tiết ${esc(r.name)}</strong>
-								${IS_ADMIN ? `<a class="md-btn md-btn-sm md-btn-secondary" href="/app/stock-entry/${encodeURIComponent(r.name)}">Mở phiếu gốc ↗</a>` : ""}
-							</div>
-							<div class="md-table-wrap max-h-96"><table class="md-table">
-								<thead><tr><th>SKU</th><th>Sản phẩm</th><th>Kho đi</th><th>Kho đến</th><th class="text-right">Số lượng</th></tr></thead>
-								<tbody>${r.lines.map(l => `<tr><td>${esc(l.code)}</td><td>${esc(l.name)}</td>
-									<td>${esc(l.source)}</td><td>${esc(l.target)}</td>
-									<td class="text-right whitespace-nowrap font-bold">${Number(l.qty).toLocaleString("vi-VN")} ${esc(l.uom)}</td></tr>`).join("")}</tbody>
-							</table></div>
-						</td></tr>`).join("") || '<tr><td colspan="6" class="text-center">Không có phiếu chuyển hàng phù hợp.</td></tr>'}</tbody>
-					</table>
+				<div>
+					<h2 class="text-xl font-extrabold m-0">Yêu cầu chuyển hàng</h2>
+					<p class="md-kpi-meta mt-1">Lập đề xuất điều chuyển từ Kho trung tâm về các chi nhánh, chỉnh sửa số lượng, duyệt &amp; ghi sổ chuyển kho</p>
 				</div>
-				${pagerHtml("transferPage", pg)}
-			</div>`);
+				<div class="flex flex-wrap gap-2">
+					<button type="button" id="trf-create-btn" class="md-btn md-btn-primary">+ Tạo đề xuất chuyển hàng</button>
+				</div>
+			</div>
+			<div class="flex flex-wrap gap-2">
+				<button type="button" class="trf-subtab md-btn md-btn-sm ${tab === "plans" ? "md-btn-primary" : "md-btn-secondary"}" data-trf-tab="plans">Kế hoạch chuyển hàng (${plans.length})</button>
+				<button type="button" class="trf-subtab md-btn md-btn-sm ${tab === "entries" ? "md-btn-primary" : "md-btn-secondary"}" data-trf-tab="entries">Lịch sử phiếu kho (${entries.length})</button>
+			</div>`;
+
+		if (tab === "plans") {
+			const matches = plans.filter((p) => {
+				if (status && String(p.status) !== status) return false;
+				return !query || p.name.toLowerCase().includes(query)
+					|| (p.stock_entry || "").toLowerCase().includes(query)
+					|| (p.source_purchase_plan || "").toLowerCase().includes(query)
+					|| p.lines.some((l) => [l.code, l.item_name, l.to_label, l.batch_no].join(" ").toLowerCase().includes(query));
+			});
+			const pg = paginateArr(matches, state.transferPage, 10);
+			const stats = [
+				["Tổng kế hoạch", plans.length],
+				["Chờ duyệt", plans.filter((p) => p.status === 0).length],
+				["Đã chuyển kho", plans.filter((p) => p.status === 1).length],
+				["Đã hủy", plans.filter((p) => p.status === 2).length],
+			];
+			const openPlan = state.selectedTransferPlan ? plans.find((p) => p.name === state.selectedTransferPlan) : null;
+
+			$("#panel-stock-entry").html(`
+				${tabBar}
+				<div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+					${stats.map(([label, count]) => `<div class="md-kpi-card">
+						<span class="md-kpi-label">${label}</span><strong class="md-kpi-value">${num(count)}</strong>
+					</div>`).join("")}
+				</div>
+				<div class="md-card p-4 sm:p-5 space-y-4">
+					<form id="transfer-filters" class="flex flex-wrap gap-3">
+						<input class="md-input flex-1 min-w-0 w-full" type="search" name="search" aria-label="Tìm kế hoạch chuyển hàng" placeholder="Mã phiếu TRF, SKU, sản phẩm, chi nhánh nhận hoặc mã phiếu kho">
+						<select class="md-select" name="status" aria-label="Trạng thái kế hoạch">
+							<option value="">Tất cả trạng thái</option>
+							${planLabels.map((label, i) => `<option value="${i}">${label}</option>`).join("")}
+						</select>
+						<button class="md-btn md-btn-primary" type="submit">Tìm kiếm</button>
+						<button class="md-btn md-btn-secondary" type="reset">Xóa lọc</button>
+					</form>
+					<div class="md-table-wrap">
+						<table class="md-table">
+							<thead>
+								<tr>
+									<th>Mã kế hoạch</th>
+									<th>Ngày lập</th>
+									<th>Kho xuất</th>
+									<th>Chi nhánh nhận</th>
+									<th class="text-right">SL chuyển</th>
+									<th>Phiếu kho</th>
+									<th>Trạng thái</th>
+								</tr>
+							</thead>
+							<tbody>
+								${pg.items.map((p) => `<tr class="${state.selectedTransferPlan === p.name ? "bg-[#FAF7F2]" : ""}">
+									<td><button type="button" class="trf-plan-open font-bold underline underline-offset-4 whitespace-nowrap text-[#1B2A4A]" data-plan="${esc(p.name)}">${esc(p.name)}</button></td>
+									<td class="whitespace-nowrap">${esc(p.date)}</td>
+									<td>${esc(p.central_label)}</td>
+									<td>${esc((p.target_labels || []).join(", ") || "—")}</td>
+									<td class="text-right font-bold tabular-nums">${num(p.total_qty)} SP <span class="md-kpi-meta">(${p.sku_count} SKU)</span></td>
+									<td class="whitespace-nowrap text-xs">${p.stock_entry ? `<span class="font-bold text-[#1B2A4A]">${esc(p.stock_entry)}</span>` : "—"}</td>
+									<td><span class="md-badge md-badge-${tones[p.status]}">${planLabels[p.status]}</span></td>
+								</tr>`).join("") || '<tr><td colspan="7" class="text-center py-6 text-[#5A657C]">Không có kế hoạch chuyển hàng phù hợp.</td></tr>'}
+							</tbody>
+						</table>
+					</div>
+					${pagerHtml("transferPage", pg)}
+
+					${openPlan ? (() => {
+						const editable = openPlan.status === 0;
+						return `<div class="md-card-subtle p-4 space-y-4">
+							<div class="flex flex-wrap justify-between items-start gap-3 pb-3 border-b border-[#E5DDD2]">
+								<div class="space-y-1">
+									<div class="flex flex-wrap items-center gap-2">
+										<strong class="text-base text-[#1B2A4A]">${esc(openPlan.name)}</strong>
+										<span class="md-badge md-badge-${tones[openPlan.status]}">${planLabels[openPlan.status]}</span>
+										<span class="text-xs text-[#5A657C]">${openPlan.lines.length} dòng điều chuyển</span>
+									</div>
+									<div class="text-xs text-[#5A657C] flex flex-wrap gap-x-4 gap-y-1">
+										<span>Ngày: <b>${esc(openPlan.date)}</b></span>
+										<span>Kho xuất: <b>${esc(openPlan.central_label)}</b></span>
+										${openPlan.coverage_days ? `<span>Phủ tồn: <b>${openPlan.coverage_days} ngày</b></span>` : ""}
+										${openPlan.source_purchase_plan ? `<span>Kế hoạch mua: <b>${esc(openPlan.source_purchase_plan)}</b></span>` : ""}
+										${openPlan.stock_entry ? `<span>Phiếu kho: <b>${esc(openPlan.stock_entry)}</b></span>` : ""}
+										<span>Tổng SL chuyển: <b id="trf-detail-total" class="text-[#1B2A4A]">${num(openPlan.total_qty)} SP</b></span>
+									</div>
+								</div>
+								<div class="flex flex-wrap gap-2">
+									${editable ? `
+										<button type="button" id="trf-save-qty" class="md-btn md-btn-sm md-btn-secondary" data-plan="${esc(openPlan.name)}">Lưu số lượng</button>
+										<button type="button" id="trf-submit" class="md-btn md-btn-sm md-btn-success" data-plan="${esc(openPlan.name)}">Duyệt &amp; chuyển kho</button>
+										<button type="button" id="trf-cancel" class="md-btn md-btn-sm md-btn-danger-outline" data-plan="${esc(openPlan.name)}" data-docstatus="0">Xóa nháp</button>
+									` : ""}
+									${openPlan.status === 1 ? `
+										<button type="button" id="trf-cancel" class="md-btn md-btn-sm md-btn-danger-outline" data-plan="${esc(openPlan.name)}" data-docstatus="1">Hủy phiếu chuyển</button>
+									` : ""}
+									<button type="button" id="trf-detail-close" class="md-btn md-btn-sm md-btn-secondary">Đóng chi tiết</button>
+								</div>
+							</div>
+							<div class="md-table-wrap max-h-[420px]">
+								<table class="md-table">
+									<thead>
+										<tr>
+											<th>Sản phẩm</th>
+											<th>Chi nhánh nhận</th>
+											<th class="text-right">Tồn CN</th>
+											<th class="text-right">Mục tiêu</th>
+											<th class="text-right">Đề xuất</th>
+											<th class="text-right">SL chuyển</th>
+										</tr>
+									</thead>
+									<tbody>
+										${openPlan.lines.map((l) => `<tr>
+											<td>
+												<div class="font-bold text-[#1B2A4A]">${esc(l.item_name)}</div>
+												<div class="md-kpi-meta">${esc(l.code)}${l.batch_no ? ` · Lô: ${esc(l.batch_no)}` : ""}${l.reason ? ` · ${esc(l.reason)}` : ""}</div>
+											</td>
+											<td>
+												<div class="font-semibold">${esc(l.to_label)}</div>
+												${l.distance_km != null ? `<div class="md-kpi-meta">~${l.distance_km} km</div>` : ""}
+											</td>
+											<td class="text-right tabular-nums">${num(l.current_qty)}</td>
+											<td class="text-right tabular-nums">${num(l.target_qty)}</td>
+											<td class="text-right tabular-nums">${num(l.suggested_qty)}</td>
+											<td class="text-right tabular-nums">
+												${editable
+													? `<input type="number" min="0" step="1" class="trf-qty-inp md-input w-20 text-right tabular-nums" data-row="${esc(l.name)}" value="${Number(l.transfer_qty || 0)}" aria-label="SL chuyển ${esc(l.code)}">`
+													: `<b>${num(l.transfer_qty)}</b>`}
+											</td>
+										</tr>`).join("")}
+									</tbody>
+								</table>
+							</div>
+						</div>`;
+					})() : ""}
+				</div>`);
+		} else {
+			const matches = entries.filter((r) => {
+				if (status && String(r.status) !== status) return false;
+				return !query || r.name.toLowerCase().includes(query) || r.lines.some((l) =>
+					[l.code, l.name, l.source, l.target].join(" ").toLowerCase().includes(query));
+			});
+			const pg = paginateArr(matches, state.transferPage, 10);
+			const warehouses = (r, key) => [...new Set(r.lines.map((l) => l[key]).filter(Boolean))].join(", ") || "—";
+			const stats = [["Tổng phiếu kho", entries.length], ...entryLabels.map((label, i) => [label, entries.filter((r) => r.status === i).length])];
+			$("#panel-stock-entry").html(`
+				${tabBar}
+				<div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+					${stats.map(([label, count]) => `<div class="md-kpi-card">
+						<span class="md-kpi-label">${label}</span><strong class="md-kpi-value">${num(count)}</strong>
+					</div>`).join("")}
+				</div>
+				<div class="md-card p-4 sm:p-5 space-y-4">
+					<form id="transfer-filters" class="flex flex-wrap gap-3">
+						<input class="md-input flex-1 min-w-0 w-full" type="search" name="search" aria-label="Tìm phiếu chuyển kho" placeholder="Mã phiếu kho, SKU, sản phẩm hoặc kho">
+						<select class="md-select" name="status" aria-label="Trạng thái phiếu">
+							<option value="">Tất cả trạng thái</option>
+							${entryLabels.map((label, i) => `<option value="${i}">${label}</option>`).join("")}
+						</select>
+						<button class="md-btn md-btn-primary" type="submit">Tìm kiếm</button>
+						<button class="md-btn md-btn-secondary" type="reset">Xóa lọc</button>
+					</form>
+					<div class="md-table-wrap">
+						<table class="md-table">
+							<thead><tr><th>Mã phiếu kho</th><th>Ngày ghi sổ</th><th>Kho đi</th><th>Kho đến</th><th>Số SKU</th><th>Trạng thái</th></tr></thead>
+							<tbody>${pg.items.map((r, i) => `<tr>
+								<td><button type="button" class="transfer-toggle font-bold underline underline-offset-4 whitespace-nowrap" aria-expanded="false" aria-controls="transfer-lines-${i}">${esc(r.name)}</button></td>
+								<td class="whitespace-nowrap">${esc(r.date)}</td>
+								<td>${esc(warehouses(r, "source"))}</td><td>${esc(warehouses(r, "target"))}</td>
+								<td>${new Set(r.lines.map((l) => l.code)).size}</td>
+								<td><span class="md-badge md-badge-${tones[r.status]}">${entryLabels[r.status]}</span></td>
+							</tr>
+							<tr id="transfer-lines-${i}" hidden><td colspan="6">
+								<div class="mb-2 font-bold text-[#1B2A4A]">Chi tiết ${esc(r.name)}</div>
+								<div class="md-table-wrap max-h-96"><table class="md-table">
+									<thead><tr><th>SKU</th><th>Sản phẩm</th><th>Kho đi</th><th>Kho đến</th><th class="text-right">Số lượng</th></tr></thead>
+									<tbody>${r.lines.map((l) => `<tr><td>${esc(l.code)}</td><td>${esc(l.name)}</td>
+										<td>${esc(l.source)}</td><td>${esc(l.target)}</td>
+										<td class="text-right whitespace-nowrap font-bold">${Number(l.qty).toLocaleString("vi-VN")} ${esc(l.uom)}</td></tr>`).join("")}</tbody>
+								</table></div>
+							</td></tr>`).join("") || '<tr><td colspan="6" class="text-center">Không có phiếu chuyển kho phù hợp.</td></tr>'}</tbody>
+						</table>
+					</div>
+					${pagerHtml("transferPage", pg)}
+				</div>`);
+		}
 		$("#transfer-filters [name=search]").val(state.transferSearch || "");
 		$("#transfer-filters [name=status]").val(status);
 	}
 
+	function collectTransferEdits() {
+		const edits = {};
+		$("#panel-stock-entry .trf-qty-inp").each(function () {
+			edits[this.dataset.row] = Math.max(0, Number(this.value || 0));
+		});
+		return edits;
+	}
+
+	$root.on("click", ".trf-subtab", function () {
+		state.transferTab = $(this).data("trf-tab") || "plans";
+		state.transferPage = 1;
+		state.transferStatus = "";
+		renderTransfers();
+	});
 	$root.on("submit reset", "#transfer-filters", function (e) {
 		e.preventDefault();
 		state.transferSearch = e.type === "reset" ? "" : this.elements.search.value.trim();
@@ -1060,6 +1216,82 @@ frappe.ready(function () {
 		const lines = document.getElementById(this.getAttribute("aria-controls"));
 		lines.hidden = !lines.hidden;
 		this.setAttribute("aria-expanded", String(!lines.hidden));
+	});
+	$root.on("click", ".trf-plan-open", function () {
+		state.selectedTransferPlan = $(this).data("plan");
+		renderTransfers();
+	});
+	$root.on("click", "#trf-detail-close", function () {
+		state.selectedTransferPlan = "";
+		renderTransfers();
+	});
+	$root.on("input", ".trf-qty-inp", function () {
+		let total = 0;
+		$("#panel-stock-entry .trf-qty-inp").each(function () {
+			total += Math.max(0, Number(this.value || 0));
+		});
+		$("#trf-detail-total").text(`${num(total)} SP`);
+	});
+	$root.on("click", "#trf-create-btn", function () {
+		frappe.confirm("Tạo đề xuất chuyển hàng mới từ Kho trung tâm về các chi nhánh theo tồn kho và tốc độ bán?", () => {
+			frappe.call({
+				method: "omni_retail.omni_retail.doctype.transfer_plan.transfer_plan.create_transfer_plan",
+				freeze: true,
+				freeze_message: "Đang tính toán đề xuất phân bổ kho…",
+			}).then((r) => {
+				const planName = r.message || "";
+				state.transferTab = "plans";
+				state.selectedTransferPlan = planName;
+				frappe.show_alert({ message: `Đã tạo đề xuất chuyển hàng ${planName}`, indicator: "green" });
+				loadSection("stock-entry");
+			}).catch(showErr);
+		});
+	});
+	$root.on("click", "#trf-save-qty", function () {
+		const planName = $(this).data("plan");
+		frappe.call({
+			method: "omni_retail.omni_retail.doctype.transfer_plan.transfer_plan.save_transfer_plan_items",
+			args: { plan_name: planName, items_json: JSON.stringify(collectTransferEdits()) },
+			freeze: true,
+			freeze_message: "Đang lưu số lượng chuyển…",
+		}).then(() => {
+			frappe.show_alert({ message: "Đã lưu số lượng chuyển hàng", indicator: "green" });
+			loadSection("stock-entry");
+		}).catch(showErr);
+	});
+	$root.on("click", "#trf-submit", function () {
+		const planName = $(this).data("plan");
+		const edits = collectTransferEdits();
+		frappe.confirm(`Duyệt và ghi sổ chuyển kho cho ${planName}? Hệ thống sẽ tự tạo phiếu chuyển kho (Stock Entry).`, () => {
+			frappe.call({
+				method: "omni_retail.omni_retail.doctype.transfer_plan.transfer_plan.submit_transfer_plan",
+				args: { plan_name: planName, items_json: JSON.stringify(edits) },
+				freeze: true,
+				freeze_message: "Đang ghi sổ chuyển kho…",
+			}).then((r) => {
+				const se = (r.message && r.message.stock_entry) || "";
+				frappe.show_alert({ message: `Đã chuyển kho thành công${se ? ` (${se})` : ""}`, indicator: "green" });
+				loadSection("stock-entry");
+			}).catch(showErr);
+		});
+	});
+	$root.on("click", "#trf-cancel", function () {
+		const planName = $(this).data("plan");
+		const isDraft = Number($(this).data("docstatus")) === 0;
+		frappe.confirm(
+			isDraft ? `Xóa phiếu nháp ${planName}?` : `Hủy phiếu chuyển hàng ${planName} và hoàn tác phiếu kho liên kết?`,
+			() => {
+				frappe.call({
+					method: "omni_retail.omni_retail.doctype.transfer_plan.transfer_plan.cancel_transfer_plan",
+					args: { plan_name: planName },
+					freeze: true,
+				}).then(() => {
+					if (isDraft) state.selectedTransferPlan = "";
+					frappe.show_alert({ message: isDraft ? "Đã xóa phiếu nháp" : "Đã hủy phiếu chuyển hàng", indicator: "orange" });
+					loadSection("stock-entry");
+				}).catch(showErr);
+			}
+		);
 	});
 
 	function renderInventory(d) {
@@ -1276,8 +1508,8 @@ frappe.ready(function () {
 		$("#panel-replenishment").html(`
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<div>
-					<h2 class="text-xl font-extrabold">Đề xuất nhập hàng AI</h2>
-					<p class="md-kpi-meta mt-1">Cập nhật ${esc(d.as_of)} · Dự báo cho ${num(d.cover_days || 30)} ngày và thời gian giao hàng</p>
+					<h2 class="text-xl font-extrabold">Đề xuất nhập hàng AI theo SKU</h2>
+					<p class="md-kpi-meta mt-1">Tra cứu nhanh từng SKU &amp; tạo nhanh PO nháp · Cập nhật ${esc(d.as_of)} · Dự báo cho ${num(d.cover_days || 30)} ngày và thời gian giao hàng</p>
 				</div>
 				<button type="button" id="rep-create-po-btn" class="md-btn md-btn-primary">Tạo đơn nháp</button>
 			</div>
@@ -1337,7 +1569,7 @@ frappe.ready(function () {
 								const checked = state.repSelected[r.item_code] !== undefined ? state.repSelected[r.item_code] : (r.priority === "Khẩn cấp" || r.priority === "Cao");
 								return `<tr class="border-b border-[#E5DDD2]">
 									<td class="py-2.5"><input type="checkbox" class="rep-row-chk" aria-label="Chọn ${esc(r.item_code)}" data-code="${esc(r.item_code)}" ${checked ? "checked" : ""}></td>
-									<td class="py-2.5"><div class="font-bold text-[#1B2A4A]">${esc(r.item_name)}</div><div class="text-xs text-[#5A657C]">${esc(r.item_code)} · Thiếu nhất: <b>${esc(r.target_store_label)}</b></div></td>
+									<td class="py-2.5"><div class="font-bold text-[#1B2A4A]">${esc(r.item_name)}</div><div class="text-xs text-[#5A657C]">${esc(r.item_code)} · Kho nhận: <b>${esc(r.target_store_label)}</b>${r.lowest_store_label && r.lowest_store_label !== r.target_store_label ? ` · Thiếu nhất: <b>${esc(r.lowest_store_label)}</b>` : ""}</div></td>
 									<td class="py-2.5 text-right cs-num"><div class="font-extrabold">${num(r.current_stock)} SP</div><div class="text-[11px] text-[#5A657C]">Đang về PO: ${num(r.on_order)}</div></td>
 									<td class="py-2.5 text-right cs-num"><div class="font-bold text-[#1B2A4A]">${r.forecast_demand} SP</div><div class="text-[11px] text-[#5A657C]">~${r.daily_rate}/ngày (x${r.seasonal_factor})</div></td>
 									<td class="py-2.5 text-right"><input type="number" aria-label="Số lượng nhập ${esc(r.item_code)}" min="0" step="1" class="rep-qty-inp md-input w-20 text-right cs-num" data-code="${esc(r.item_code)}" value="${qtyVal}"></td>
@@ -1374,10 +1606,212 @@ frappe.ready(function () {
 		const codSum = d.cod_summary || {};
 		const sc = d.status_counts || {};
 
-		if (dispatch.length && (!state.selectedDispatchSo || !dispatch.some((x) => x.name === state.selectedDispatchSo))) {
-			state.selectedDispatchSo = dispatch[0].name;
+		const isPendingSt = (st) => st === "Chờ xác nhận";
+		const isProcessingSt = (st) => st === "Đang xử lý";
+		const isReadySt = (st) => st === "Sẵn sàng giao hàng" || st === "Sẵn sàng nhận tại điểm bán";
+
+		const cntPending = dispatch.filter((o) => isPendingSt(o.status)).length;
+		const cntProcessing = dispatch.filter((o) => isProcessingSt(o.status)).length;
+		const cntReady = dispatch.filter((o) => isReadySt(o.status)).length;
+
+		const filterKey = state.dispatchStatusFilter || "all";
+		const filteredDispatch = dispatch.filter((o) => {
+			if (filterKey === "pending") return isPendingSt(o.status);
+			if (filterKey === "processing") return isProcessingSt(o.status);
+			if (filterKey === "ready") return isReadySt(o.status);
+			return true;
+		});
+
+		if (filteredDispatch.length && (!state.selectedDispatchSo || !filteredDispatch.some((x) => x.name === state.selectedDispatchSo))) {
+			state.selectedDispatchSo = filteredDispatch[0].name;
 		}
-		const activeOrder = dispatch.find((x) => x.name === state.selectedDispatchSo) || dispatch[0] || null;
+		const activeOrder = filteredDispatch.find((x) => x.name === state.selectedDispatchSo) || filteredDispatch[0] || null;
+
+		const activeIsReady = activeOrder ? isReadySt(activeOrder.status) : false;
+		const showStorePicker = activeOrder ? (!activeIsReady || state.expandChangeStoreSo === activeOrder.name) : false;
+
+		const filterPills = [
+			{ key: "all", label: "Tất cả", count: dispatch.length, activeCls: "bg-[#1B2A4A] text-white border-[#1B2A4A]", idleCls: "bg-white text-[#1B2A4A] border-[#D4C8B8] hover:bg-[#FAF7F2]" },
+			{ key: "pending", label: "Chờ xác nhận", count: cntPending, activeCls: "bg-[#C98A2E] text-white border-[#C98A2E]", idleCls: "bg-[#FEF7E8] text-[#9A6716] border-[#F0D59E] hover:bg-[#FDECC8]" },
+			{ key: "processing", label: "Đang xử lý", count: cntProcessing, activeCls: "bg-[#C86446] text-white border-[#C86446]", idleCls: "bg-[#FDF1EC] text-[#A84A2F] border-[#EFC7B8] hover:bg-[#FAE3D9]" },
+			{ key: "ready", label: "Sẵn sàng giao", count: cntReady, activeCls: "bg-[#2E7D5B] text-white border-[#2E7D5B]", idleCls: "bg-[#EBF5F0] text-[#216145] border-[#B4DFCA] hover:bg-[#D9EFE4]" },
+		];
+
+		function renderStoreCards(order) {
+			return `<div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+				${(order.stores || []).map((st) => {
+					const isAssigned = order.assigned_store === st.store_name;
+					const isEnough = st.stock_status === "enough";
+					return `<div class="p-3 rounded-xl border bg-white flex flex-col justify-between ${isAssigned ? "border-[#2E7D5B] ring-1 ring-[#2E7D5B]/30" : isEnough ? "border-[#9AD0B7]" : "border-[#E7BEBE]"}">
+						<div>
+							<div class="flex items-start justify-between gap-1">
+								<div class="font-bold text-sm text-[#1B2A4A]">${esc(st.display_name)}</div>
+								${st.is_recommended ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#EBF5F0] text-[#2E7D5B] shrink-0">Gợi ý GPS</span>' : ""}
+							</div>
+							<div class="text-xs mt-1 ${isEnough ? "text-[#2E7D5B]" : "text-[#C24141]"} font-semibold">
+								${st.distance_km != null ? `<span class="text-[#1B2A4A] font-bold">${st.distance_km} km</span> · ` : ""}${esc(st.stock_label)}
+							</div>
+						</div>
+						<button type="button" class="adm-assign-store cs-btn cs-btn-sm mt-2.5 w-full ${isAssigned ? "cs-btn-success" : "cs-btn-outline"}" data-so="${esc(order.name)}" data-store="${esc(st.store_name)}" data-reason="${esc(st.routing_reason)}">
+							${isAssigned ? "✓ Đã chọn chi nhánh" : "Chọn chi nhánh"}
+						</button>
+					</div>`;
+				}).join("")}
+			</div>`;
+		}
+
+		function renderOrderLogs(order) {
+			const logs = order.status_logs || [];
+			const dotCls = (toSt) => {
+				if (isReadySt(toSt)) return "bg-[#2E7D5B]";
+				if (isProcessingSt(toSt)) return "bg-[#C86446]";
+				if (isPendingSt(toSt)) return "bg-[#C98A2E]";
+				return "bg-[#1B2A4A]";
+			};
+			return `<div class="pt-3 border-t border-[#E5DDD2] space-y-2">
+				<div class="flex items-center justify-between">
+					<span class="text-xs font-bold uppercase tracking-wider text-[#5A657C]">Lịch sử xác nhận &amp; sẵn sàng giao</span>
+					<span class="text-[11px] text-[#5A657C]">${logs.length} mốc ghi nhận</span>
+				</div>
+				${!logs.length
+					? '<div class="text-xs text-[#5A657C] italic bg-white/80 border border-dashed border-[#D4C8B8] rounded-lg px-3 py-2">Chưa có lịch sử xác nhận. Bấm «Xác nhận &amp; Chuyển sẵn sàng giao» ở Bước 1 để ghi nhận.</div>'
+					: `<div class="space-y-2 bg-white rounded-xl border border-[#E5DDD2] p-3">
+						${logs.map((lg) => `<div class="flex items-start gap-2.5 text-xs">
+							<span class="w-2.5 h-2.5 rounded-full mt-1 shrink-0 ${dotCls(lg.to_status)}"></span>
+							<div class="min-w-0 flex-1">
+								<div class="flex flex-wrap items-center justify-between gap-1">
+									<div class="font-bold text-[#1B2A4A]">
+										${lg.from_status ? `<span class="text-[#5A657C] font-normal">${esc(lg.from_status)}</span> → ` : ""}<span>${esc(lg.to_status)}</span>
+									</div>
+									<span class="text-[11px] text-[#5A657C] md-num">${esc(lg.log_time)}</span>
+								</div>
+								<div class="text-[#5A657C] mt-0.5">
+									Người thực hiện: <b class="text-[#1B2A4A]">${esc(lg.actor_name)}</b>${lg.note ? ` · ${esc(lg.note)}` : ""}
+								</div>
+							</div>
+						</div>`).join("")}
+					</div>`}
+			</div>`;
+		}
+
+		function renderRightPanel(order) {
+			if (!order) {
+				return '<div class="md-empty-state"><span class="text-[#5A657C]">Không có đơn nào trong nhóm trạng thái đang lọc.</span></div>';
+			}
+			const assignedStoreObj = (order.stores || []).find((st) => st.store_name === order.assigned_store) || null;
+			const recommendedStore = (order.stores || []).find((st) => st.is_recommended && st.stock_status === "enough")
+				|| (order.stores || []).find((st) => st.stock_status === "enough")
+				|| null;
+			const branchShippers = order.assigned_store
+				? shippers.filter((sp) => !sp.retail_store || sp.retail_store === order.assigned_store)
+				: shippers;
+			const shipperOpts = branchShippers.length ? branchShippers : shippers;
+
+			return `<div class="p-4 rounded-xl border border-[#E5DDD2] bg-[#FAF7F2] space-y-4">
+				<!-- Header đơn hàng -->
+				<div class="flex flex-wrap items-start justify-between gap-2 border-b border-[#E5DDD2] pb-3">
+					<div>
+						<div class="flex flex-wrap items-center gap-2">
+							<h4 class="text-lg font-extrabold text-[#1B2A4A] m-0">${esc(order.customer_name)}</h4>
+							<span class="md-badge md-badge-navy md-num">${esc(order.name)}</span>
+							${statusBadgeHtml(order.status)}
+						</div>
+						<div class="text-sm text-[#5A657C] mt-1">${esc(order.customer_address)}</div>
+					</div>
+					<div class="text-xl font-extrabold text-[#C86446] md-num">${money(order.grand_total)}</div>
+				</div>
+
+				<!-- Thanh tiến độ 2 bước -->
+				<div class="grid grid-cols-2 gap-2">
+					<div class="px-3 py-2 rounded-lg border text-xs font-bold flex items-center gap-2 ${activeIsReady ? "bg-[#EBF5F0] border-[#9AD0B7] text-[#216145]" : "bg-[#1B2A4A] border-[#1B2A4A] text-white"}">
+						<span class="w-5 h-5 rounded-full flex items-center justify-center text-[11px] ${activeIsReady ? "bg-[#2E7D5B] text-white" : "bg-white text-[#1B2A4A]"}">${activeIsReady ? "✓" : "1"}</span>
+						<span>1. Xác nhận &amp; Chia chi nhánh</span>
+					</div>
+					<div class="px-3 py-2 rounded-lg border text-xs font-bold flex items-center gap-2 ${activeIsReady ? "bg-[#1B2A4A] border-[#1B2A4A] text-white" : "bg-white border-[#E5DDD2] text-[#8B95A7]"}">
+						<span class="w-5 h-5 rounded-full flex items-center justify-center text-[11px] ${activeIsReady ? "bg-white text-[#1B2A4A]" : "bg-[#E5DDD2] text-[#5A657C]"}">2</span>
+						<span>2. Bàn giao Shipper / GHN</span>
+					</div>
+				</div>
+
+				<!-- BƯỚC 1: Xác nhận & Chia chi nhánh -->
+				${!activeIsReady ? `
+					<div class="space-y-2.5">
+						<div class="text-xs font-bold uppercase tracking-wider text-[#5A657C]">Bước 1 · Chọn chi nhánh xử lý &amp; xác nhận đơn</div>
+						${renderStoreCards(order)}
+						<div class="p-3 rounded-xl bg-white border border-[#D4C8B8] flex flex-wrap items-center justify-between gap-2">
+							<div class="text-xs text-[#5A657C]">
+								${order.assigned_store
+									? `Đã chọn chi nhánh <b class="text-[#1B2A4A]">${esc(assignedStoreObj ? assignedStoreObj.display_name : order.assigned_store)}</b>. Bấm xác nhận để chuyển sang <b class="text-[#2E7D5B]">Sẵn sàng giao hàng</b>.`
+									: recommendedStore
+										? `Chưa chia chi nhánh — có thể chọn ở trên hoặc bấm xác nhận để tự chia về <b class="text-[#1B2A4A]">${esc(recommendedStore.display_name)}</b>.`
+										: "Vui lòng chọn chi nhánh đủ hàng ở trên trước khi xác nhận."}
+							</div>
+							<button type="button" class="adm-confirm-ready cs-btn cs-btn-sm cs-btn-success shrink-0"
+								data-so="${esc(order.name)}"
+								data-store="${esc(order.assigned_store || (recommendedStore ? recommendedStore.store_name : ""))}"
+								data-reason="${esc(recommendedStore ? recommendedStore.routing_reason : "")}">
+								✓ Xác nhận &amp; Sẵn sàng giao
+							</button>
+						</div>
+					</div>
+				` : `
+					<div class="space-y-2">
+						<div class="px-3.5 py-2.5 rounded-xl bg-[#EBF5F0] border border-[#9AD0B7] flex flex-wrap items-center justify-between gap-2">
+							<div class="text-xs text-[#216145]">
+								<b>✓ Đã xác nhận &amp; chia chi nhánh:</b>
+								<span class="font-extrabold text-[#1B2A4A]">${esc(assignedStoreObj ? assignedStoreObj.display_name : (order.assigned_store || "Chưa gán"))}</span>
+								${assignedStoreObj ? ` · ${assignedStoreObj.distance_km != null ? `${assignedStoreObj.distance_km} km · ` : ""}${esc(assignedStoreObj.stock_label)}` : ""}
+							</div>
+							<button type="button" class="adm-toggle-change-store px-2.5 py-1 rounded-lg text-xs font-bold border border-[#9AD0B7] bg-white text-[#216145] hover:bg-[#D9EFE4]" data-so="${esc(order.name)}">
+								${showStorePicker ? "Thu gọn" : "Đổi chi nhánh"}
+							</button>
+						</div>
+						${showStorePicker ? renderStoreCards(order) : ""}
+					</div>
+				`}
+
+				<!-- BƯỚC 2: Bàn giao Shipper / Đẩy đơn GHN -->
+				${!activeIsReady ? `
+					<div class="pt-3 border-t border-[#E5DDD2] space-y-2 opacity-60">
+						<div class="text-xs font-bold uppercase tracking-wider text-[#5A657C]">Bước 2 · Bàn giao vận chuyển (Đang khóa)</div>
+						<div class="p-3 rounded-xl bg-white/70 border border-dashed border-[#D4C8B8] text-xs text-[#5A657C]">
+							Hoàn tất <b>Xác nhận &amp; Sẵn sàng giao</b> ở Bước 1 để mở khóa gán Shipper nội bộ hoặc đẩy đơn sang Giao Hàng Nhanh (GHN).
+						</div>
+					</div>
+				` : order.is_home && order.assigned_store ? `
+					<div class="pt-3 border-t border-[#E5DDD2] space-y-3">
+						<div class="text-xs font-bold uppercase tracking-wider text-[#5A657C]">Bước 2 · Chọn kênh giao hàng</div>
+						<div class="p-3 rounded-xl bg-white border border-[#D4C8B8] space-y-2">
+							<div class="text-xs font-bold text-[#1B2A4A]">Cách 1: Shipper nội bộ chi nhánh</div>
+							<div class="flex flex-wrap items-center gap-2">
+								<select class="adm-shipper-sel md-select flex-1 min-w-[200px]" data-so="${esc(order.name)}">
+									<option value="">-- Chọn nhân viên giao --</option>
+									${shipperOpts.map((sp) => `<option value="${esc(sp.user)}" ${order.shipper_name === sp.user ? "selected" : ""}>${esc(sp.full_name)} (Đang giao ${sp.active_deliveries})</option>`).join("")}
+								</select>
+								<button type="button" class="adm-assign-shipper cs-btn cs-btn-sm cs-btn-primary" data-so="${esc(order.name)}">Giao cho Shipper</button>
+							</div>
+						</div>
+						<div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#8B95A7]">
+							<span class="flex-1 h-px bg-[#E5DDD2]"></span><span>hoặc</span><span class="flex-1 h-px bg-[#E5DDD2]"></span>
+						</div>
+						<div class="p-3 rounded-xl bg-white border border-[#EFC7B8] flex flex-wrap items-center justify-between gap-2">
+							<div>
+								<div class="text-xs font-bold text-[#A84A2F]">Cách 2: Đối tác Giao Hàng Nhanh (GHN)</div>
+								<div class="text-[11px] text-[#5A657C]">Tự động tạo mã vận đơn GHN lấy hàng tại ${esc(assignedStoreObj ? assignedStoreObj.display_name : order.assigned_store)}</div>
+							</div>
+							<button type="button" class="adm-push-ghn cs-btn cs-btn-sm cs-btn-accent shrink-0" data-so="${esc(order.name)}">Đẩy đơn GHN →</button>
+						</div>
+					</div>
+				` : `
+					<div class="pt-3 border-t border-[#E5DDD2] text-xs text-[#216145] bg-[#EBF5F0] rounded-xl p-3">
+						Đơn nhận tại cửa hàng đã sẵn sàng. Nhân viên chi nhánh có thể bàn giao trực tiếp cho khách.
+					</div>
+				`}
+
+				<!-- Lịch sử xác nhận & sẵn sàng giao (ngay bên dưới chỗ gán shipper) -->
+				${renderOrderLogs(order)}
+			</div>`;
+		}
 
 		$("#panel-delivery").html(`
 			<div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1397,68 +1831,51 @@ frappe.ready(function () {
 				${state.deliverySubtab === "dispatch" ? (
 					!dispatch.length ? '<div class="md-empty-state"><strong class="text-[#2E7D5B]">Tất cả đơn online đã được chia và gán shipper.</strong></div>' :
 					`<div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-						<!-- Cột trái: Danh sách đơn chờ chia -->
-						<div class="lg:col-span-5 space-y-2.5 max-h-[620px] overflow-y-auto pr-1">
-							${dispatch.map((o) => {
-								const isSel = activeOrder && activeOrder.name === o.name;
-								return `<button type="button" data-so="${esc(o.name)}" class="adm-select-dispatch w-full text-left p-3.5 rounded-xl border transition-all ${isSel ? "border-[#1B2A4A] bg-[#EBF0F7] shadow-sm" : "border-[#E5DDD2] bg-white hover:bg-[#FAF7F2]"}">
-									<div class="flex items-start justify-between gap-2">
-										<div class="min-w-0">
-											<div class="font-extrabold text-[#1B2A4A] truncate">${esc(o.customer_name)}</div>
-											<div class="text-xs text-[#5A657C] md-num mt-0.5">${esc(o.name)}</div>
-										</div>
-										<div class="text-right shrink-0">
-											<div class="font-extrabold text-[#1B2A4A] md-num">${money(o.grand_total)}</div>
-											<div class="mt-1">${statusBadgeHtml(o.status)}</div>
-										</div>
-									</div>
-									<div class="text-xs text-[#5A657C] mt-2 truncate">${esc(o.customer_address || "Nhận tại cửa hàng")}</div>
-									${o.needs_manual ? '<div class="mt-1.5"><span class="md-badge md-badge-danger text-[11px]">Cần xử lý thủ công</span></div>' : ""}
-								</button>`;
-							}).join("")}
+						<!-- Cột trái: Bộ lọc trạng thái + Danh sách đơn -->
+						<div class="lg:col-span-5 space-y-3">
+							<div class="flex flex-wrap gap-1.5">
+								${filterPills.map((fp) => `
+									<button type="button" data-filter="${fp.key}" class="adm-dispatch-filter px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-all ${filterKey === fp.key ? fp.activeCls : fp.idleCls}">
+										${fp.label} <span class="opacity-80">(${fp.count})</span>
+									</button>
+								`).join("")}
+							</div>
+							<div class="space-y-2.5 max-h-[620px] overflow-y-auto pr-1">
+								${!filteredDispatch.length
+									? '<div class="p-6 text-center text-xs text-[#5A657C] rounded-xl border border-dashed border-[#D4C8B8] bg-[#FAF7F2]">Không có đơn nào ở trạng thái này.</div>'
+									: filteredDispatch.map((o) => {
+										const isSel = activeOrder && activeOrder.name === o.name;
+										const accentBorder = isReadySt(o.status)
+											? "border-l-[#2E7D5B]"
+											: isPendingSt(o.status)
+												? "border-l-[#C98A2E]"
+												: "border-l-[#C86446]";
+										return `<button type="button" data-so="${esc(o.name)}" class="adm-select-dispatch w-full text-left p-3.5 rounded-xl border border-l-4 ${accentBorder} transition-all ${isSel ? "border-[#1B2A4A] bg-[#EBF0F7] shadow-sm" : "border-[#E5DDD2] bg-white hover:bg-[#FAF7F2]"}">
+											<div class="flex items-start justify-between gap-2">
+												<div class="min-w-0">
+													<div class="font-extrabold text-[#1B2A4A] truncate">${esc(o.customer_name)}</div>
+													<div class="text-xs text-[#5A657C] md-num mt-0.5">${esc(o.name)}</div>
+												</div>
+												<div class="text-right shrink-0">
+													<div class="font-extrabold text-[#1B2A4A] md-num">${money(o.grand_total)}</div>
+													<div class="mt-1">${statusBadgeHtml(o.status)}</div>
+												</div>
+											</div>
+											<div class="text-xs text-[#5A657C] mt-2 truncate">${esc(o.customer_address || "Nhận tại cửa hàng")}</div>
+											<div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+												<span class="text-[11px] font-semibold px-2 py-0.5 rounded-md ${o.assigned_store ? "bg-[#EBF5F0] text-[#216145]" : "bg-[#F3EFE8] text-[#5A657C]"}">
+													${o.assigned_store ? `Chi nhánh: ${esc(o.assigned_store)}` : "Chưa chia chi nhánh"}
+												</span>
+												${o.needs_manual ? '<span class="md-badge md-badge-danger text-[11px]">Cần xử lý thủ công</span>' : ""}
+											</div>
+										</button>`;
+									}).join("")}
+							</div>
 						</div>
 
-						<!-- Cột phải: Chi tiết điều phối GPS 3 chi nhánh & Gán Shipper -->
+						<!-- Cột phải: Chi tiết điều phối theo bước + Lịch sử xác nhận -->
 						<div class="lg:col-span-7">
-							${activeOrder ? `<div class="p-4 rounded-xl border border-[#E5DDD2] bg-[#FAF7F2] space-y-4">
-								<div class="flex flex-wrap items-start justify-between gap-2 border-b border-[#E5DDD2] pb-3">
-									<div>
-										<div class="flex flex-wrap items-center gap-2">
-											<h4 class="text-lg font-extrabold text-[#1B2A4A] m-0">${esc(activeOrder.customer_name)}</h4>
-											<span class="md-badge md-badge-navy md-num">${esc(activeOrder.name)}</span>
-											${statusBadgeHtml(activeOrder.status)}
-										</div>
-										<div class="text-sm text-[#5A657C] mt-1">${esc(activeOrder.customer_address)}</div>
-									</div>
-									<div class="text-xl font-extrabold text-[#C86446] md-num">${money(activeOrder.grand_total)}</div>
-								</div>
-
-								<div class="space-y-2">
-									<div class="text-xs font-bold uppercase tracking-wider text-[#5A657C]">So sánh tồn kho &amp; khoảng cách GPS 3 chi nhánh</div>
-									<div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-										${(activeOrder.stores || []).map((st) => `
-											<div class="p-3 rounded-xl border bg-white ${st.stock_status === "enough" ? "border-[#9AD0B7]" : "border-[#E7BEBE]"}">
-												<div class="font-bold text-sm text-[#1B2A4A]">${esc(st.display_name)}</div>
-												<div class="text-xs mt-1 ${st.stock_status === "enough" ? "text-[#2E7D5B]" : "text-[#C24141]"} font-semibold">
-													${st.distance_km != null ? `<span class="text-[#1B2A4A] font-bold">${st.distance_km} km</span> · ` : ""}${esc(st.stock_label)}
-												</div>
-												<button type="button" class="adm-assign-store cs-btn cs-btn-sm mt-2.5 w-full ${activeOrder.assigned_store === st.store_name ? "cs-btn-success" : "cs-btn-outline"}" data-so="${esc(activeOrder.name)}" data-store="${esc(st.store_name)}" data-reason="${esc(st.routing_reason)}">
-													${activeOrder.assigned_store === st.store_name ? "Đã chia chi nhánh" : "Chia về chi nhánh"}
-												</button>
-											</div>`).join("")}
-									</div>
-								</div>
-
-								${activeOrder.is_home && activeOrder.assigned_store ? `<div class="pt-3 border-t border-[#E5DDD2] flex flex-wrap items-center gap-2">
-									<span class="text-sm font-bold text-[#1B2A4A]">Gán Shipper:</span>
-									<select class="adm-shipper-sel md-select flex-1 min-w-[200px]" data-so="${esc(activeOrder.name)}">
-										<option value="">-- Chọn nhân viên giao --</option>
-										${shippers.map((sp) => `<option value="${esc(sp.user)}" ${activeOrder.shipper_name === sp.user ? "selected" : ""}>${esc(sp.full_name)} (Đang giao ${sp.active_deliveries})</option>`).join("")}
-									</select>
-									<button type="button" class="adm-assign-shipper cs-btn cs-btn-sm cs-btn-primary" data-so="${esc(activeOrder.name)}">Gán Shipper</button>
-									<button type="button" class="adm-push-ghn cs-btn cs-btn-sm cs-btn-accent" data-so="${esc(activeOrder.name)}">Đẩy đơn GHN</button>
-								</div>` : `<div class="text-xs text-[#5A657C] pt-2 border-t border-[#E5DDD2]">Chọn chi nhánh đủ hàng ở trên để mở khóa gán Shipper hoặc đẩy đơn GHN.</div>`}
-							</div>` : ""}
+							${renderRightPanel(activeOrder)}
 						</div>
 					</div>`
 				) : state.deliverySubtab === "cod" ? `
@@ -1739,10 +2156,49 @@ frappe.ready(function () {
 
 	function formatAiMarkdown(text) {
 		return esc(text || "")
+			.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)\)/g, (_, label, url) => {
+				const extra = url.startsWith("http") ? ' target="_blank" rel="noopener noreferrer"' : "";
+				return `<a href="${url}"${extra} class="underline font-bold text-[#1B2A4A] hover:text-[#B8860B]">${label}</a>`;
+			})
 			.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
 			.replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-[#F2ECE3] text-[#1B2A4A] text-xs font-bold">$1</code>')
 			.replace(/\*(.+?)\*/g, "<em>$1</em>")
 			.replace(/\n/g, "<br>");
+	}
+
+	function slugifyRoute(segment) {
+		return String(segment || "")
+			.trim()
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, "-")
+			.replace(/^-|-$/g, "");
+	}
+
+	function actionToUrl(action) {
+		if (!action) return "";
+		if (typeof action.url === "string" && action.url) return action.url;
+		const r = Array.isArray(action.route) ? action.route : [];
+		if (!r.length) return "";
+		if (r[0] === "Form" && r[1]) {
+			return `/app/${slugifyRoute(r[1])}${r[2] ? "/" + encodeURIComponent(r[2]) : ""}`;
+		}
+		if (r[0] === "List" && r[1]) {
+			if (r[2] === "Kanban" && r[3]) {
+				return `/app/${slugifyRoute(r[1])}/view/kanban/${encodeURIComponent(r[3])}`;
+			}
+			let url = `/app/${slugifyRoute(r[1])}`;
+			if (action.filters && typeof action.filters === "object") {
+				const qs = Object.entries(action.filters)
+					.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+					.join("&");
+				if (qs) url += `?${qs}`;
+			}
+			return url;
+		}
+		if (r[0] === "query-report" && r[1]) {
+			return `/app/query-report/${encodeURIComponent(r[1])}`;
+		}
+		return `/app/${r.map(slugifyRoute).join("/")}`;
 	}
 
 	function renderAiMessages() {
@@ -1758,14 +2214,25 @@ frappe.ready(function () {
 		}
 		$box.html(
 			state.aiHistory
-				.map((m) =>
-					m.role === "user"
-						? `<div class="flex justify-end"><div class="max-w-[85%] px-3.5 py-2.5 rounded-2xl rounded-tr-sm bg-[#1B2A4A] text-white">${esc(m.content)}</div></div>`
-						: `<div class="space-y-1.5">
-							<div class="p-3.5 rounded-2xl rounded-tl-sm bg-[#FAF7F2] border border-[#E5DDD2] text-[#1B2A4A] leading-relaxed">${formatAiMarkdown(m.content)}</div>
-							${m.as_of || (m.tools_used && m.tools_used.length) ? `<div class="text-[11px] text-[#8A94A6] px-1">Nguồn: ${esc((m.tools_used || []).join(", ") || "Hệ thống")} · Lúc ${esc(m.as_of || "")}</div>` : ""}
-						</div>`
-				)
+				.map((m) => {
+					if (m.role === "user") {
+						return `<div class="flex justify-end"><div class="max-w-[85%] px-3.5 py-2.5 rounded-2xl rounded-tr-sm bg-[#1B2A4A] text-white">${esc(m.content)}</div></div>`;
+					}
+					const actionsHtml = (m.actions || [])
+						.map((a) => {
+							const href = actionToUrl(a);
+							return href
+								? `<a href="${esc(href)}" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#1B2A4A] text-white hover:bg-[#2A3F6A] transition no-underline">${esc(a.label || href)} →</a>`
+								: "";
+						})
+						.filter(Boolean)
+						.join("");
+					return `<div class="space-y-1.5">
+						<div class="p-3.5 rounded-2xl rounded-tl-sm bg-[#FAF7F2] border border-[#E5DDD2] text-[#1B2A4A] leading-relaxed">${formatAiMarkdown(m.content)}</div>
+						${actionsHtml ? `<div class="flex flex-wrap gap-1.5 px-1">${actionsHtml}</div>` : ""}
+						${m.as_of || (m.tools_used && m.tools_used.length) ? `<div class="text-[11px] text-[#8A94A6] px-1">Nguồn: ${esc((m.tools_used || []).join(", ") || "Hệ thống")} · Lúc ${esc(m.as_of || "")}</div>` : ""}
+					</div>`;
+				})
 				.join("")
 		);
 		$box.scrollTop($box[0].scrollHeight);
@@ -1813,6 +2280,7 @@ frappe.ready(function () {
 			state.aiHistory.push({
 				role: "assistant",
 				content: res.reply || "Không có phản hồi.",
+				actions: res.actions || [],
 				tools_used: res.tools_used || [],
 				as_of: res.as_of || "",
 			});
@@ -2192,7 +2660,7 @@ frappe.ready(function () {
 				frappe.msgprint({
 					title: "Đã tạo Đơn đặt hàng (Nháp)",
 					indicator: "green",
-					message: pos.map((p) => `<b>${esc(p.name)}</b> (${esc(p.supplier)}): ${money(p.grand_total)}`).join("<br>"),
+					message: pos.map((p) => `<a href="/app/purchase-order/${encodeURIComponent(p.name)}" class="underline font-bold text-[#1B2A4A] hover:text-[#B8860B]">${esc(p.name)}</a> (${esc(p.supplier)}): ${money(p.grand_total)}`).join("<br>"),
 				});
 				loadSection("replenishment");
 			}).catch(showErr);
@@ -2204,14 +2672,52 @@ frappe.ready(function () {
 		state.deliverySubtab = $(this).data("deliv-tab");
 		if (state.cache.delivery) renderDelivery(state.cache.delivery);
 	});
+	$root.on("click", ".adm-dispatch-filter", function () {
+		state.dispatchStatusFilter = $(this).data("filter") || "all";
+		state.expandChangeStoreSo = null;
+		if (state.cache.delivery) renderDelivery(state.cache.delivery);
+	});
 	$root.on("click", ".adm-select-dispatch", function () {
 		state.selectedDispatchSo = $(this).data("so");
+		state.expandChangeStoreSo = null;
+		if (state.cache.delivery) renderDelivery(state.cache.delivery);
+	});
+	$root.on("click", ".adm-toggle-change-store", function () {
+		const so = $(this).data("so");
+		state.expandChangeStoreSo = state.expandChangeStoreSo === so ? null : so;
 		if (state.cache.delivery) renderDelivery(state.cache.delivery);
 	});
 	$root.on("click", ".adm-assign-store", function () {
-		const args = { sales_order_name: $(this).data("so"), store_name: $(this).data("store"), routing_reason: $(this).data("reason") };
+		const so = $(this).data("so");
+		const args = { sales_order_name: so, store_name: $(this).data("store"), routing_reason: $(this).data("reason") };
 		frappe.call({ method: "omni_retail.boss_hub.boss_assign_order", args, freeze: true })
-			.then(() => { frappe.show_alert({ message: "Đã chia đơn về chi nhánh", indicator: "green" }); loadSection("delivery"); })
+			.then(() => {
+				state.selectedDispatchSo = so;
+				state.expandChangeStoreSo = null;
+				frappe.show_alert({ message: "Đã chia đơn về chi nhánh", indicator: "green" });
+				loadSection("delivery");
+			})
+			.catch(showErr);
+	});
+	$root.on("click", ".adm-confirm-ready", function () {
+		const so = $(this).data("so");
+		const store = $(this).data("store") || "";
+		const reason = $(this).data("reason") || "";
+		frappe.call({
+			method: "omni_retail.boss_hub.boss_confirm_ready_to_ship",
+			args: { sales_order_name: so, store_name: store || undefined, routing_reason: reason || undefined },
+			freeze: true,
+			freeze_message: "Đang xác nhận đơn & lưu lịch sử...",
+		})
+			.then(() => {
+				state.selectedDispatchSo = so;
+				state.expandChangeStoreSo = null;
+				if (state.dispatchStatusFilter === "pending" || state.dispatchStatusFilter === "processing") {
+					state.dispatchStatusFilter = "ready";
+				}
+				frappe.show_alert({ message: "Đã xác nhận đơn và chuyển sang Sẵn sàng giao hàng", indicator: "green" });
+				loadSection("delivery");
+			})
 			.catch(showErr);
 	});
 	$root.on("click", ".adm-assign-shipper", function () {

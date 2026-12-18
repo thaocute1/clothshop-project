@@ -267,6 +267,33 @@ GUIDES = {
 			{"label": "Mở Omni Dashboard", "route": ["omni-dashboard"]},
 		],
 	},
+	"omni_settings": {
+		"id": "omni_settings",
+		"title": "Cấu hình hệ thống & API Key (Omni Retail Settings)",
+		"short_label": "Cấu hình API Key",
+		"scope": "admin",
+		"keywords": [
+			"api key",
+			"apikey",
+			"openrouter",
+			"payos",
+			"vietqr",
+			"webhook",
+			"omni retail settings",
+			"cau hinh",
+			"cai dat",
+		],
+		"reply": (
+			"### Cấu hình hệ thống & API Key (`Omni Retail Settings`)\n"
+			"Truy cập [Omni Retail Settings](/app/omni-retail-settings) (`/app/omni-retail-settings`) để thiết lập:\n"
+			"- **AI dự báo & Trợ lý:** `OpenRouter API Key`, `Model`, `API base URL`.\n"
+			"- **payOS:** `payOS Client ID`, `payOS API Key`, `payOS Checksum Key`.\n"
+			"- **VietQR & Webhook:** Mã ngân hàng, số tài khoản, `Webhook API Key`."
+		),
+		"actions": [
+			{"label": "Mở cấu hình API Key", "route": ["Form", "Omni Retail Settings"]},
+		],
+	},
 }
 
 
@@ -498,6 +525,7 @@ def build_system_prompt(roles, route="", user_name=""):
 		"- Trả lời bằng **tiếng Việt**, ngắn gọn, khách quan, đúng chuẩn ERP doanh nghiệp MODAURA.",
 		"- Mọi câu hỏi về số liệu (doanh thu theo chi nhánh/ngày, sản phẩm bán chạy/sắp hết, đề xuất nhập, nhà cung cấp, công nợ, trả hàng BORIS, khuyến mãi, đơn chậm, COD) **BẮT BUỘC gọi tool thực tế** và nêu rõ **thời điểm lấy dữ liệu**.",
 		"- Tuyệt đối không bịa số liệu, không tự thực hiện giao dịch thay đổi dữ liệu và tuân thủ nghiêm ngặt phạm vi quyền hạn của vai trò hiện tại.",
+		"- Khi dẫn đường dẫn trang nội bộ, luôn dùng đường dẫn tương đối bắt đầu bằng `/app/...` (ví dụ `/app/omni-retail-settings`), không tự bịa tên miền ngoài.",
 		"",
 		"## Kiến thức nghiệp vụ MODAURA (ERPNext v15 + omni_retail)",
 	]
@@ -523,6 +551,10 @@ def build_system_prompt(roles, route="", user_name=""):
 				"- **Kế hoạch mua hàng AI (`Purchase Plan`):** Rà soát số lượng đề xuất & `approved_qty` → bấm **Duyệt & Tạo PO** (tạo `Purchase Order` nháp theo từng NCC) → bấm **Gửi nhà cung cấp** (Submit PO + gửi PDF qua email) → Khi hàng về tạo `Purchase Receipt` để nhập kho.",
 				"- **Điều chuyển kho chi nhánh (`Transfer Plan`):** Chạy đề xuất chuyển hàng từ `Kho trung tâm` về các chi nhánh (`Quận 1`, `Cầu Giấy`, `Hải Châu`) → kiểm tra số lượng → Submit sẽ tự tạo và ghi sổ `Stock Entry` (`Material Transfer`).",
 			]
+		)
+	if caps["admin"]:
+		sections.append(
+			"- **Cấu hình hệ thống & API Key (`Omni Retail Settings`):** Truy cập `/app/omni-retail-settings` để cấu hình `OpenRouter API Key`, `Model` AI, `payOS` (`Client ID`, `API Key`, `Checksum Key`), `VietQR` và `Webhook API Key`."
 		)
 	if caps["manager"]:
 		sections.append(

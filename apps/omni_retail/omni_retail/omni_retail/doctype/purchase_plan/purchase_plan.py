@@ -1,3 +1,4 @@
+import json
 import math
 
 import frappe
@@ -145,3 +146,41 @@ class PurchasePlan(Document):
 			frappe.throw("Chỉ từ chối được kế hoạch đang «Chờ duyệt».")
 		self.status = "Từ chối"
 		self.save()
+
+
+@frappe.whitelist()
+def save_plan_items(plan_name, items_json):
+	"""Cập nhật số lượng duyệt mua trên giao diện MODAURA khi kế hoạch đang Chờ duyệt."""
+	if not frappe.db.exists("Purchase Plan", plan_name):
+		frappe.throw("Không tìm thấy kế hoạch mua hàng.")
+	plan = frappe.get_doc("Purchase Plan", plan_name)
+	plan._require_manager()
+	if plan.status != "Chờ duyệt":
+		frappe.throw("Chỉ chỉnh sửa được số lượng khi kế hoạch đang «Chờ duyệt».")
+	updates = json.loads(items_json or "{}") if isinstance(items_json, str) else (items_json or {})
+	if isinstance(updates, list):
+		updates = {str(r.get("name") or r.get("item_code")): r.get("approved_qty") for r in updates}
+	for row in plan.items:
+		key = row.name if row.name in updates else (row.item_code if row.item_code in updates else None)
+		if key is not None:
+			row.approved_qty = max(0.0, flt(updates[key]))
+	plan.save()
+	return {
+		"name": plan.name,
+		"status": plan.status,
+		"total_amount": flt(plan.total_amount),
+		"items": [
+			{"name": r.name, "item_code": r.item_code, "approved_qty": flt(r.approved_qty), "amount": flt(r.amount)}
+			for r in plan.items
+		],
+	}
+
+
+@frappe.whitelist()
+def send_plan_to_suppliers(plan_name):
+	"""Xác nhận PO và gửi email nhà cung cấp từ giao diện MODAURA."""
+	if not frappe.db.exists("Purchase Plan", plan_name):
+		frappe.throw("Không tìm thấy kế hoạch mua hàng.")
+	plan = frappe.get_doc("Purchase Plan", plan_name)
+	res = plan.send_to_suppliers()
+	return {"plan": plan.name, "status": plan.status, "sent": res.get("sent", []), "no_email": res.get("no_email", [])}

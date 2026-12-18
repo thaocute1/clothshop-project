@@ -1200,6 +1200,112 @@ def get_stock_transfers():
 
 
 @frappe.whitelist()
+def get_transfer_plans_module():
+	"""Trả về danh sách Transfer Plan (kèm chi tiết từng dòng) và lịch sử Stock Entry chuyển kho."""
+	_require_manager_access()
+	allowed = get_allowed_store_scope()["allowed_warehouses"]
+	wh_labels = {}
+	central_wh = frappe.db.get_single_value("Omni Retail Settings", "central_warehouse") or ""
+	if central_wh:
+		wh_labels[central_wh] = "Kho trung tâm"
+	for st in frappe.get_all("Retail Store", fields=["name", "store_name", "warehouse"]):
+		if st.warehouse:
+			wh_labels[st.warehouse] = (st.store_name or st.name).replace("ClothShop ", "")
+
+	plans_raw = frappe.get_all(
+		"Transfer Plan",
+		fields=[
+			"name",
+			"posting_date",
+			"docstatus",
+			"central_warehouse",
+			"coverage_days",
+			"source_purchase_plan",
+			"source_purchase_receipt",
+			"stock_entry",
+		],
+		order_by="posting_date desc, creation desc",
+		limit_page_length=100,
+	)
+	plan_names = [p.name for p in plans_raw]
+	items_by_plan = {}
+	if plan_names:
+		item_rows = frappe.get_all(
+			"Transfer Plan Item",
+			filters={"parent": ["in", plan_names]},
+			fields=[
+				"name",
+				"parent",
+				"item_code",
+				"from_warehouse",
+				"to_warehouse",
+				"current_qty",
+				"target_qty",
+				"suggested_qty",
+				"transfer_qty",
+				"batch_no",
+				"distance_km",
+				"allocation_reason",
+			],
+			order_by="idx asc",
+			limit_page_length=2000,
+		)
+		item_codes = list({r.item_code for r in item_rows if r.item_code})
+		item_names = {}
+		if item_codes:
+			for it in frappe.get_all("Item", filters={"name": ["in", item_codes]}, fields=["name", "item_name"]):
+				item_names[it.name] = it.item_name or it.name
+		for r in item_rows:
+			if allowed is not None and r.from_warehouse not in allowed and r.to_warehouse not in allowed:
+				continue
+			items_by_plan.setdefault(r.parent, []).append(
+				{
+					"name": r.name,
+					"code": r.item_code,
+					"item_name": item_names.get(r.item_code, r.item_code),
+					"from_wh": r.from_warehouse,
+					"from_label": wh_labels.get(r.from_warehouse, r.from_warehouse),
+					"to_wh": r.to_warehouse,
+					"to_label": wh_labels.get(r.to_warehouse, r.to_warehouse),
+					"current_qty": flt(r.current_qty),
+					"target_qty": flt(r.target_qty),
+					"suggested_qty": flt(r.suggested_qty),
+					"transfer_qty": flt(r.transfer_qty),
+					"batch_no": r.batch_no or "",
+					"distance_km": round(flt(r.distance_km), 1) if r.distance_km else None,
+					"reason": r.allocation_reason or "",
+				}
+			)
+
+	plans = []
+	for p in plans_raw:
+		lines = items_by_plan.get(p.name, [])
+		if allowed is not None and not lines:
+			continue
+		plans.append(
+			{
+				"name": p.name,
+				"date": formatdate(p.posting_date),
+				"status": cint(p.docstatus),
+				"central_label": wh_labels.get(p.central_warehouse, p.central_warehouse or "Kho trung tâm"),
+				"coverage_days": cint(p.coverage_days),
+				"source_purchase_plan": p.source_purchase_plan or "",
+				"source_purchase_receipt": p.source_purchase_receipt or "",
+				"stock_entry": p.stock_entry or "",
+				"total_qty": round(sum(flt(l["transfer_qty"]) for l in lines), 2),
+				"sku_count": len({l["code"] for l in lines}),
+				"target_labels": sorted({l["to_label"] for l in lines if l["to_label"]}),
+				"lines": lines,
+			}
+		)
+
+	return {
+		"plans": plans,
+		"stock_entries": get_stock_transfers(),
+	}
+
+
+@frappe.whitelist()
 def create_quick_stock_audit(warehouse, item_code, counted_qty, reason=None):
 	"""Kiểm kê điều chỉnh tồn kho thực tế qua Stock Entry (hỗ trợ cả SKU quản lý theo lô)."""
 	_require_manager_access()
