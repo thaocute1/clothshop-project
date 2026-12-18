@@ -9,9 +9,9 @@
 
 {% block portal_content %}
 <div class="space-y-5">
-	<!-- THANH ĐIỀU HƯỚNG TỔNG QUAN & 4 BƯỚC NGHIỆP VỤ KHO -->
+	<!-- THANH ĐIỀU HƯỚNG TỔNG QUAN & 5 BƯỚC NGHIỆP VỤ KHO (2 HÀNG × 3 CỘT CÂN ĐỐI) -->
 	<section class="md-card p-3">
-		<div class="md-stepper md-stepper-5">
+		<div class="md-stepper md-stepper-6">
 			<button type="button" data-wh-step="overview" class="wh-step-btn md-step-item is-active">
 				<span class="md-step-num">★</span>
 				<span class="text-left min-w-0 flex-1">
@@ -61,6 +61,17 @@
 						<span id="badge-step-4" class="hidden px-1.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#C86446] text-white cs-num"></span>
 					</span>
 					<span class="block text-xs font-normal opacity-80 truncate">Nhận hoàn &amp; điều chỉnh tồn</span>
+				</span>
+			</button>
+
+			<button type="button" data-wh-step="step-5" class="wh-step-btn md-step-item">
+				<span class="md-step-num">5</span>
+				<span class="text-left min-w-0 flex-1">
+					<span class="flex items-center gap-1.5 text-sm font-extrabold leading-tight">
+						<span class="truncate">Hóa đơn mua hàng</span>
+						<span id="badge-step-5" class="hidden px-1.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#C86446] text-white cs-num"></span>
+					</span>
+					<span class="block text-xs font-normal opacity-80 truncate">Xuất HĐ từ PR &amp; thanh toán NCC</span>
 				</span>
 			</button>
 		</div>
@@ -250,11 +261,51 @@
 			</div>
 		</div>
 	</section>
+
+	<!-- BƯỚC 5: HÓA ĐƠN MUA HÀNG (PURCHASE INVOICE) & THANH TOÁN NCC -->
+	<section id="panel-step-5" class="hidden space-y-5">
+		<!-- 4 KPI tóm tắt -->
+		<div id="s5-kpi-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div>
+
+		<!-- Phiếu nhập kho (PR) chưa xuất hóa đơn -->
+		<div class="cs-card p-5 space-y-3">
+			<div class="flex flex-wrap items-center justify-between gap-3">
+				<div>
+					<h2 class="text-lg font-extrabold text-[#1B2A4A] m-0">Phiếu nhập kho (PR) chờ lập Hóa đơn</h2>
+					<p class="text-sm text-[#5A657C] m-0 mt-0.5">Các phiếu đã nhập ở Bước 2 nhưng chưa ghi nhận hóa đơn công nợ nhà cung cấp</p>
+				</div>
+				<button type="button" id="s5-btn-new-manual" class="cs-btn cs-btn-sm cs-btn-primary">+ Tạo hóa đơn mới</button>
+			</div>
+			<div id="s5-unbilled-prs"></div>
+		</div>
+
+		<!-- Danh sách Hóa đơn mua hàng (Purchase Invoice) -->
+		<div class="cs-card p-5 space-y-4">
+			<div class="flex flex-wrap items-center justify-between gap-3">
+				<div>
+					<h2 class="text-lg font-extrabold text-[#1B2A4A] m-0">Danh sách Hóa đơn mua hàng (Purchase Invoice)</h2>
+					<p class="text-sm text-[#5A657C] m-0 mt-0.5">Theo dõi công nợ phải trả, xác nhận hóa đơn, thanh toán NCC, trả hàng (Debit Note) và xem sổ cái GL</p>
+				</div>
+				<a href="/app/purchase-invoice" target="_blank" class="cs-btn cs-btn-sm cs-btn-outline text-xs">Mở ERPNext ↗</a>
+			</div>
+
+			<div class="flex flex-wrap items-center justify-between gap-3 bg-[#FAF7F2] px-4 py-3 rounded-xl border border-[#E5DDD2]">
+				<div id="s5-status-pills" class="flex flex-wrap gap-1.5"></div>
+				<div class="flex flex-wrap items-center gap-2">
+					<select id="s5-supplier-filter" class="min-h-[38px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white font-semibold"></select>
+					<input id="s5-search" type="search" placeholder="Tìm mã HĐ, số HĐ NCC..."
+						class="min-h-[38px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white w-52">
+				</div>
+			</div>
+
+			<div id="s5-invoice-table"></div>
+		</div>
+	</section>
 </div>
 {% endblock %}
 
 {% block portal_script %}
 <script src="/assets/omni_retail/js/purchase_plans.js?v=3"></script>
 <script src="/assets/omni_retail/js/warehouse_dashboard.js?v=3"></script>
-<script src="/assets/omni_retail/js/warehouse_hub.js?v=1"></script>
+<script src="/assets/omni_retail/js/warehouse_hub.js?v=3"></script>
 {% endblock %}

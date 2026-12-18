@@ -41,6 +41,11 @@ frappe.ready(function () {
 		auditSearch: "",
 		auditRows: [],
 		recentAudits: [],
+		// Step 5: Hóa đơn mua hàng (Purchase Invoice)
+		s5Data: null,
+		s5StatusFilter: "all",
+		s5Supplier: "",
+		s5Search: "",
 	};
 
 	function showErr(err) {
@@ -61,13 +66,16 @@ frappe.ready(function () {
 		setBadge("#badge-step-2", b.pending_po_count);
 		setBadge("#badge-step-3", b.pending_mr_count);
 		setBadge("#badge-step-4", b.pending_returns_count);
+		const s5Sum = state.s5Data && state.s5Data.summary;
+		const s5Badge = s5Sum ? (Number(s5Sum.unbilled_pr_count || 0) + Number(s5Sum.unpaid_count || 0)) : b.pending_invoices_count;
+		setBadge("#badge-step-5", s5Badge);
 	}
 
 	function switchStep(step) {
-		const valid = ["overview", "step-1", "step-2", "step-3", "step-4"];
+		const valid = ["overview", "step-1", "step-2", "step-3", "step-4", "step-5"];
 		const next = valid.includes(step) ? step : "overview";
 		state.activeStep = next;
-		$("#panel-overview, #panel-step-1, #panel-step-2, #panel-step-3, #panel-step-4").addClass("hidden");
+		$("#panel-overview, #panel-step-1, #panel-step-2, #panel-step-3, #panel-step-4, #panel-step-5").addClass("hidden");
 		$(`#panel-${next}`).removeClass("hidden");
 
 		$(".wh-step-btn").each(function () {
@@ -84,6 +92,8 @@ frappe.ready(function () {
 			$("#purchase-plans").removeClass("hidden").trigger("plans:refresh");
 		} else if (next === "step-4" && !state.auditWarehouses.length) {
 			loadStep4().catch(showErr);
+		} else if (next === "step-5" && !state.s5Data) {
+			loadStep5().catch(showErr);
 		}
 	}
 
@@ -317,7 +327,10 @@ frappe.ready(function () {
 							${(inf.batches || []).map((b) => `<span class="px-2 py-0.5 rounded bg-white border border-[#B7DFC8] font-bold">${esc(b.item_code)}: ${esc(b.batch_no || "Không dùng lô")} (+${num(b.qty)})</span>`).join("")}
 						</div>
 					</div>
-					<button type="button" id="s2-close-banner" class="cs-btn cs-btn-sm cs-btn-outline">Đóng</button>
+					<div class="flex flex-wrap items-center gap-2 shrink-0">
+						<button type="button" id="s2-go-step-5" data-pr="${esc(inf.name)}" class="cs-btn cs-btn-sm cs-btn-primary">Lập Hóa đơn (Bước 5) →</button>
+						<button type="button" id="s2-close-banner" class="cs-btn cs-btn-sm cs-btn-outline">Đóng</button>
+					</div>
 				</div>
 			`);
 		} else {
@@ -642,8 +655,624 @@ frappe.ready(function () {
 		);
 	}
 
+	async function loadStep5() {
+		const r = await frappe.call({
+			method: "omni_retail.warehouse_hub.get_purchase_invoices_hub",
+			args: {
+				status_filter: state.s5StatusFilter || "all",
+				supplier: state.s5Supplier || undefined,
+				search: state.s5Search || "",
+			},
+		});
+		state.s5Data = r.message || {};
+		renderStep5();
+		renderStepBadges();
+	}
+
+	function s5StatusBadge(inv) {
+		const map = {
+			paid: "bg-[#EBF5F0] text-[#216145] border-[#B4DFCA]",
+			unpaid: "bg-[#FEF7E8] text-[#9A6716] border-[#F0D59E]",
+			overdue: "bg-[#FDECEC] text-[#B42318] border-[#F5B8B8]",
+			draft: "bg-[#F3EFE8] text-[#5A657C] border-[#D4C8B8]",
+			return_cancel: "bg-[#F2F4F7] text-[#475467] border-[#D0D5DD]",
+		};
+		const cls = map[inv.bucket] || map.draft;
+		return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${cls}">${esc(inv.status_vi || inv.status)}</span>`;
+	}
+
+	function renderStep5() {
+		const d = state.s5Data || {};
+		const s = d.summary || {};
+		const unbilledPrs = d.unbilled_prs || [];
+		const invoices = d.invoices || [];
+		const suppliers = d.suppliers || [];
+
+		// 1. 4 KPI cards
+		$("#s5-kpi-grid").html(`
+			<div class="md-kpi-card">
+				<div class="md-kpi-label">Phiếu nhập chờ lập HĐ</div>
+				<div class="md-kpi-value text-[#C86446]">${num(s.unbilled_pr_count)}</div>
+				<div class="text-xs text-[#5A657C] mt-1 cs-num">Tạm treo: <b>${money(s.unbilled_pr_amount)}</b></div>
+			</div>
+			<div class="md-kpi-card">
+				<div class="md-kpi-label">Công nợ chưa thanh toán</div>
+				<div class="md-kpi-value text-[#C24141] cs-num">${money(s.unpaid_amount)}</div>
+				<div class="text-xs text-[#5A657C] mt-1">${num(s.unpaid_count)} hóa đơn${s.overdue_count ? ` · <b class="text-[#C24141]">${num(s.overdue_count)} quá hạn</b>` : ""}</div>
+			</div>
+			<div class="md-kpi-card">
+				<div class="md-kpi-label">Hóa đơn nháp (Draft)</div>
+				<div class="md-kpi-value text-[#C98A2E]">${num(s.draft_count)}</div>
+				<div class="text-xs text-[#5A657C] mt-1">Chờ kiểm tra &amp; xác nhận</div>
+			</div>
+			<div class="md-kpi-card">
+				<div class="md-kpi-label">Đã thanh toán NCC</div>
+				<div class="md-kpi-value text-[#2E7D5B] cs-num">${money(s.paid_amount)}</div>
+				<div class="text-xs text-[#5A657C] mt-1">${num(s.paid_count)} hóa đơn đã tất toán</div>
+			</div>
+		`);
+
+		// 2. Phiếu nhập kho (PR) chưa lập hóa đơn
+		if (!unbilledPrs.length) {
+			$("#s5-unbilled-prs").html('<div class="p-4 rounded-xl bg-[#EBF5F0] border border-[#B7DFC8] text-sm font-semibold text-[#216145]">Tất cả phiếu nhập kho (PR) đã được lập Hóa đơn mua hàng đầy đủ.</div>');
+		} else {
+			$("#s5-unbilled-prs").html(`
+				<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+					${unbilledPrs.map((pr) => `
+						<div class="p-3.5 rounded-xl border border-[#E5DDD2] bg-[#FAF7F2] flex flex-col justify-between gap-2.5">
+							<div>
+								<div class="flex items-start justify-between gap-2">
+									<div>
+										<div class="font-extrabold text-[#1B2A4A] cs-num">${esc(pr.name)}</div>
+										<div class="text-xs text-[#5A657C] mt-0.5">${esc(pr.supplier)} · ${esc(pr.posting_date)}</div>
+									</div>
+									<div class="text-right shrink-0">
+										<div class="font-extrabold text-[#C86446] cs-num">${money(pr.unbilled_amount)}</div>
+										<div class="text-[11px] text-[#5A657C]">${pr.items.length} SKU</div>
+									</div>
+								</div>
+							</div>
+							<div class="flex items-center justify-between gap-2 pt-2 border-t border-[#E5DDD2]">
+								<span class="text-[11px] text-[#5A657C]">Đã xuất HĐ: <b>${pr.per_billed}%</b></span>
+								<button type="button" class="s5-bill-pr cs-btn cs-btn-sm cs-btn-success" data-pr="${esc(pr.name)}">Lập Hóa đơn</button>
+							</div>
+						</div>
+					`).join("")}
+				</div>
+			`);
+		}
+
+		// 3. Thanh lọc Pill & NCC
+		const pills = [
+			{ k: "all", label: "Tất cả", cnt: s.total_count || 0 },
+			{ k: "unpaid", label: "Chờ thanh toán", cnt: s.unpaid_count || 0 },
+			{ k: "overdue", label: "Quá hạn", cnt: s.overdue_count || 0 },
+			{ k: "draft", label: "Nháp", cnt: s.draft_count || 0 },
+			{ k: "paid", label: "Đã thanh toán", cnt: s.paid_count || 0 },
+			{ k: "return_cancel", label: "Trả hàng / Hủy", cnt: s.return_cancel_count || 0 },
+		];
+		$("#s5-status-pills").html(
+			pills.map((p) => {
+				const act = (state.s5StatusFilter || "all") === p.k;
+				return `<button type="button" data-filter="${p.k}" class="s5-filter-pill px-3 py-1.5 rounded-lg border text-xs font-bold transition-all ${act ? "bg-[#1B2A4A] text-white border-[#1B2A4A]" : "bg-white text-[#1B2A4A] border-[#D4C8B8] hover:bg-[#F3EFE8]"}">${p.label} <span class="opacity-80">(${num(p.cnt)})</span></button>`;
+			}).join("")
+		);
+
+		const $supSel = $("#s5-supplier-filter");
+		const curSup = state.s5Supplier || "";
+		$supSel.html(`<option value="">Tất cả nhà cung cấp</option>${suppliers.map((sp) => `<option value="${esc(sp)}" ${sp === curSup ? "selected" : ""}>${esc(sp)}</option>`).join("")}`);
+
+		// 4. Bảng danh sách Hóa đơn mua hàng
+		if (!invoices.length) {
+			$("#s5-invoice-table").html('<div class="py-8 text-center text-sm text-[#5A657C] rounded-xl border border-dashed border-[#D4C8B8]">Không có hóa đơn mua hàng nào khớp bộ lọc hiện tại.</div>');
+			return;
+		}
+		$("#s5-invoice-table").html(`
+			<div class="overflow-x-auto">
+				<table class="w-full text-sm">
+					<thead>
+						<tr class="border-b border-[#E5DDD2] text-left text-xs uppercase text-[#5A657C]">
+							<th class="py-2.5 pr-3">Mã Hóa đơn</th>
+							<th class="py-2.5 pr-3">Nhà cung cấp</th>
+							<th class="py-2.5 pr-3">Số HĐ NCC</th>
+							<th class="py-2.5 pr-3">Ngày lập / Hạn TT</th>
+							<th class="py-2.5 pr-3 text-right">Tổng tiền</th>
+							<th class="py-2.5 pr-3 text-right">Còn nợ</th>
+							<th class="py-2.5 pr-3">Trạng thái</th>
+							<th class="py-2.5 text-right">Thao tác</th>
+						</tr>
+					</thead>
+					<tbody>
+						${invoices.map((inv) => {
+							const actions = [];
+							if (inv.docstatus === 0) {
+								actions.push(`<button type="button" class="s5-submit-pi cs-btn cs-btn-sm cs-btn-success" data-pi="${esc(inv.name)}">Xác nhận</button>`);
+								actions.push(`<button type="button" class="s5-cancel-pi cs-btn cs-btn-sm cs-btn-outline text-[#C24141] border-[#E7BEBE]" data-pi="${esc(inv.name)}" data-docstatus="0">Xóa</button>`);
+							} else if (inv.docstatus === 1 && !inv.is_return) {
+								if (inv.outstanding_amount > 0) {
+									actions.push(`<button type="button" class="s5-pay-pi cs-btn cs-btn-sm cs-btn-primary" data-pi="${esc(inv.name)}" data-supplier="${esc(inv.supplier)}" data-outstanding="${inv.outstanding_amount}">Thanh toán</button>`);
+								}
+								actions.push(`<button type="button" class="s5-return-pi cs-btn cs-btn-sm cs-btn-outline" data-pi="${esc(inv.name)}">Trả hàng</button>`);
+								if (inv.paid_amount === 0) {
+									actions.push(`<button type="button" class="s5-cancel-pi cs-btn cs-btn-sm cs-btn-outline text-[#C24141] border-[#E7BEBE]" data-pi="${esc(inv.name)}" data-docstatus="1">Hủy</button>`);
+								}
+							}
+							actions.push(`<button type="button" class="s5-view-pi cs-btn cs-btn-sm cs-btn-outline" data-pi="${esc(inv.name)}">Chi tiết</button>`);
+
+							return `<tr class="border-b border-[#E5DDD2] hover:bg-[#FAF7F2]">
+								<td class="py-2.5 pr-3">
+									<button type="button" class="s5-view-pi font-extrabold text-[#1B2A4A] hover:underline cs-num text-left" data-pi="${esc(inv.name)}">${esc(inv.name)}</button>
+									<div class="text-[11px] text-[#5A657C]">${inv.item_count} dòng hàng${inv.return_against ? ` · Trả cho ${esc(inv.return_against)}` : ""}</div>
+								</td>
+								<td class="py-2.5 pr-3 font-semibold text-[#1B2A4A]">${esc(inv.supplier)}</td>
+								<td class="py-2.5 pr-3 text-xs cs-num text-[#5A657C]">${esc(inv.bill_no || "—")}</td>
+								<td class="py-2.5 pr-3 text-xs cs-num">
+									<div>${esc(inv.posting_date)}</div>
+									<div class="text-[#5A657C]">Hạn: ${esc(inv.due_date || "—")}</div>
+								</td>
+								<td class="py-2.5 pr-3 text-right font-extrabold cs-num text-[#1B2A4A]">${money(inv.grand_total)}</td>
+								<td class="py-2.5 pr-3 text-right font-extrabold cs-num ${inv.outstanding_amount > 0 && inv.docstatus === 1 ? "text-[#C24141]" : "text-[#2E7D5B]"}">${inv.docstatus === 2 ? "—" : money(inv.outstanding_amount)}</td>
+								<td class="py-2.5 pr-3">${s5StatusBadge(inv)}</td>
+								<td class="py-2.5 text-right"><div class="inline-flex flex-wrap justify-end gap-1.5">${actions.join("")}</div></td>
+							</tr>`;
+						}).join("")}
+					</tbody>
+				</table>
+			</div>
+		`);
+	}
+
+	function isoToday() {
+		const dt = new Date();
+		return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+	}
+
+	function isoAddDays(isoStr, days) {
+		const dt = new Date(`${isoStr || isoToday()}T00:00:00`);
+		dt.setDate(dt.getDate() + Number(days || 0));
+		return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+	}
+
+	function closeS5Modal() {
+		$("#s5-modal-backdrop").remove();
+	}
+
+	function openS5Modal({ title, bodyHtml, footerHtml = "", maxWidth = "max-w-3xl", onMount = null }) {
+		closeS5Modal();
+		const $overlay = $(`
+			<div id="s5-modal-backdrop" class="fixed inset-0 z-[9999] bg-[#1B2A4A]/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+				<div class="bg-white rounded-2xl border border-[#E5DDD2] shadow-2xl w-full ${maxWidth} max-h-[90vh] flex flex-col overflow-hidden">
+					<div class="px-5 py-3.5 border-b border-[#E5DDD2] bg-[#FAF7F2] flex items-center justify-between gap-3">
+						<h3 class="text-base font-extrabold text-[#1B2A4A] m-0">${esc(title)}</h3>
+						<button type="button" class="s5-modal-close w-8 h-8 rounded-lg border border-[#D4C8B8] bg-white text-[#5A657C] hover:text-[#1B2A4A] font-bold">✕</button>
+					</div>
+					<div class="p-5 overflow-y-auto flex-1 space-y-4 text-sm">${bodyHtml}</div>
+					${footerHtml ? `<div class="px-5 py-3.5 border-t border-[#E5DDD2] bg-[#FAF7F2] flex flex-wrap items-center justify-end gap-2">${footerHtml}</div>` : ""}
+				</div>
+			</div>
+		`);
+		$("body").append($overlay);
+		$overlay.on("click", ".s5-modal-close", closeS5Modal);
+		$overlay.on("click", function (e) {
+			if (e.target === this) closeS5Modal();
+		});
+		if (typeof onMount === "function") onMount($overlay);
+		return $overlay;
+	}
+
+	function openCreateInvoiceFromPrDialog(prName) {
+		const d = state.s5Data || {};
+		const pr = (d.unbilled_prs || []).find((x) => x.name === prName);
+		if (!pr) return;
+		const todayIso = d.today || isoToday();
+		const dueIso = isoAddDays(todayIso, 15);
+		openS5Modal({
+			title: `Lập Hóa đơn mua hàng từ ${pr.name}`,
+			bodyHtml: `
+				<div class="p-3 rounded-xl bg-[#FAF7F2] border border-[#E5DDD2] text-sm">
+					Nhà cung cấp: <b>${esc(pr.supplier)}</b> · Phiếu nhập: <b>${esc(pr.name)}</b> · Giá trị: <b class="text-[#C86446]">${money(pr.unbilled_amount)}</b>
+				</div>
+				<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+					<div>
+						<label class="block text-xs font-bold text-[#5A657C] mb-1">Số hóa đơn nhà cung cấp (tùy chọn)</label>
+						<input type="text" id="s5m-bill-no" placeholder="VD: HD-NCC-00125" class="w-full min-h-[38px] px-3 border border-[#D4C8B8] rounded-xl bg-white">
+					</div>
+					<div>
+						<label class="block text-xs font-bold text-[#5A657C] mb-1">Ngày trên hóa đơn NCC</label>
+						<input type="date" id="s5m-bill-date" value="${esc(pr.posting_date_iso || todayIso)}" class="w-full min-h-[38px] px-3 border border-[#D4C8B8] rounded-xl bg-white">
+					</div>
+					<div>
+						<label class="block text-xs font-bold text-[#5A657C] mb-1">Ngày ghi sổ</label>
+						<input type="date" id="s5m-posting-date" value="${esc(todayIso)}" class="w-full min-h-[38px] px-3 border border-[#D4C8B8] rounded-xl bg-white">
+					</div>
+					<div>
+						<label class="block text-xs font-bold text-[#5A657C] mb-1">Hạn thanh toán</label>
+						<input type="date" id="s5m-due-date" value="${esc(dueIso)}" class="w-full min-h-[38px] px-3 border border-[#D4C8B8] rounded-xl bg-white">
+					</div>
+				</div>
+				<label class="inline-flex items-center gap-2 text-xs font-bold text-[#1B2A4A] cursor-pointer">
+					<input type="checkbox" id="s5m-submit-now" checked class="w-4 h-4">
+					<span>Xác nhận (Submit) hóa đơn ngay để ghi công nợ NCC</span>
+				</label>
+				<div>
+					<label class="block text-xs font-bold text-[#5A657C] mb-1">Ghi chú</label>
+					<input type="text" id="s5m-remarks" value="Hóa đơn cho phiếu nhập ${esc(pr.name)}" class="w-full min-h-[38px] px-3 border border-[#D4C8B8] rounded-xl bg-white">
+				</div>
+				<div class="max-h-52 overflow-y-auto border border-[#E5DDD2] rounded-xl">
+					<table class="w-full text-xs">
+						<thead><tr class="bg-[#FAF7F2] border-b border-[#E5DDD2] text-left"><th class="p-2">SKU</th><th class="p-2 text-right">SL</th><th class="p-2 text-right">Đơn giá</th><th class="p-2 text-right">Thành tiền</th></tr></thead>
+						<tbody>${pr.items.map((it) => `<tr class="border-b border-[#E5DDD2]"><td class="p-2"><b>${esc(it.item_code)}</b> · ${esc(it.item_name)}</td><td class="p-2 text-right">${num(it.qty)}</td><td class="p-2 text-right">${money(it.rate)}</td><td class="p-2 text-right font-bold">${money(it.amount)}</td></tr>`).join("")}</tbody>
+					</table>
+				</div>
+			`,
+			footerHtml: `
+				<button type="button" class="s5-modal-close cs-btn cs-btn-sm cs-btn-outline">Đóng</button>
+				<button type="button" id="s5m-pr-save" class="cs-btn cs-btn-sm cs-btn-success">Tạo Hóa đơn mua hàng</button>
+			`,
+			onMount($m) {
+				$m.on("click", "#s5m-pr-save", function () {
+					const $btn = $(this).prop("disabled", true).text("Đang tạo...");
+					frappe.call({
+						method: "omni_retail.warehouse_hub.create_purchase_invoice",
+						args: {
+							source_type: "pr",
+							source_name: pr.name,
+							bill_no: ($m.find("#s5m-bill-no").val() || "").trim(),
+							bill_date: $m.find("#s5m-bill-date").val(),
+							posting_date: $m.find("#s5m-posting-date").val(),
+							due_date: $m.find("#s5m-due-date").val(),
+							submit_now: $m.find("#s5m-submit-now").is(":checked") ? 1 : 0,
+							remarks: ($m.find("#s5m-remarks").val() || "").trim(),
+						},
+						freeze: true,
+					}).then((r) => {
+						const res = r.message || {};
+						closeS5Modal();
+						frappe.show_alert({ message: `Đã tạo hóa đơn ${res.name} (${money(res.grand_total)})`, indicator: "green" });
+						loadAll();
+					}).catch((err) => {
+						$btn.prop("disabled", false).text("Tạo Hóa đơn mua hàng");
+						showErr(err);
+					});
+				});
+			},
+		});
+	}
+
+	function openNewPurchaseInvoiceDialog() {
+		const d = state.s5Data || {};
+		const todayIso = d.today || isoToday();
+		const dueIso = isoAddDays(todayIso, 15);
+		const unbilledPos = d.unbilled_pos || [];
+		const suppliers = d.suppliers || [];
+		const catalog = d.items_catalog || [];
+
+		const itemOptionsHtml = catalog.map((c) => `<option value="${esc(c.item_code)}" data-rate="${Number(c.default_rate || 0)}">${esc(c.item_code)} — ${esc(c.item_name)}</option>`).join("");
+		const makeRowHtml = () => {
+			const firstRate = catalog.length ? Number(catalog[0].default_rate || 0) : 0;
+			return `<tr class="s5m-item-row border-b border-[#E5DDD2]">
+				<td class="p-1.5"><select class="s5m-row-item w-full min-h-[34px] px-2 text-xs border border-[#D4C8B8] rounded-lg bg-white">${itemOptionsHtml}</select></td>
+				<td class="p-1.5 w-24"><input type="number" min="1" step="1" value="5" class="s5m-row-qty w-full min-h-[34px] px-2 text-xs text-right border border-[#D4C8B8] rounded-lg bg-white"></td>
+				<td class="p-1.5 w-32"><input type="number" min="0" step="1000" value="${firstRate}" class="s5m-row-rate w-full min-h-[34px] px-2 text-xs text-right border border-[#D4C8B8] rounded-lg bg-white"></td>
+				<td class="p-1.5 w-10 text-center"><button type="button" class="s5m-row-del text-[#C24141] font-bold px-1.5">✕</button></td>
+			</tr>`;
+		};
+
+		openS5Modal({
+			title: "Tạo Hóa đơn mua hàng mới",
+			bodyHtml: `
+				<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+					<div>
+						<label class="block text-xs font-bold text-[#5A657C] mb-1">Nguồn tạo hóa đơn</label>
+						<select id="s5m-source-mode" class="w-full min-h-[38px] px-3 border border-[#D4C8B8] rounded-xl bg-white font-semibold">
+							<option value="manual">Tạo tự do (chọn NCC &amp; sản phẩm)</option>
+							${unbilledPos.length ? '<option value="po">Lập từ Đơn đặt hàng (PO)</option>' : ""}
+						</select>
+					</div>
+					<div>
+						<label class="block text-xs font-bold text-[#5A657C] mb-1">Số hóa đơn NCC (tùy chọn)</label>
+						<input type="text" id="s5m-bill-no" placeholder="VD: HD-NCC-00126" class="w-full min-h-[38px] px-3 border border-[#D4C8B8] rounded-xl bg-white">
+					</div>
+					<div>
+						<label class="block text-xs font-bold text-[#5A657C] mb-1">Ngày ghi sổ</label>
+						<input type="date" id="s5m-posting-date" value="${esc(todayIso)}" class="w-full min-h-[38px] px-3 border border-[#D4C8B8] rounded-xl bg-white">
+					</div>
+					<div>
+						<label class="block text-xs font-bold text-[#5A657C] mb-1">Hạn thanh toán</label>
+						<input type="date" id="s5m-due-date" value="${esc(dueIso)}" class="w-full min-h-[38px] px-3 border border-[#D4C8B8] rounded-xl bg-white">
+					</div>
+				</div>
+
+				<div id="s5m-po-section" class="hidden space-y-2">
+					<label class="block text-xs font-bold text-[#5A657C]">Chọn Đơn đặt hàng (PO) chưa lập HĐ</label>
+					<select id="s5m-po-select" class="w-full min-h-[38px] px-3 border border-[#D4C8B8] rounded-xl bg-white">
+						${unbilledPos.map((p) => `<option value="${esc(p.name)}">${esc(p.name)} — ${esc(p.supplier)} (${money(p.grand_total)})</option>`).join("")}
+					</select>
+				</div>
+
+				<div id="s5m-manual-section" class="space-y-3">
+					<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+						<div>
+							<label class="block text-xs font-bold text-[#5A657C] mb-1">Nhà cung cấp</label>
+							<select id="s5m-supplier" class="w-full min-h-[38px] px-3 border border-[#D4C8B8] rounded-xl bg-white font-semibold">
+								${suppliers.map((sp) => `<option value="${esc(sp)}">${esc(sp)}</option>`).join("")}
+							</select>
+						</div>
+						<label class="inline-flex items-center gap-2 text-xs font-bold text-[#1B2A4A] pb-2 cursor-pointer">
+							<input type="checkbox" id="s5m-update-stock" class="w-4 h-4">
+							<span>Cập nhật tồn kho thẳng vào Kho trung tâm</span>
+						</label>
+					</div>
+					<div class="border border-[#E5DDD2] rounded-xl overflow-hidden">
+						<table class="w-full text-xs">
+							<thead><tr class="bg-[#FAF7F2] border-b border-[#E5DDD2] text-left"><th class="p-2">Sản phẩm (SKU)</th><th class="p-2 text-right">SL</th><th class="p-2 text-right">Đơn giá (đ)</th><th class="p-2"></th></tr></thead>
+							<tbody id="s5m-items-tbody">${makeRowHtml()}</tbody>
+						</table>
+					</div>
+					<button type="button" id="s5m-add-row" class="cs-btn cs-btn-sm cs-btn-outline text-xs">+ Thêm dòng sản phẩm</button>
+				</div>
+
+				<div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E5DDD2]">
+					<label class="inline-flex items-center gap-2 text-xs font-bold text-[#1B2A4A] cursor-pointer">
+						<input type="checkbox" id="s5m-submit-now" checked class="w-4 h-4">
+						<span>Xác nhận (Submit) hóa đơn ngay</span>
+					</label>
+					<input type="text" id="s5m-remarks" placeholder="Ghi chú (tùy chọn)..." class="flex-1 min-w-[200px] min-h-[36px] px-3 text-xs border border-[#D4C8B8] rounded-xl bg-white">
+				</div>
+			`,
+			footerHtml: `
+				<button type="button" class="s5-modal-close cs-btn cs-btn-sm cs-btn-outline">Đóng</button>
+				<button type="button" id="s5m-new-save" class="cs-btn cs-btn-sm cs-btn-success">Lưu Hóa đơn</button>
+			`,
+			onMount($m) {
+				$m.on("change", "#s5m-source-mode", function () {
+					const isPo = $(this).val() === "po";
+					$m.find("#s5m-po-section").toggleClass("hidden", !isPo);
+					$m.find("#s5m-manual-section").toggleClass("hidden", isPo);
+				});
+				$m.on("click", "#s5m-add-row", function () {
+					$m.find("#s5m-items-tbody").append(makeRowHtml());
+				});
+				$m.on("click", ".s5m-row-del", function () {
+					if ($m.find(".s5m-item-row").length > 1) $(this).closest("tr").remove();
+				});
+				$m.on("change", ".s5m-row-item", function () {
+					const rate = Number($(this).find("option:selected").data("rate") || 0);
+					$(this).closest("tr").find(".s5m-row-rate").val(rate);
+				});
+				$m.on("click", "#s5m-new-save", function () {
+					const isPo = $m.find("#s5m-source-mode").val() === "po";
+					const poCode = isPo ? $m.find("#s5m-po-select").val() : null;
+					const rows = [];
+					if (!isPo) {
+						$m.find(".s5m-item-row").each(function () {
+							const item_code = $(this).find(".s5m-row-item").val();
+							const qty = Number($(this).find(".s5m-row-qty").val() || 0);
+							const rate = Number($(this).find(".s5m-row-rate").val() || 0);
+							if (item_code && qty > 0) rows.push({ item_code, qty, rate });
+						});
+						if (!rows.length) return frappe.msgprint("Vui lòng thêm ít nhất 1 sản phẩm có số lượng > 0.");
+					}
+					const $btn = $(this).prop("disabled", true).text("Đang lưu...");
+					frappe.call({
+						method: "omni_retail.warehouse_hub.create_purchase_invoice",
+						args: {
+							source_type: isPo ? "po" : "manual",
+							source_name: poCode,
+							supplier: $m.find("#s5m-supplier").val(),
+							bill_no: ($m.find("#s5m-bill-no").val() || "").trim(),
+							posting_date: $m.find("#s5m-posting-date").val(),
+							due_date: $m.find("#s5m-due-date").val(),
+							update_stock: $m.find("#s5m-update-stock").is(":checked") ? 1 : 0,
+							submit_now: $m.find("#s5m-submit-now").is(":checked") ? 1 : 0,
+							items: JSON.stringify(rows),
+							remarks: ($m.find("#s5m-remarks").val() || "").trim(),
+						},
+						freeze: true,
+					}).then((r) => {
+						const res = r.message || {};
+						closeS5Modal();
+						frappe.show_alert({ message: `Đã tạo hóa đơn ${res.name} (${money(res.grand_total)})`, indicator: "green" });
+						loadAll();
+					}).catch((err) => {
+						$btn.prop("disabled", false).text("Lưu Hóa đơn");
+						showErr(err);
+					});
+				});
+			},
+		});
+	}
+
+	function openPayInvoiceDialog(piName, supplier, outstanding) {
+		const todayIso = (state.s5Data && state.s5Data.today) || isoToday();
+		openS5Modal({
+			title: `Thanh toán NCC · ${piName}`,
+			maxWidth: "max-w-lg",
+			bodyHtml: `
+				<div class="p-3 rounded-xl bg-[#FAF7F2] border border-[#E5DDD2] text-sm">
+					Nhà cung cấp: <b>${esc(supplier)}</b> · Còn nợ: <b class="text-[#C24141]">${money(outstanding)}</b>
+				</div>
+				<div class="space-y-3">
+					<div>
+						<label class="block text-xs font-bold text-[#5A657C] mb-1">Số tiền thanh toán (đ)</label>
+						<input type="number" id="s5m-pay-amt" min="1" max="${outstanding}" value="${outstanding}" class="w-full min-h-[40px] px-3 border border-[#D4C8B8] rounded-xl bg-white font-bold">
+					</div>
+					<div>
+						<label class="block text-xs font-bold text-[#5A657C] mb-1">Phương thức thanh toán</label>
+						<select id="s5m-pay-mop" class="w-full min-h-[40px] px-3 border border-[#D4C8B8] rounded-xl bg-white font-semibold">
+							<option value="Chuyển khoản">Chuyển khoản</option>
+							<option value="Tiền mặt">Tiền mặt</option>
+						</select>
+					</div>
+					<div>
+						<label class="block text-xs font-bold text-[#5A657C] mb-1">Ngày thanh toán</label>
+						<input type="date" id="s5m-pay-date" value="${esc(todayIso)}" class="w-full min-h-[40px] px-3 border border-[#D4C8B8] rounded-xl bg-white">
+					</div>
+					<div>
+						<label class="block text-xs font-bold text-[#5A657C] mb-1">Mã giao dịch / Số ủy nhiệm chi</label>
+						<input type="text" id="s5m-pay-ref" value="TT-${esc(piName)}" class="w-full min-h-[40px] px-3 border border-[#D4C8B8] rounded-xl bg-white">
+					</div>
+				</div>
+			`,
+			footerHtml: `
+				<button type="button" class="s5-modal-close cs-btn cs-btn-sm cs-btn-outline">Đóng</button>
+				<button type="button" id="s5m-pay-save" class="cs-btn cs-btn-sm cs-btn-primary">Xác nhận thanh toán</button>
+			`,
+			onMount($m) {
+				$m.on("click", "#s5m-pay-save", function () {
+					const amt = Number($m.find("#s5m-pay-amt").val() || 0);
+					if (amt <= 0) return frappe.msgprint("Số tiền thanh toán phải lớn hơn 0.");
+					const $btn = $(this).prop("disabled", true).text("Đang thanh toán...");
+					frappe.call({
+						method: "omni_retail.warehouse_hub.pay_purchase_invoice",
+						args: {
+							invoice_name: piName,
+							amount: amt,
+							mode_of_payment: $m.find("#s5m-pay-mop").val(),
+							posting_date: $m.find("#s5m-pay-date").val(),
+							reference_no: ($m.find("#s5m-pay-ref").val() || "").trim(),
+						},
+						freeze: true,
+					}).then((r) => {
+						const res = r.message || {};
+						closeS5Modal();
+						frappe.show_alert({ message: `Đã thanh toán ${money(res.paid_amount)} (${res.payment_entry})`, indicator: "green" });
+						loadAll();
+					}).catch((err) => {
+						$btn.prop("disabled", false).text("Xác nhận thanh toán");
+						showErr(err);
+					});
+				});
+			},
+		});
+	}
+
+	function openInvoiceDetailModal(piName) {
+		frappe.call({
+			method: "omni_retail.warehouse_hub.get_purchase_invoice_detail",
+			args: { invoice_name: piName },
+			freeze: true,
+		}).then((r) => {
+			const d = r.message || {};
+			openS5Modal({
+				title: `Chi tiết Hóa đơn · ${d.name} (${d.status})`,
+				bodyHtml: `
+					<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-xl bg-[#FAF7F2] border border-[#E5DDD2]">
+						<div><div class="text-xs text-[#5A657C]">Nhà cung cấp</div><div class="font-bold text-[#1B2A4A]">${esc(d.supplier)}</div></div>
+						<div><div class="text-xs text-[#5A657C]">Số HĐ NCC</div><div class="font-bold">${esc(d.bill_no || "—")}</div></div>
+						<div><div class="text-xs text-[#5A657C]">Tổng tiền</div><div class="font-extrabold text-[#1B2A4A]">${money(d.grand_total)}</div></div>
+						<div><div class="text-xs text-[#5A657C]">Còn nợ</div><div class="font-extrabold ${d.outstanding_amount > 0 ? "text-[#C24141]" : "text-[#2E7D5B]"}">${money(d.outstanding_amount)}</div></div>
+					</div>
+					<div>
+						<div class="text-xs font-bold uppercase text-[#5A657C] mb-1.5">Chi tiết sản phẩm (${(d.items || []).length})</div>
+						<div class="max-h-48 overflow-y-auto border border-[#E5DDD2] rounded-xl">
+							<table class="w-full text-xs">
+								<thead><tr class="bg-[#FAF7F2] border-b border-[#E5DDD2] text-left"><th class="p-2">SKU / Tên</th><th class="p-2">Chứng từ gốc</th><th class="p-2 text-right">SL</th><th class="p-2 text-right">Đơn giá</th><th class="p-2 text-right">Thành tiền</th></tr></thead>
+								<tbody>${(d.items || []).map((it) => `<tr class="border-b border-[#E5DDD2]">
+									<td class="p-2"><b>${esc(it.item_code)}</b><div class="text-[#5A657C]">${esc(it.item_name)}</div></td>
+									<td class="p-2 text-[#5A657C]">${esc([it.purchase_order, it.purchase_receipt].filter(Boolean).join(" / ") || "—")}</td>
+									<td class="p-2 text-right">${num(it.qty)}</td>
+									<td class="p-2 text-right">${money(it.rate)}</td>
+									<td class="p-2 text-right font-bold">${money(it.amount)}</td>
+								</tr>`).join("")}</tbody>
+							</table>
+						</div>
+					</div>
+					<div>
+						<div class="text-xs font-bold uppercase text-[#5A657C] mb-1.5">Lịch sử thanh toán NCC (${(d.payments || []).length})</div>
+						${!(d.payments || []).length ? '<div class="text-xs text-[#5A657C] italic">Chưa có phiếu thanh toán nào.</div>' : `
+							<div class="space-y-1.5">${d.payments.map((pm) => `<div class="flex justify-between items-center p-2 rounded-lg bg-[#EBF5F0] border border-[#B7DFC8] text-xs">
+								<div><b>${esc(pm.name)}</b> · ${esc(pm.mode_of_payment)} · ${esc(pm.posting_date)} (${esc(pm.reference_no || "—")})</div>
+								<b class="text-[#216145]">${money(pm.allocated_amount)}</b>
+							</div>`).join("")}</div>`}
+					</div>
+					<div>
+						<div class="text-xs font-bold uppercase text-[#5A657C] mb-1.5">Bút toán Sổ cái GL (${(d.gl_entries || []).length})</div>
+						${!(d.gl_entries || []).length ? '<div class="text-xs text-[#5A657C] italic">Hóa đơn nháp chưa ghi sổ cái.</div>' : `
+							<table class="w-full text-xs border border-[#E5DDD2] rounded-lg overflow-hidden">
+								<thead><tr class="bg-[#FAF7F2] border-b border-[#E5DDD2] text-left"><th class="p-2">Tài khoản</th><th class="p-2 text-right">Nợ (Debit)</th><th class="p-2 text-right">Có (Credit)</th></tr></thead>
+								<tbody>${d.gl_entries.map((g) => `<tr class="border-b border-[#E5DDD2]">
+									<td class="p-2 font-semibold">${esc(g.account)}</td>
+									<td class="p-2 text-right">${g.debit ? money(g.debit) : "—"}</td>
+									<td class="p-2 text-right">${g.credit ? money(g.credit) : "—"}</td>
+								</tr>`).join("")}</tbody>
+							</table>`}
+					</div>
+				`,
+				footerHtml: `
+					<a href="/app/purchase-invoice/${encodeURIComponent(d.name)}" target="_blank" class="cs-btn cs-btn-sm cs-btn-outline text-xs">Mở chứng từ gốc ERPNext ↗</a>
+					<button type="button" class="s5-modal-close cs-btn cs-btn-sm cs-btn-primary">Đóng</button>
+				`,
+			});
+		}).catch(showErr);
+	}
+
+	function openReturnInvoiceDialog(piName) {
+		frappe.call({
+			method: "omni_retail.warehouse_hub.get_purchase_invoice_detail",
+			args: { invoice_name: piName },
+			freeze: true,
+		}).then((r) => {
+			const d = r.message || {};
+			openS5Modal({
+				title: `Trả hàng NCC (Debit Note) · ${piName}`,
+				bodyHtml: `
+					<div class="p-3 rounded-xl bg-[#FDF1EC] border border-[#EFC7B8] text-xs text-[#A84A2F]">
+						Nhập số lượng trả lại cho <b>${esc(d.supplier)}</b> (để 0 nếu không trả dòng đó). Hệ thống sẽ tạo Debit Note giảm công nợ NCC.
+					</div>
+					<div class="max-h-60 overflow-y-auto border border-[#E5DDD2] rounded-xl">
+						<table class="w-full text-xs">
+							<thead><tr class="bg-[#FAF7F2] border-b border-[#E5DDD2] text-left"><th class="p-2">SKU / Tên SP</th><th class="p-2 text-right">SL đã mua</th><th class="p-2 text-right w-28">SL trả lại</th></tr></thead>
+							<tbody>${(d.items || []).map((it) => `<tr class="s5m-ret-row border-b border-[#E5DDD2]">
+								<td class="p-2"><b>${esc(it.item_code)}</b><div class="text-[#5A657C]">${esc(it.item_name)}</div></td>
+								<td class="p-2 text-right font-bold">${num(it.qty)}</td>
+								<td class="p-2 text-right"><input type="number" min="0" max="${it.qty}" step="1" value="0" data-code="${esc(it.item_code)}" class="s5m-ret-qty w-24 min-h-[32px] px-2 text-right border border-[#D4C8B8] rounded-lg bg-white"></td>
+							</tr>`).join("")}</tbody>
+						</table>
+					</div>
+					<div>
+						<label class="block text-xs font-bold text-[#5A657C] mb-1">Lý do trả hàng NCC</label>
+						<input type="text" id="s5m-ret-remarks" value="Hàng lỗi / không đạt kiểm tra chất lượng" class="w-full min-h-[38px] px-3 border border-[#D4C8B8] rounded-xl bg-white">
+					</div>
+				`,
+				footerHtml: `
+					<button type="button" class="s5-modal-close cs-btn cs-btn-sm cs-btn-outline">Đóng</button>
+					<button type="button" id="s5m-ret-save" class="cs-btn cs-btn-sm cs-btn-accent">Tạo phiếu trả hàng (Debit Note)</button>
+				`,
+				onMount($m) {
+					$m.on("click", "#s5m-ret-save", function () {
+						const chosen = [];
+						$m.find(".s5m-ret-qty").each(function () {
+							const q = Number($(this).val() || 0);
+							if (q > 0) chosen.push({ item_code: $(this).data("code"), qty: q });
+						});
+						if (!chosen.length) return frappe.msgprint("Vui lòng nhập số lượng trả lớn hơn 0 cho ít nhất 1 sản phẩm.");
+						const $btn = $(this).prop("disabled", true).text("Đang tạo...");
+						frappe.call({
+							method: "omni_retail.warehouse_hub.create_purchase_invoice_return",
+							args: {
+								invoice_name: piName,
+								items: JSON.stringify(chosen),
+								remarks: ($m.find("#s5m-ret-remarks").val() || "").trim(),
+							},
+							freeze: true,
+						}).then((res) => {
+							const out = res.message || {};
+							closeS5Modal();
+							frappe.show_alert({ message: `Đã tạo phiếu trả hàng NCC ${out.name} (${money(out.grand_total)})`, indicator: "green" });
+							loadAll();
+						}).catch((err) => {
+							$btn.prop("disabled", false).text("Tạo phiếu trả hàng (Debit Note)");
+							showErr(err);
+						});
+					});
+				},
+			});
+		}).catch(showErr);
+	}
+
 	async function loadAll() {
-		await Promise.all([loadOverviewBadges(), loadStep1(), loadStep2(), loadStep3(), loadStep4()]);
+		await Promise.all([loadOverviewBadges(), loadStep1(), loadStep2(), loadStep3(), loadStep4(), loadStep5()]);
 		if (window.whReloadDashboard) window.whReloadDashboard();
 		if (state.activeStep === "step-1") $("#purchase-plans").trigger("plans:refresh");
 	}
@@ -656,7 +1285,7 @@ frappe.ready(function () {
 	});
 	$("[data-portal-nav]").on("click", function (e) {
 		const k = $(this).data("portal-nav");
-		if (["overview", "step-1", "step-2", "step-3", "step-4"].includes(k)) {
+		if (["overview", "step-1", "step-2", "step-3", "step-4", "step-5"].includes(k)) {
 			e.preventDefault();
 			switchStep(k);
 		}
@@ -736,6 +1365,13 @@ frappe.ready(function () {
 	$("#s2-last-receipt-banner").on("click", "#s2-close-banner", function () {
 		state.lastReceiptInfo = null;
 		renderStep2Table();
+	});
+	$("#s2-last-receipt-banner").on("click", "#s2-go-step-5", function () {
+		const prName = $(this).data("pr");
+		switchStep("step-5");
+		loadStep5().then(() => {
+			if (prName) openCreateInvoiceFromPrDialog(prName);
+		}).catch(showErr);
 	});
 	$(".s2-hist-tab").on("click", function () {
 		state.s2HistoryTab = $(this).data("tab") || "receipts";
@@ -924,7 +1560,77 @@ frappe.ready(function () {
 		}).catch(showErr);
 	});
 
+	// Step 5 events (Hóa đơn mua hàng)
+	$("#s5-btn-new-manual").on("click", () => openNewPurchaseInvoiceDialog());
+	$("#s5-unbilled-prs").on("click", ".s5-bill-pr", function () {
+		openCreateInvoiceFromPrDialog($(this).data("pr"));
+	});
+	$("#s5-status-pills").on("click", ".s5-filter-pill", function () {
+		state.s5StatusFilter = $(this).data("filter") || "all";
+		loadStep5().catch(showErr);
+	});
+	$("#s5-supplier-filter").on("change", function () {
+		state.s5Supplier = $(this).val() || "";
+		loadStep5().catch(showErr);
+	});
+	$("#s5-search").on("input", function () {
+		state.s5Search = $(this).val() || "";
+		clearTimeout(window._s5SearchTimer);
+		window._s5SearchTimer = setTimeout(() => loadStep5().catch(showErr), 250);
+	});
+	$("#s5-invoice-table").on("click", ".s5-view-pi", function () {
+		openInvoiceDetailModal($(this).data("pi"));
+	});
+	$("#s5-invoice-table").on("click", ".s5-submit-pi", function () {
+		const pi = $(this).data("pi");
+		openS5Modal({
+			title: `Xác nhận Hóa đơn · ${pi}`,
+			maxWidth: "max-w-md",
+			bodyHtml: `<p class="m-0 text-[#1B2A4A]">Xác nhận (Submit) hóa đơn mua hàng <b>${esc(pi)}</b> để ghi nhận công nợ nhà cung cấp vào sổ cái?</p>`,
+			footerHtml: `
+				<button type="button" class="s5-modal-close cs-btn cs-btn-sm cs-btn-outline">Đóng</button>
+				<button type="button" id="s5m-confirm-act" class="cs-btn cs-btn-sm cs-btn-success">Xác nhận ngay</button>
+			`,
+			onMount($m) {
+				$m.on("click", "#s5m-confirm-act", function () {
+					$(this).prop("disabled", true).text("Đang xử lý...");
+					frappe.call({ method: "omni_retail.warehouse_hub.submit_purchase_invoice", args: { invoice_name: pi }, freeze: true })
+						.then(() => { closeS5Modal(); frappe.show_alert({ message: `Đã xác nhận hóa đơn ${pi}`, indicator: "green" }); loadAll(); })
+						.catch((err) => { closeS5Modal(); showErr(err); });
+				});
+			},
+		});
+	});
+	$("#s5-invoice-table").on("click", ".s5-cancel-pi", function () {
+		const pi = $(this).data("pi");
+		const ds = Number($(this).data("docstatus") || 0);
+		const isDraft = ds === 0;
+		openS5Modal({
+			title: isDraft ? `Xóa hóa đơn nháp · ${pi}` : `Hủy Hóa đơn · ${pi}`,
+			maxWidth: "max-w-md",
+			bodyHtml: `<p class="m-0 text-[#1B2A4A]">${isDraft ? `Bạn chắc chắn muốn xóa vĩnh viễn hóa đơn nháp <b>${esc(pi)}</b>?` : `Bạn chắc chắn muốn hủy (Cancel) hóa đơn <b>${esc(pi)}</b> và đảo bút toán công nợ?`}</p>`,
+			footerHtml: `
+				<button type="button" class="s5-modal-close cs-btn cs-btn-sm cs-btn-outline">Đóng</button>
+				<button type="button" id="s5m-confirm-act" class="cs-btn cs-btn-sm bg-[#C24141] text-white hover:bg-[#A63333]">${isDraft ? "Xóa nháp" : "Hủy hóa đơn"}</button>
+			`,
+			onMount($m) {
+				$m.on("click", "#s5m-confirm-act", function () {
+					$(this).prop("disabled", true).text("Đang xử lý...");
+					frappe.call({ method: "omni_retail.warehouse_hub.cancel_or_delete_purchase_invoice", args: { invoice_name: pi }, freeze: true })
+						.then(() => { closeS5Modal(); frappe.show_alert({ message: isDraft ? `Đã xóa nháp ${pi}` : `Đã hủy hóa đơn ${pi}`, indicator: "orange" }); loadAll(); })
+						.catch((err) => { closeS5Modal(); showErr(err); });
+				});
+			},
+		});
+	});
+	$("#s5-invoice-table").on("click", ".s5-pay-pi", function () {
+		openPayInvoiceDialog($(this).data("pi"), $(this).data("supplier"), Number($(this).data("outstanding") || 0));
+	});
+	$("#s5-invoice-table").on("click", ".s5-return-pi", function () {
+		openReturnInvoiceDialog($(this).data("pi"));
+	});
+
 	const hashStep = (window.location.hash || "").replace("#", "");
-	switchStep(["overview", "step-1", "step-2", "step-3", "step-4"].includes(hashStep) ? hashStep : "overview");
+	switchStep(["overview", "step-1", "step-2", "step-3", "step-4", "step-5"].includes(hashStep) ? hashStep : "overview");
 	loadAll().catch(showErr);
 });

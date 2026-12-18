@@ -101,6 +101,14 @@ def get_warehouse_overview():
 		else:
 			pending_returns_count = frappe.db.count("Return Request", ret_filters)
 	pending_plans_count = frappe.db.count("Purchase Plan", {"status": ["in", ["Chờ duyệt", "Đã tạo PO"]]})
+	unbilled_pr_count = frappe.db.count(
+		"Purchase Receipt",
+		{"docstatus": 1, "is_return": 0, "per_billed": ["<", 100], "status": ["not in", ["Closed", "Cancelled"]]},
+	)
+	unpaid_pi_count = frappe.db.count(
+		"Purchase Invoice",
+		{"docstatus": 1, "is_return": 0, "outstanding_amount": [">", 0]},
+	)
 
 	return {
 		"counts": counts,
@@ -110,6 +118,9 @@ def get_warehouse_overview():
 			"pending_mr_count": cint(pending_mr_count),
 			"pending_returns_count": cint(pending_returns_count),
 			"pending_plans_count": cint(pending_plans_count),
+			"unbilled_pr_count": cint(unbilled_pr_count),
+			"unpaid_pi_count": cint(unpaid_pi_count),
+			"pending_invoices_count": cint(unbilled_pr_count) + cint(unpaid_pi_count),
 		},
 	}
 
@@ -1144,3 +1155,546 @@ def warehouse_quick_stock_audit(warehouse, item_code, counted_qty, batch_no=None
 	"""Bước 4: Quản lý kho cập nhật số lượng kiểm kê thực tế."""
 	_require_warehouse_access()
 	return perform_quick_stock_audit(warehouse, item_code, counted_qty, batch_no=batch_no, reason=reason)
+
+
+# =============================================================================
+# BƯỚC 5: HÓA ĐƠN MUA HÀNG (PURCHASE INVOICE) & THANH TOÁN NHÀ CUNG CẤP
+# =============================================================================
+@frappe.whitelist()
+def get_purchase_invoices_hub(status_filter="all", supplier=None, search=""):
+	"""Bước 5: Tổng hợp phiếu nhập chưa xuất HĐ, đơn PO chưa xuất HĐ và danh sách Purchase Invoice."""
+	_require_warehouse_access()
+	today = getdate(nowdate())
+
+	# 1. Phiếu nhập kho (PR) đã submit nhưng chưa lập hóa đơn đủ
+	raw_prs = frappe.get_all(
+		"Purchase Receipt",
+		filters={"docstatus": 1, "is_return": 0, "per_billed": ["<", 100], "status": ["not in", ["Closed", "Cancelled"]]},
+		fields=["name", "supplier", "posting_date", "grand_total", "per_billed", "remarks"],
+		order_by="posting_date desc, creation desc",
+		limit_page_length=40,
+	)
+	pr_names = [r.name for r in raw_prs]
+	pr_items_map = {}
+	if pr_names:
+		for row in frappe.get_all(
+			"Purchase Receipt Item",
+			filters={"parent": ["in", pr_names]},
+			fields=["parent", "name", "item_code", "item_name", "qty", "rate", "amount", "billed_amt", "purchase_order"],
+			order_by="idx asc",
+			limit_page_length=1000,
+		):
+			pr_items_map.setdefault(row.parent, []).append(
+				{
+					"detail_name": row.name,
+					"item_code": row.item_code,
+					"item_name": row.item_name or row.item_code,
+					"qty": flt(row.qty),
+					"rate": flt(row.rate),
+					"amount": flt(row.amount),
+					"purchase_order": row.purchase_order or "",
+				}
+			)
+
+	unbilled_prs = []
+	for r in raw_prs:
+		unbilled_pct = max(0.0, 100.0 - flt(r.per_billed))
+		est_unbilled = round(flt(r.grand_total) * unbilled_pct / 100.0)
+		unbilled_prs.append(
+			{
+				"name": r.name,
+				"supplier": r.supplier,
+				"posting_date": formatdate(r.posting_date) if r.posting_date else "",
+				"posting_date_iso": str(r.posting_date or ""),
+				"grand_total": round(flt(r.grand_total)),
+				"unbilled_amount": est_unbilled,
+				"per_billed": round(flt(r.per_billed), 1),
+				"remarks": r.remarks or "",
+				"items": pr_items_map.get(r.name, []),
+			}
+		)
+
+	# 2. Đơn đặt hàng (PO) đã submit nhưng chưa xuất hóa đơn đủ
+	raw_pos = frappe.get_all(
+		"Purchase Order",
+		filters={"docstatus": 1, "per_billed": ["<", 100], "status": ["not in", ["Closed", "Cancelled"]]},
+		fields=["name", "supplier", "transaction_date", "grand_total", "per_received", "per_billed"],
+		order_by="transaction_date desc, creation desc",
+		limit_page_length=30,
+	)
+	unbilled_pos = [
+		{
+			"name": p.name,
+			"supplier": p.supplier,
+			"transaction_date": formatdate(p.transaction_date) if p.transaction_date else "",
+			"grand_total": round(flt(p.grand_total)),
+			"per_received": round(flt(p.per_received), 1),
+			"per_billed": round(flt(p.per_billed), 1),
+		}
+		for p in raw_pos
+	]
+
+	# 3. Toàn bộ Hóa đơn mua hàng (Purchase Invoice)
+	raw_pis = frappe.get_all(
+		"Purchase Invoice",
+		fields=[
+			"name",
+			"supplier",
+			"bill_no",
+			"bill_date",
+			"posting_date",
+			"due_date",
+			"grand_total",
+			"outstanding_amount",
+			"status",
+			"docstatus",
+			"is_return",
+			"return_against",
+			"update_stock",
+			"remarks",
+		],
+		order_by="posting_date desc, creation desc",
+		limit_page_length=120,
+	)
+	pi_names = [p.name for p in raw_pis]
+	pi_item_counts = {}
+	if pi_names:
+		for row in frappe.db.sql(
+			"SELECT parent, COUNT(*) AS cnt FROM `tabPurchase Invoice Item` WHERE parent IN %s GROUP BY parent",
+			(pi_names,),
+			as_dict=True,
+		):
+			pi_item_counts[row.parent] = cint(row.cnt)
+
+	all_invoices = []
+	summary = {
+		"unbilled_pr_count": len(unbilled_prs),
+		"unbilled_pr_amount": sum(p["unbilled_amount"] for p in unbilled_prs),
+		"unpaid_count": 0,
+		"unpaid_amount": 0,
+		"overdue_count": 0,
+		"draft_count": 0,
+		"paid_count": 0,
+		"paid_amount": 0,
+		"return_cancel_count": 0,
+		"total_count": 0,
+	}
+
+	q = (search or "").strip().lower()
+	for p in raw_pis:
+		gt = round(flt(p.grand_total))
+		out_amt = round(flt(p.outstanding_amount)) if p.docstatus == 1 else gt
+		paid_amt = max(0, gt - out_amt) if (p.docstatus == 1 and not cint(p.is_return)) else 0
+		is_overdue = bool(
+			p.docstatus == 1
+			and not cint(p.is_return)
+			and out_amt > 0
+			and p.due_date
+			and getdate(p.due_date) < today
+		)
+
+		if p.docstatus == 0:
+			bucket = "draft"
+			status_vi = "Nháp"
+			summary["draft_count"] += 1
+		elif p.docstatus == 2:
+			bucket = "return_cancel"
+			status_vi = "Đã hủy"
+			summary["return_cancel_count"] += 1
+		elif cint(p.is_return):
+			bucket = "return_cancel"
+			status_vi = "Trả hàng NCC"
+			summary["return_cancel_count"] += 1
+		elif out_amt <= 0:
+			bucket = "paid"
+			status_vi = "Đã thanh toán"
+			summary["paid_count"] += 1
+			summary["paid_amount"] += gt
+		elif is_overdue:
+			bucket = "overdue"
+			status_vi = "Quá hạn"
+			summary["unpaid_count"] += 1
+			summary["unpaid_amount"] += out_amt
+			summary["overdue_count"] += 1
+		else:
+			bucket = "unpaid"
+			status_vi = "Trả một phần" if paid_amt > 0 else "Chờ thanh toán"
+			summary["unpaid_count"] += 1
+			summary["unpaid_amount"] += out_amt
+
+		summary["total_count"] += 1
+		inv_obj = {
+			"name": p.name,
+			"supplier": p.supplier,
+			"bill_no": p.bill_no or "",
+			"bill_date": formatdate(p.bill_date) if p.bill_date else "",
+			"posting_date": formatdate(p.posting_date) if p.posting_date else "",
+			"due_date": formatdate(p.due_date) if p.due_date else "",
+			"grand_total": gt,
+			"outstanding_amount": out_amt,
+			"paid_amount": paid_amt,
+			"status": p.status,
+			"status_vi": status_vi,
+			"bucket": bucket,
+			"docstatus": cint(p.docstatus),
+			"is_return": cint(p.is_return),
+			"return_against": p.return_against or "",
+			"update_stock": cint(p.update_stock),
+			"item_count": pi_item_counts.get(p.name, 0),
+			"remarks": p.remarks or "",
+		}
+		if supplier and p.supplier != supplier:
+			continue
+		if status_filter and status_filter != "all":
+			if status_filter == "unpaid" and bucket not in ("unpaid", "overdue"):
+				continue
+			elif status_filter != "unpaid" and bucket != status_filter:
+				continue
+		if q:
+			hay = f"{p.name} {p.supplier} {p.bill_no or ''} {p.remarks or ''}".lower()
+			if q not in hay:
+				continue
+		all_invoices.append(inv_obj)
+
+	suppliers = frappe.get_all("Supplier", filters={"disabled": 0}, pluck="name", order_by="name asc")
+	items_catalog = frappe.db.sql(
+		"""
+		SELECT i.name AS item_code, i.item_name, i.item_group,
+		       COALESCE(
+		           (SELECT ip.price_list_rate FROM `tabItem Price` ip WHERE ip.item_code=i.name AND ip.buying=1 LIMIT 1),
+		           NULLIF(i.last_purchase_rate, 0),
+		           NULLIF(i.valuation_rate, 0),
+		           100000
+		       ) AS default_rate
+		FROM `tabItem` i
+		WHERE i.has_variants = 0 AND i.disabled = 0 AND i.is_stock_item = 1
+		ORDER BY i.item_name ASC
+		LIMIT 300
+		""",
+		as_dict=True,
+	)
+
+	return {
+		"summary": summary,
+		"unbilled_prs": unbilled_prs,
+		"unbilled_pos": unbilled_pos,
+		"invoices": all_invoices,
+		"suppliers": suppliers,
+		"items_catalog": items_catalog,
+		"today": str(today),
+	}
+
+
+@frappe.whitelist()
+def get_purchase_invoice_detail(invoice_name):
+	"""Chi tiết 1 Purchase Invoice kèm sản phẩm, phiếu thanh toán và bút toán sổ cái GL."""
+	_require_warehouse_access()
+	if not invoice_name or not frappe.db.exists("Purchase Invoice", invoice_name):
+		frappe.throw("Không tìm thấy Hóa đơn mua hàng.")
+
+	doc = frappe.get_doc("Purchase Invoice", invoice_name)
+	items = [
+		{
+			"name": r.name,
+			"item_code": r.item_code,
+			"item_name": r.item_name or r.item_code,
+			"qty": flt(r.qty),
+			"rate": flt(r.rate),
+			"amount": round(flt(r.amount)),
+			"warehouse": r.warehouse or "",
+			"purchase_order": r.purchase_order or "",
+			"purchase_receipt": r.purchase_receipt or "",
+		}
+		for r in doc.items
+	]
+
+	payments = frappe.db.sql(
+		"""
+		SELECT pe.name, pe.posting_date, pe.mode_of_payment, pe.reference_no,
+		       per.allocated_amount, pe.docstatus
+		FROM `tabPayment Entry Reference` per
+		INNER JOIN `tabPayment Entry` pe ON pe.name = per.parent
+		WHERE per.reference_doctype = 'Purchase Invoice'
+		  AND per.reference_name = %s
+		  AND pe.docstatus < 2
+		ORDER BY pe.posting_date DESC, pe.creation DESC
+		""",
+		(doc.name,),
+		as_dict=True,
+	)
+	for pm in payments:
+		pm["posting_date"] = formatdate(pm["posting_date"]) if pm.get("posting_date") else ""
+		pm["allocated_amount"] = round(flt(pm.get("allocated_amount")))
+
+	gl_entries = frappe.get_all(
+		"GL Entry",
+		filters={"voucher_type": "Purchase Invoice", "voucher_no": doc.name, "is_cancelled": 0},
+		fields=["account", "debit", "credit", "remarks"],
+		order_by="creation asc",
+	)
+	for g in gl_entries:
+		g["debit"] = round(flt(g.get("debit")))
+		g["credit"] = round(flt(g.get("credit")))
+
+	return {
+		"name": doc.name,
+		"supplier": doc.supplier,
+		"bill_no": doc.bill_no or "",
+		"bill_date": formatdate(doc.bill_date) if doc.bill_date else "",
+		"posting_date": formatdate(doc.posting_date) if doc.posting_date else "",
+		"due_date": formatdate(doc.due_date) if doc.due_date else "",
+		"grand_total": round(flt(doc.grand_total)),
+		"outstanding_amount": round(flt(doc.outstanding_amount)),
+		"status": doc.status,
+		"docstatus": cint(doc.docstatus),
+		"is_return": cint(doc.is_return),
+		"return_against": doc.return_against or "",
+		"update_stock": cint(doc.update_stock),
+		"remarks": doc.remarks or "",
+		"items": items,
+		"payments": payments,
+		"gl_entries": gl_entries,
+	}
+
+
+@frappe.whitelist()
+def create_purchase_invoice(
+	source_type="pr",
+	source_name=None,
+	supplier=None,
+	bill_no=None,
+	bill_date=None,
+	posting_date=None,
+	due_date=None,
+	update_stock=0,
+	submit_now=1,
+	items=None,
+	remarks=None,
+):
+	"""Tạo Hóa đơn mua hàng từ Phiếu nhập kho (PR), Đơn đặt hàng (PO) hoặc tạo tự do."""
+	_require_warehouse_access()
+	if isinstance(items, str):
+		items = json.loads(items or "[]")
+
+	central = _central_warehouse()
+	company = _company_for_warehouse(central)
+	credit_to = frappe.get_cached_value("Company", company, "default_payable_account")
+	p_date = getdate(posting_date) if posting_date else getdate(nowdate())
+	d_date = getdate(due_date) if due_date else add_days(p_date, 15)
+
+	if source_type == "pr" and source_name:
+		if not frappe.db.exists("Purchase Receipt", source_name):
+			frappe.throw("Không tìm thấy Phiếu nhập kho.")
+		from erpnext.stock.doctype.purchase_receipt.purchase_receipt import make_purchase_invoice
+
+		pi = make_purchase_invoice(source_name)
+		if items:
+			override = {r["item_code"]: r for r in items if r.get("item_code")}
+			kept = []
+			for row in pi.items:
+				ov = override.get(row.item_code)
+				if ov:
+					q = flt(ov.get("qty"))
+					if q <= 0:
+						continue
+					row.qty = q
+					if flt(ov.get("rate")) > 0:
+						row.rate = flt(ov.get("rate"))
+					kept.append(row)
+			if kept:
+				pi.set("items", kept)
+	elif source_type == "po" and source_name:
+		if not frappe.db.exists("Purchase Order", source_name):
+			frappe.throw("Không tìm thấy Đơn đặt hàng.")
+		from erpnext.buying.doctype.purchase_order.purchase_order import make_purchase_invoice
+
+		pi = make_purchase_invoice(source_name)
+	else:
+		if not supplier or not frappe.db.exists("Supplier", supplier):
+			frappe.throw("Vui lòng chọn nhà cung cấp.")
+		valid_items = [r for r in (items or []) if r.get("item_code") and flt(r.get("qty")) > 0]
+		if not valid_items:
+			frappe.throw("Vui lòng thêm ít nhất 1 sản phẩm với số lượng lớn hơn 0.")
+		pi_items = []
+		for r in valid_items:
+			it = frappe.get_cached_doc("Item", r["item_code"])
+			rate = flt(r.get("rate")) or flt(it.last_purchase_rate) or flt(it.valuation_rate) or 100000
+			pi_items.append(
+				{
+					"item_code": r["item_code"],
+					"qty": flt(r["qty"]),
+					"rate": rate,
+					"warehouse": central,
+					"uom": it.stock_uom,
+					"conversion_factor": 1,
+				}
+			)
+		pi = frappe.get_doc(
+			{
+				"doctype": "Purchase Invoice",
+				"supplier": supplier,
+				"company": company,
+				"credit_to": credit_to,
+				"update_stock": cint(update_stock),
+				"set_warehouse": central if cint(update_stock) else None,
+				"items": pi_items,
+			}
+		)
+
+	pi.company = company
+	if credit_to:
+		pi.credit_to = credit_to
+	pi.posting_date = p_date
+	pi.set_posting_time = 1
+	pi.due_date = d_date if d_date >= p_date else p_date
+	if bill_no:
+		pi.bill_no = str(bill_no).strip()
+	if bill_date:
+		pi.bill_date = getdate(bill_date)
+	if remarks:
+		pi.remarks = str(remarks).strip()
+
+	pi.flags.ignore_permissions = True
+	pi.insert()
+	if cint(submit_now):
+		pi.submit()
+
+	return {
+		"name": pi.name,
+		"status": pi.status,
+		"docstatus": cint(pi.docstatus),
+		"grand_total": round(flt(pi.grand_total)),
+		"outstanding_amount": round(flt(pi.outstanding_amount)),
+	}
+
+
+@frappe.whitelist()
+def submit_purchase_invoice(invoice_name):
+	"""Xác nhận (Submit) hóa đơn mua hàng nháp."""
+	_require_warehouse_access()
+	if not invoice_name or not frappe.db.exists("Purchase Invoice", invoice_name):
+		frappe.throw("Không tìm thấy Hóa đơn mua hàng.")
+	doc = frappe.get_doc("Purchase Invoice", invoice_name)
+	if doc.docstatus != 0:
+		frappe.throw("Chỉ xác nhận được hóa đơn đang ở trạng thái Nháp.")
+	doc.flags.ignore_permissions = True
+	doc.submit()
+	return {"name": doc.name, "status": doc.status, "grand_total": round(flt(doc.grand_total))}
+
+
+@frappe.whitelist()
+def cancel_or_delete_purchase_invoice(invoice_name):
+	"""Xóa hóa đơn Nháp hoặc Hủy (Cancel) hóa đơn đã xác nhận."""
+	_require_warehouse_access()
+	if not invoice_name or not frappe.db.exists("Purchase Invoice", invoice_name):
+		frappe.throw("Không tìm thấy Hóa đơn mua hàng.")
+	doc = frappe.get_doc("Purchase Invoice", invoice_name)
+	doc.flags.ignore_permissions = True
+	if doc.docstatus == 0:
+		frappe.delete_doc("Purchase Invoice", doc.name, ignore_permissions=True)
+		return {"name": invoice_name, "action": "deleted"}
+	if doc.docstatus == 1:
+		doc.cancel()
+		return {"name": invoice_name, "action": "cancelled"}
+	frappe.throw("Hóa đơn đã được hủy trước đó.")
+
+
+@frappe.whitelist()
+def pay_purchase_invoice(invoice_name, amount=None, mode_of_payment="Chuyển khoản", posting_date=None, reference_no=None):
+	"""Ghi nhận thanh toán (toàn phần hoặc một phần) cho Hóa đơn mua hàng -> tạo Payment Entry."""
+	_require_warehouse_access()
+	if not invoice_name or not frappe.db.exists("Purchase Invoice", invoice_name):
+		frappe.throw("Không tìm thấy Hóa đơn mua hàng.")
+	pi = frappe.get_doc("Purchase Invoice", invoice_name)
+	if pi.docstatus != 1:
+		frappe.throw("Hóa đơn phải ở trạng thái Đã xác nhận mới thanh toán được.")
+	outstanding = flt(pi.outstanding_amount)
+	if outstanding <= 0:
+		frappe.throw("Hóa đơn này đã được thanh toán đủ.")
+
+	pay_amt = flt(amount) if amount is not None and flt(amount) > 0 else outstanding
+	if pay_amt > outstanding + 1:
+		frappe.throw(f"Số tiền thanh toán ({pay_amt:,.0f} đ) vượt quá số tiền còn nợ ({outstanding:,.0f} đ).")
+	pay_amt = min(pay_amt, outstanding)
+
+	p_date = getdate(posting_date) if posting_date else getdate(nowdate())
+	company = pi.company
+	if mode_of_payment == "Tiền mặt":
+		paid_from = frappe.get_cached_value("Company", company, "default_cash_account")
+	else:
+		paid_from = frappe.get_cached_value("Company", company, "default_bank_account")
+	paid_to = pi.credit_to or frappe.get_cached_value("Company", company, "default_payable_account")
+
+	pe = frappe.get_doc(
+		{
+			"doctype": "Payment Entry",
+			"payment_type": "Pay",
+			"company": company,
+			"posting_date": p_date,
+			"mode_of_payment": mode_of_payment or "Chuyển khoản",
+			"party_type": "Supplier",
+			"party": pi.supplier,
+			"paid_from": paid_from,
+			"paid_to": paid_to,
+			"paid_amount": pay_amt,
+			"received_amount": pay_amt,
+			"reference_no": (reference_no or f"TT-{pi.name}").strip(),
+			"reference_date": p_date,
+			"references": [
+				{
+					"reference_doctype": "Purchase Invoice",
+					"reference_name": pi.name,
+					"total_amount": flt(pi.grand_total),
+					"outstanding_amount": outstanding,
+					"allocated_amount": pay_amt,
+				}
+			],
+		}
+	)
+	pe.flags.ignore_permissions = True
+	pe.insert()
+	pe.submit()
+	pi.reload()
+	return {
+		"payment_entry": pe.name,
+		"invoice": pi.name,
+		"paid_amount": round(pay_amt),
+		"outstanding_amount": round(flt(pi.outstanding_amount)),
+		"status": pi.status,
+	}
+
+
+@frappe.whitelist()
+def create_purchase_invoice_return(invoice_name, items=None, remarks=None):
+	"""Tạo Hóa đơn trả hàng NCC (Debit Note) từ Purchase Invoice đã xác nhận."""
+	_require_warehouse_access()
+	if not invoice_name or not frappe.db.exists("Purchase Invoice", invoice_name):
+		frappe.throw("Không tìm thấy Hóa đơn mua hàng.")
+	if isinstance(items, str):
+		items = json.loads(items or "[]")
+
+	from erpnext.accounts.doctype.purchase_invoice.purchase_invoice import make_debit_note
+
+	dn = make_debit_note(invoice_name)
+	if items:
+		ret_map = {r["item_code"]: abs(flt(r.get("qty"))) for r in items if r.get("item_code") and abs(flt(r.get("qty"))) > 0}
+		kept = []
+		for row in dn.items:
+			rq = ret_map.get(row.item_code, 0.0)
+			if rq <= 0:
+				continue
+			row.qty = -rq
+			kept.append(row)
+		if not kept:
+			frappe.throw("Vui lòng chọn ít nhất 1 sản phẩm có số lượng trả lớn hơn 0.")
+		dn.set("items", kept)
+	if remarks:
+		dn.remarks = str(remarks).strip()
+	dn.flags.ignore_permissions = True
+	dn.insert()
+	dn.submit()
+	return {
+		"name": dn.name,
+		"return_against": invoice_name,
+		"grand_total": round(flt(dn.grand_total)),
+	}

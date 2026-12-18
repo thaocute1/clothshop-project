@@ -625,7 +625,8 @@ button.md-kpi-card:hover {
 	.md-stepper {
 		grid-template-columns: repeat(4, minmax(0, 1fr));
 	}
-	.md-stepper.md-stepper-5 {
+	.md-stepper.md-stepper-5,
+	.md-stepper.md-stepper-6 {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 }
@@ -633,6 +634,9 @@ button.md-kpi-card:hover {
 @media (min-width: 1280px) {
 	.md-stepper.md-stepper-5 {
 		grid-template-columns: repeat(5, minmax(0, 1fr));
+	}
+	.md-stepper.md-stepper-6 {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 }
 
