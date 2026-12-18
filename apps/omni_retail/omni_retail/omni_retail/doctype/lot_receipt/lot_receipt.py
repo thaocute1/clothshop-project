@@ -45,6 +45,7 @@ class LotReceipt(Document):
 			"company": self.company,
 			"posting_date": self.posting_date,
 			"currency": self.currency,
+			"omni_supplier_lot": self.supplier_lot,
 			"conversion_rate": 1,
 			"set_warehouse": self.warehouse,
 			"remarks": f"Nhập hàng theo lô {self.name}\nMã lô NCC: {self.supplier_lot or ''}\n{self.remarks or ''}",

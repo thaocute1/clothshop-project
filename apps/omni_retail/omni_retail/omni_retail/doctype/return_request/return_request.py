@@ -391,11 +391,23 @@ def reject_request(name, note=None):
 	return rr.as_dict()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def confirm_goods_received(name, note=None):
 	"""Nhân viên chi nhánh (BORIS) hoặc kho xác nhận đã nhận hàng hoàn -> tự nhập kho đúng chi nhánh & tạo Credit Note theo đúng SKU/SL trả."""
 	_require_receive_staff()
-	rr = frappe.get_doc("Return Request", name)
+	if not frappe.db.transaction_writes:
+		from omni_retail.warehouse_hub import _use_current_stock_transaction
+
+		_use_current_stock_transaction()
+	rr = frappe.get_doc("Return Request", name, for_update=True)
+	rr.check_permission("read")
+	central = frappe.db.get_single_value("Omni Retail Settings", "central_warehouse")
+	target_warehouse = rr.return_warehouse or (central if rr.return_method != RETURN_BORIS else None)
+	if not target_warehouse:
+		frappe.throw("Chưa xác định kho nhận hàng hoàn.")
+	frappe.get_doc("Warehouse", target_warehouse, for_update=True).check_permission("read")
+	if rr.request_type == REQ_RETURN and rr.status in (ST_WAIT_REFUND, ST_REFUNDED) and rr.return_delivery_note:
+		return rr.as_dict()
 	if rr.request_type != REQ_RETURN or rr.status != ST_WAIT_GOODS:
 		frappe.throw("Chỉ xác nhận nhận hàng hoàn khi yêu cầu đang ở trạng thái Chờ nhận hàng hoàn.")
 
@@ -403,7 +415,7 @@ def confirm_goods_received(name, note=None):
 	from omni_retail.orders.actions import _delivery_note_names
 	from omni_retail.orders.state_machine import transition
 
-	so = frappe.get_doc("Sales Order", rr.sales_order)
+	so = frappe.get_doc("Sales Order", rr.sales_order, for_update=True)
 	return_items_map = {}
 	for row in rr.get("items") or []:
 		if flt(row.return_qty) > 0:
@@ -425,7 +437,7 @@ def confirm_goods_received(name, note=None):
 	return_si = None
 	try:
 		if fully_returned:
-			frappe.flags.omni_return_warehouse = rr.return_warehouse
+			frappe.flags.omni_return_warehouse = target_warehouse
 			frappe.flags.omni_return_items = return_items_map
 			transition(
 				rr.sales_order,
@@ -437,7 +449,7 @@ def confirm_goods_received(name, note=None):
 			return_dn, return_si = actions.create_partial_return_documents(
 				so,
 				return_items_map,
-				target_warehouse=rr.return_warehouse,
+				target_warehouse=target_warehouse,
 			)
 			summary_txt = ", ".join(f"{k} x {v:g}" for k, v in return_items_map.items())
 			_log_order_event(

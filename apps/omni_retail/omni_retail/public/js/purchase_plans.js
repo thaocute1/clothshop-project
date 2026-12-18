@@ -148,7 +148,7 @@ frappe.ready(function () {
 								<button type="button" id="plan-reject" class="md-btn md-btn-sm md-btn-danger-outline" data-plan="${esc(name)}">Từ chối</button>
 							` : ""}
 							${p.status === "Đã tạo PO" ? `
-								<button type="button" id="plan-send-suppliers" class="md-btn md-btn-sm md-btn-primary" data-plan="${esc(name)}">Xác nhận PO &amp; gửi email NCC</button>
+								<button type="button" id="plan-send-suppliers" class="md-btn md-btn-sm md-btn-primary" data-plan="${esc(name)}">Xác nhận đơn và gửi nhà cung cấp</button>
 							` : ""}
 							${canCalcMape ? `
 								<button type="button" id="plan-calc-mape" class="md-btn md-btn-sm md-btn-secondary" data-plan="${esc(name)}">Tính MAPE</button>
@@ -160,8 +160,10 @@ frappe.ready(function () {
 					${p.ai_summary ? `<div class="p-3 rounded-lg bg-white border border-[#E5DDD2] text-xs text-[#1B2A4A] whitespace-pre-line">${esc(p.ai_summary)}</div>` : ""}
 
 					${poList.length ? `<div class="flex flex-wrap items-center gap-2 text-xs">
-						<span class="font-bold text-[#1B2A4A]">Đơn mua hàng đã tạo:</span>
-						${poList.map((po) => (boss || isAdminUser)
+						<span class="font-bold text-[#1B2A4A]">Đơn đặt hàng đã tạo</span>
+						${poList.map((po) => inWarehouseHub && p.status === "Đã gửi NCC"
+							? `<button type="button" class="md-btn md-btn-sm md-btn-secondary" data-plan-receive="${esc(po)}">Nhận hàng theo đơn ${esc(po)}</button>`
+							: (boss || isAdminUser)
 							? `<a href="/app/purchase-order/${encodeURIComponent(po)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded bg-white border border-[#D4C8B8] font-bold text-[#1B2A4A] hover:bg-[#F2ECE3] no-underline">${esc(po)} ↗</a>`
 							: `<span class="px-2 py-0.5 rounded bg-white border border-[#D4C8B8] font-bold text-[#1B2A4A]">${esc(po)}</span>`
 						).join("")}
@@ -267,12 +269,15 @@ frappe.ready(function () {
 		}
 	}
 
-	root.on("plans:refresh", () => refresh());
+	root.on("plans:refresh", () => refresh(false, true));
 	$("#plans-refresh").on("click", () => refresh());
 	$("#plans-status").on("change", () => { page = 0; refresh(); });
 	list.on("click", "[data-page]", function () { page += Number(this.dataset.page); refresh(); });
 	list.on("click", "[data-plan-open]", function () { showPlan(this.dataset.planOpen); });
 	detail.on("click", "#plans-close", () => { selected = ""; currentPlan = null; detail.empty(); });
+	detail.on("click", "[data-plan-receive]", function () {
+		window.whOpenReceiptOrder?.(this.dataset.planReceive);
+	});
 	detail.on("input", ".plan-qty-inp", recomputeDetailTotal);
 
 	detail.on("click", "#plan-save-qty", async function () {

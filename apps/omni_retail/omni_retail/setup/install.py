@@ -163,6 +163,18 @@ def ensure_custom_fields():
 	ro = {"read_only": 1, "no_copy": 1, "allow_on_submit": 1}
 	online = "eval:doc.omni_is_online"
 	fields = {
+		"Purchase Receipt": [
+			dict(fieldname="omni_supplier_lot", label="Mã lô nhà cung cấp", fieldtype="Data",
+				insert_after="supplier", read_only=1, no_copy=1),
+			dict(fieldname="omni_receipt_request", label="Mã yêu cầu nhập kho", fieldtype="Data",
+				insert_after="omni_supplier_lot", read_only=1, no_copy=1, hidden=1, unique=1),
+			dict(fieldname="omni_receipt_payload", label="Nội dung yêu cầu nhập kho", fieldtype="Data",
+				insert_after="omni_receipt_request", read_only=1, no_copy=1, hidden=1),
+		],
+		"Purchase Receipt Item": [
+			dict(fieldname="omni_received_batches", label="Lô tại thời điểm nhận", fieldtype="Small Text",
+				insert_after="batch_no", read_only=1, no_copy=1, hidden=1),
+		],
 		"Sales Order": [
 			dict(fieldname="omni_section", label="Đơn online (Omnichannel)", fieldtype="Section Break", insert_after="customer_name"),
 			dict(fieldname="omni_is_online", label="Là đơn online", fieldtype="Check", insert_after="omni_section", in_standard_filter=1),
@@ -635,6 +647,7 @@ def ensure_permissions():
 	for dt in ("Batch", "Warehouse", "Item", "Seasonal Event"):
 		_grant(dt, ROLE_WAREHOUSE_MANAGER, ("read", "write", "create", "print", "report"))
 	_grant("Bin", ROLE_WAREHOUSE_MANAGER, ("read", "report"))
+	_grant("Return Request", ROLE_WAREHOUSE_MANAGER, read)
 	# quản lý kho: quản lý bảng giá mua, thêm mới NCC và đọc chứng từ tham chiếu đối soát COD / hoàn hàng
 	for dt in ("Item Price", "Supplier"):
 		_grant(dt, ROLE_WAREHOUSE_MANAGER, ("read", "write", "create", "print", "report"))

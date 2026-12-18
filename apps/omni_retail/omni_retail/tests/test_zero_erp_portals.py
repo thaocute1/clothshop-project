@@ -1,5 +1,7 @@
 """Kiểm thử tích hợp cho các Portal Zero-ERP (/boss, /warehouse-hub) và khóa điều hướng Desk."""
 
+from uuid import uuid4
+
 import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_days, flt, nowdate
@@ -20,8 +22,10 @@ from omni_retail.constants import (
 )
 from omni_retail.guest_redirect import desk_redirect_target
 from omni_retail.warehouse_hub import (
+	cancel_warehouse_receipt,
 	confirm_warehouse_receipt,
 	execute_store_transfer,
+	get_receivable_orders,
 	get_reorder_suggestions,
 	get_store_allocation_matrix,
 	submit_purchase_proposal,
@@ -34,6 +38,46 @@ class TestZeroERPPortals(FrappeTestCase):
 
 	def tearDown(self):
 		frappe.set_user(self.prev_user)
+
+	def test_warehouse_receipt_uses_po_line_identity_and_replays_a_request(self):
+		frappe.set_user("kho@clothshop.local")
+		data = get_receivable_orders()
+		warehouse = data["warehouse"]
+		supplier = data["suppliers"][0]["name"]
+		code = self._find_batch_stock_item(warehouse)
+		stock_uom, min_order_qty = frappe.db.get_value("Item", code, ["stock_uom", "min_order_qty"])
+		qty = max(10, flt(min_order_qty))
+		po = frappe.get_doc({
+			"doctype": "Purchase Order", "supplier": supplier, "set_warehouse": warehouse,
+			"company": frappe.db.get_value("Warehouse", warehouse, "company"),
+			"transaction_date": nowdate(), "schedule_date": add_days(nowdate(), 1),
+			"items": [{
+				"item_code": code, "qty": qty, "rate": 100000, "uom": stock_uom,
+				"warehouse": warehouse, "schedule_date": add_days(nowdate(), i),
+			} for i in (1, 2)],
+		}).insert().submit()
+		bin_filters = {"item_code": code, "warehouse": warehouse}
+		previous = flt(frappe.db.get_value("Bin", bin_filters, "actual_qty"))
+		items = [{"purchase_order_item": row.name, "item_code": code, "qty": received}
+			for row, received in zip(po.items, (1, 3))]
+		request = {"purchase_order": po.name, "items": items, "request_id": str(uuid4())}
+
+		result = confirm_warehouse_receipt(**request)
+		self.assertEqual([line["qty"] for line in result["batches"]], [1, 3])
+		self.assertEqual(len({line["batch_no"] for line in result["batches"]}), 2)
+		self.assertEqual([row.received_qty for row in po.reload().items], [1, 3])
+		self.assertEqual(confirm_warehouse_receipt(**request)["name"], result["name"])
+		self.assertEqual(flt(frappe.db.get_value("Bin", bin_filters, "actual_qty")), previous + 4)
+
+		with self.assertRaises(frappe.DoesNotExistError):
+			confirm_warehouse_receipt(purchase_order=f"missing-{uuid4()}", supplier=supplier,
+				items=[{"item_code": code, "qty": 1, "rate": 100000}], request_id=str(uuid4()))
+		self.assertEqual(cancel_warehouse_receipt(result["name"], "QA")["docstatus"], 2)
+		replay = confirm_warehouse_receipt(**request)
+		self.assertEqual(replay["docstatus"], 2)
+		self.assertEqual([row["batch_nos"] for row in replay["batches"]],
+			[row["batch_nos"] for row in result["batches"]])
+		self.assertEqual(flt(frappe.db.get_value("Bin", bin_filters, "actual_qty")), previous)
 
 	def _find_batch_stock_item(self, warehouse, min_qty=2):
 		row = frappe.db.sql(

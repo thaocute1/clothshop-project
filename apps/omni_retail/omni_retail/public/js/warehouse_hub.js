@@ -19,7 +19,17 @@ frappe.ready(function () {
 		s2Search: "",
 		s2Group: "",
 		s2OnlyFilled: false,
-		s2Quantities: {},
+		s2Mode: "po",
+		s2RequestedOrder: null,
+		s2OrderNotice: "",
+		s2Loading: true,
+		s2LoadError: false,
+		s2Quantities: Object.create(null),
+		s2PoQuantities: Object.create(null),
+		s2Rates: Object.create(null),
+		s2Page: 1,
+		s2HistoryPage: 1,
+		s2Submitting: false,
 		s2HistoryTab: "receipts",
 		s2BatchSearch: "",
 		lastReceiptInfo: null,
@@ -40,6 +50,7 @@ frappe.ready(function () {
 		auditWarehouse: "",
 		auditSearch: "",
 		auditRows: [],
+		auditPage: 1,
 		recentAudits: [],
 		// Step 5: Hóa đơn mua hàng (Purchase Invoice)
 		s5Data: null,
@@ -62,7 +73,6 @@ frappe.ready(function () {
 
 	function renderStepBadges() {
 		const b = state.badges || {};
-		setBadge("#badge-step-1", state.suggestions.length || b.pending_plans_count);
 		setBadge("#badge-step-2", b.pending_po_count);
 		setBadge("#badge-step-3", b.pending_mr_count);
 		setBadge("#badge-step-4", b.pending_returns_count);
@@ -72,20 +82,32 @@ frappe.ready(function () {
 	}
 
 	function switchStep(step) {
-		const valid = ["overview", "step-1", "step-2", "step-3", "step-4", "step-5"];
-		const next = valid.includes(step) ? step : "overview";
+		const valid = ["overview", "step-1", "step-2", "nhap-theo-lo", "step-3", "step-4", "step-5"];
+		const destination = valid.includes(step) ? step : "overview";
+		const manual = destination === "nhap-theo-lo";
+		const next = manual ? "step-2" : destination;
+		const inReceiving = next === "step-1" || next === "step-2";
 		state.activeStep = next;
+		if (next === "step-2") switchReceiptMode(manual ? "manual" : "po");
 		$("#panel-overview, #panel-step-1, #panel-step-2, #panel-step-3, #panel-step-4, #panel-step-5").addClass("hidden");
 		$(`#panel-${next}`).removeClass("hidden");
+		$("#receipt-flow-nav").toggleClass("hidden", !inReceiving);
+		$("#receipt-flow-nav .s2-modes button").each(function () {
+			$(this).attr("aria-pressed", $(this).data("wh-step") === destination);
+		});
+		$("#receipt-open-order").attr("aria-pressed", destination === "step-2")
+			.toggleClass("cs-btn-primary", destination === "step-2")
+			.toggleClass("cs-btn-outline", destination !== "step-2");
 
-		$(".wh-step-btn").each(function () {
-			$(this).toggleClass("is-active", $(this).data("wh-step") === next);
+		const activeNav = inReceiving ? "step-1" : next;
+		$(".md-stepper .wh-step-btn").each(function () {
+			$(this).toggleClass("is-active", $(this).data("wh-step") === activeNav);
 		});
 		$("[data-portal-nav]").removeClass("is-active");
-		$(`[data-portal-nav="${next}"]`).addClass("is-active");
+		$(`[data-portal-nav="${activeNav}"]`).addClass("is-active");
 
-		if (window.location.hash !== `#${next}`) {
-			history.replaceState(null, "", `#${next}`);
+		if (window.location.hash !== `#${destination}`) {
+			history.replaceState(null, "", `#${destination}`);
 		}
 
 		if (next === "step-1") {
@@ -115,6 +137,11 @@ frappe.ready(function () {
 
 	window.whSwitchStep = switchStep;
 	window.whJumpToStep = jumpToStep;
+	window.whOpenReceiptOrder = order => {
+		state.s2RequestedOrder = order;
+		switchStep("step-2");
+		loadStep2().catch(showErr);
+	};
 
 	// -------------------------------------------------------------------------
 	// LOADERS
@@ -133,31 +160,77 @@ frappe.ready(function () {
 		renderStepBadges();
 	}
 
-	async function loadStep2() {
-		const r = await frappe.call({ method: "omni_retail.warehouse_hub.get_receivable_orders" });
-		const res = r.message || {};
+	let receiptLoadNumber = 0;
+	async function loadStep2(historyOnly = false) {
+		historyOnly = historyOnly && Boolean(state.s2Warehouse) && !state.s2Loading && !state.s2LoadError;
+		const loadNumber = ++receiptLoadNumber;
+		if (!historyOnly) {
+			state.s2Loading = true;
+			state.s2LoadError = false;
+			renderStep2Table();
+		}
+		const args = state.s2HistoryTab === "receipts" ? {
+			receipt_search: state.s2BatchSearch,
+			receipt_start: (state.s2HistoryPage - 1) * 20,
+		} : {};
+		let res;
+		try {
+			const r = await frappe.call({ method: "omni_retail.warehouse_hub.get_receivable_orders", args });
+			if (loadNumber !== receiptLoadNumber) return;
+			res = r.message || {};
+			if (!Array.isArray(res.central_batches)) throw new Error("API Nhập kho & Lô chưa đồng bộ với giao diện.");
+		} catch {
+			if (loadNumber !== receiptLoadNumber) return;
+			$("#step2-history-body").text("Không tải được lịch sử. Vui lòng làm mới dữ liệu.");
+			if (!historyOnly) {
+				state.s2Loading = false;
+				state.s2LoadError = true;
+				renderStep2Table();
+			}
+			return;
+		}
+		state.recentReceipts = res.recent_receipts || [];
+		state.centralBatches = res.central_batches;
+		state.s2MoreReceipts = res.has_more_receipts;
+		if (historyOnly) return renderStep2History();
+		state.s2Warehouse = res.warehouse;
+		state.s2Currency = res.currency;
+		$("#s2-warehouse").text(res.warehouse).toggleClass("hidden", !res.warehouse);
 		state.orders = res.orders || [];
 		state.suppliers = res.suppliers || [];
 		state.quickItems = res.quick_items || [];
-		state.recentReceipts = res.recent_receipts || [];
-		state.centralBatches = res.central_batches || [];
 
 		const prevPo = $("#rcpt-po-select").val() || "";
+		const prevSupplier = $("#rcpt-supplier-select").val() || "";
 		$("#rcpt-po-select").html(
-			'<option value="">-- Nhập ngoài PO theo nhà cung cấp --</option>' +
-			state.orders.map((po) => `<option value="${esc(po.name)}">${esc(po.name)} — ${esc(po.supplier_name)} (Hẹn ${esc(po.schedule_date)})</option>`).join("")
+			'<option value="">Chọn đơn đặt hàng</option>' +
+			state.orders.map((po) => `<option value="${esc(po.name)}">${esc(po.name)} · ${esc(po.supplier_name)}</option>`).join("")
 		);
 		if (prevPo && state.orders.some((o) => o.name === prevPo)) $("#rcpt-po-select").val(prevPo);
+		else if (prevPo) {
+			state.s2PoQuantities = Object.create(null);
+			$("#rcpt-po-lot").val("").closest("details").prop("open", false);
+		}
+		if (state.s2RequestedOrder) {
+			const order = state.s2RequestedOrder;
+			state.s2RequestedOrder = null;
+			const available = state.orders.some(po => po.name === order);
+			const selected = available ? order : "";
+			if ($("#rcpt-po-select").val() !== selected) $("#rcpt-po-select").val(selected).trigger("change");
+			state.s2OrderNotice = available ? "" : `Đơn ${order} chưa được xác nhận, đã nhận đủ hoặc không nhận tại kho này.`;
+		}
 
 		$("#rcpt-supplier-select").html(
+			'<option value="">Chọn nhà cung cấp</option>' +
 			state.suppliers.map((s) => `<option value="${esc(s.name)}">${esc(s.supplier_name || s.name)}</option>`).join("")
-		);
+		).val(prevSupplier);
 		const groups = [...new Set(state.quickItems.map((i) => i.item_group).filter(Boolean))].sort();
 		$("#s2-group-filter").html(
 			'<option value="">Tất cả nhóm hàng</option>' +
 			groups.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join("")
 		).val(state.s2Group);
 
+		state.s2Loading = false;
 		renderStep2Table();
 		renderStep2History();
 	}
@@ -263,160 +336,158 @@ frappe.ready(function () {
 	// -------------------------------------------------------------------------
 	// STEP 2: NHẬP KHO & QUẢN LÝ LÔ HÀNG
 	// -------------------------------------------------------------------------
-	function renderStep2Table() {
-		const poName = $("#rcpt-po-select").val();
-		const po = state.orders.find((o) => o.name === poName);
+	const qtyText = value => new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 9 }).format(value);
+	const price = (value, currency) => new Intl.NumberFormat("vi-VN", {
+		style: "currency", currency: currency || state.s2Currency || "VND",
+	}).format(value);
+	const receiptUnit = unit => unit === "Nos" ? "cái" : unit;
+	const chosenPO = () => state.s2Mode === "po"
+		? state.orders.find(po => po.name === $("#rcpt-po-select").val()) : undefined;
 
-		if (po) {
-			$("#rcpt-supplier-wrap").addClass("opacity-50 pointer-events-none");
-			$("#s2-manual-filters").addClass("hidden");
-			const rows = po.items.map((it) => ({
-				item_code: it.item_code,
-				item_name: it.item_name,
-				expected: it.pending_qty,
-				qty: state.s2Quantities[it.item_code] !== undefined ? state.s2Quantities[it.item_code] : it.pending_qty,
-				rate: it.rate,
-			}));
-			renderStep2RowsHtml(rows, true);
-			return;
-		}
-
-		$("#rcpt-supplier-wrap").removeClass("opacity-50 pointer-events-none");
-		$("#s2-manual-filters").removeClass("hidden");
-
-		const q = (state.s2Search || "").trim().toLowerCase();
-		const grp = state.s2Group || "";
-		const onlyFilled = state.s2OnlyFilled;
-
-		const rows = state.quickItems
-			.map((it) => ({
-				item_code: it.item_code,
-				item_name: it.item_name,
-				item_group: it.item_group || "",
-				expected: null,
-				qty: Number(state.s2Quantities[it.item_code] || 0),
-				rate: it.rate,
-			}))
-			.filter((r) => {
-				if (onlyFilled && r.qty <= 0) return false;
-				if (grp && r.item_group !== grp) return false;
-				if (q && !r.item_code.toLowerCase().includes(q) && !(r.item_name || "").toLowerCase().includes(q)) return false;
-				return true;
-			});
-
-		renderStep2RowsHtml(rows, false);
+	function receiptRows(po) {
+		if (state.s2Mode === "po" && !po) return [];
+		const items = po ? [...po.items, ...(po.completed_items || [])].sort((a, b) => a.idx - b.idx) : state.quickItems;
+		const quantities = po ? state.s2PoQuantities : state.s2Quantities;
+		return items.map(row => {
+			const key = row.purchase_order_item || row.item_code;
+			return { ...row, key, uom: row.uom || row.stock_uom,
+				qty: po && row.pending_qty <= 0 ? 0 : (quantities[key] ?? 0),
+				rate: po ? row.rate : (state.s2Rates[key] ?? row.rate) };
+		});
 	}
 
-	function renderStep2RowsHtml(rows, isPo) {
-		const activeCount = rows.filter((r) => Number(r.qty) > 0).length;
-		const totalQty = rows.reduce((s, r) => s + Number(r.qty || 0), 0);
-		const totalAmt = rows.reduce((s, r) => s + Number(r.qty || 0) * Number(r.rate || 0), 0);
-		$("#s2-summary-bar").html(
-			isPo
-				? `Đơn hàng có <b>${rows.length}</b> dòng chờ nhận · Thực nhận: <b class="cs-num">${num(totalQty)}</b> SP · Giá trị: <b class="cs-num">${money(totalAmt)}</b>`
-				: `Hiển thị <b>${rows.length}</b>/${state.quickItems.length} SKU · Đang nhập: <b>${activeCount}</b> dòng (<b class="cs-num">${num(totalQty)}</b> SP · <b class="cs-num">${money(totalAmt)}</b>)`
-		);
+	function receiptFormError(message = "") {
+		$("#s2-form-error").text(message).toggleClass("hidden", !message);
+	}
 
-		if (state.lastReceiptInfo) {
-			const inf = state.lastReceiptInfo;
-			$("#s2-last-receipt-banner").removeClass("hidden").html(`
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<div>
-						<div class="font-extrabold text-[#2E7D5B]">Đã ghi nhận phiếu nhập ${esc(inf.name)} (${num(inf.total_qty)} SP)</div>
-						<div class="text-xs text-[#1B2A4A] mt-1 flex flex-wrap gap-1.5">
-							${(inf.batches || []).map((b) => `<span class="px-2 py-0.5 rounded bg-white border border-[#B7DFC8] font-bold">${esc(b.item_code)}: ${esc(b.batch_no || "Không dùng lô")} (+${num(b.qty)})</span>`).join("")}
-						</div>
-					</div>
-					<div class="flex flex-wrap items-center gap-2 shrink-0">
-						<button type="button" id="s2-go-step-5" data-pr="${esc(inf.name)}" class="cs-btn cs-btn-sm cs-btn-primary">Lập Hóa đơn (Bước 5) →</button>
-						<button type="button" id="s2-close-banner" class="cs-btn cs-btn-sm cs-btn-outline">Đóng</button>
-					</div>
-				</div>
-			`);
-		} else {
-			$("#s2-last-receipt-banner").addClass("hidden").empty();
+	function renderReceiptSummary() {
+		const po = chosenPO();
+		const filled = receiptRows(po).filter(row => row.qty > 0);
+		const units = new Map();
+		for (const row of filled) units.set(row.uom, (units.get(row.uom) || 0) + row.qty);
+		const totals = Array.from(units, ([uom, qty]) => `${qtyText(qty)} ${receiptUnit(uom)}`).join(" · ");
+		const amount = filled.reduce((sum, row) => sum + row.qty * Number(row.rate), 0);
+		$("#s2-total-items").text(qtyText(new Set(filled.map(row => row.item_code)).size));
+		$("#s2-total-qty").text(totals || "0");
+		$("#s2-total-price").text(price(amount, po?.currency));
+		$("#btn-confirm-receipt").prop("disabled", state.s2Submitting || state.s2Loading || state.s2LoadError || !filled.length);
+		$("#btn-confirm-receipt span").text(state.s2Submitting ? "Đang nhập hàng…" : "Nhập hàng vào kho");
+	}
+
+	function receiptPager(id, page, more) {
+		$(id).html(page > 1 || more ? `<div class="flex justify-end items-center gap-3 text-sm pt-2">
+			<button type="button" class="cs-btn cs-btn-sm cs-btn-outline s2-page" data-delta="-1" ${page === 1 ? "disabled" : ""}>Trước</button>
+			<span>Trang ${page}</span>
+			<button type="button" class="cs-btn cs-btn-sm cs-btn-outline s2-page" data-delta="1" ${more ? "" : "disabled"}>Sau</button>
+		</div>` : "");
+	}
+
+	function receiptLink(name) {
+		return `<button type="button" class="cs-btn cs-btn-sm cs-btn-outline s2-detail" data-name="${esc(name)}">${esc(name)}</button>`;
+	}
+
+	function renderStep2Table() {
+		const ready = !state.s2Loading && !state.s2LoadError;
+		const manual = state.s2Mode === "manual";
+		const po = chosenPO();
+		const showEntry = ready && (manual || Boolean(po));
+		$("#s2-receipt-title").text(manual ? "Nhập thủ công theo lô" : "Nhận theo đơn đã có");
+		$("#s2-order-notice").text(state.s2OrderNotice || "")
+			.toggleClass("hidden", manual || !state.s2OrderNotice);
+		$("#s2-loading").toggleClass("hidden", !state.s2Loading);
+		$("#s2-load-error").toggleClass("hidden", !state.s2LoadError);
+		$("#s2-receipt-fields").toggleClass("hidden", !ready);
+		$("#s2-po-fields").toggleClass("hidden", manual);
+		$("#s2-manual-fields").toggleClass("hidden", !manual);
+		$("#s2-po-empty").toggleClass("hidden", Boolean(state.orders.length));
+		$("#s2-po-select-wrap").toggleClass("hidden", !state.orders.length);
+		$("#s2-po-details").toggleClass("hidden", !po);
+		$("#s2-entry-area, #s2-action-bar").toggleClass("hidden", !showEntry);
+
+		const recent = state.lastReceiptInfo;
+		$("#s2-last-receipt-banner").toggleClass("hidden", !recent).html(recent ? `<div class="flex flex-wrap justify-between gap-2">
+			<div><strong>${recent.docstatus === 2 ? "Phiếu đã hủy" : "Phiếu đã ghi nhận"} ${esc(recent.name)}</strong>
+			<div class="text-sm">${recent.batches.map(row => `${esc(row.item_code)} · ${qtyText(row.qty)} ${esc(receiptUnit(row.uom))} · ${esc(row.batch_nos.join(", ") || "Không theo lô")}`).join("<br>")}</div></div>
+			<div class="flex flex-wrap items-center gap-2">
+				${receiptLink(recent.name)}
+				${recent.docstatus === 1 ? `<button type="button" id="s2-go-step-5" data-pr="${esc(recent.name)}" class="cs-btn cs-btn-sm cs-btn-primary">Lập hóa đơn mua hàng</button>` : ""}
+				<button type="button" id="s2-close-banner" class="cs-btn cs-btn-sm cs-btn-outline">Đóng</button></div>
+		</div>` : "");
+		if (!showEntry) return;
+
+		const q = state.s2Search.trim().toLowerCase();
+		const allRows = receiptRows(po);
+		if (po) {
+			$("#s2-po-supplier").text(po.supplier_name || po.supplier);
+			$("#s2-po-date").text(po.transaction_date || "—");
+			$("#s2-po-warehouse").text(state.s2Warehouse);
+			const partial = po.per_received > 0 || allRows.some(row => row.received_qty > 0);
+			$("#s2-po-status").text(partial ? "Đã nhận một phần" : "Chờ nhận");
 		}
-
-		if (!rows.length) {
-			$("#step2-items-wrap").html('<div class="py-6 text-center text-[#5A657C]">Không có SKU nào khớp bộ lọc hiện tại.</div>');
-			return;
-		}
-
-		$("#step2-items-wrap").html(`
-			<div class="md-table-wrap max-h-[460px]"><table class="md-table text-sm sm:text-base">
-				<thead>
-					<tr>
-						<th>Sản phẩm (Size / Màu)</th>
-						${isPo ? '<th class="text-center">SL chờ nhận</th>' : '<th>Nhóm hàng</th>'}
-						<th class="text-right">Đơn giá nhập</th>
-						<th class="text-right">SL thực nhận</th>
-					</tr>
-				</thead>
-				<tbody>
-					${rows
-						.map(
-							(r) => `<tr class="${Number(r.qty) > 0 ? "bg-[#F4FAF6]" : ""}">
-								<td class="font-bold text-[#1B2A4A]">${esc(r.item_name)}<div class="text-xs font-normal text-[#5A657C]">${esc(r.item_code)}</div></td>
-								${isPo ? `<td class="text-center font-semibold md-num">${r.expected}</td>` : `<td class="text-xs text-[#5A657C]">${esc(r.item_group || "—")}</td>`}
-								<td class="text-right md-num whitespace-nowrap">${money(r.rate)}</td>
-								<td class="text-right">
-									<input type="number" min="0" step="1" value="${r.qty}"
-										class="rcpt-qty-input md-input w-24 text-right font-extrabold md-num"
-										data-code="${esc(r.item_code)}" data-rate="${r.rate}">
-								</td>
-							</tr>`
-						)
-						.join("")}
-				</tbody>
-			</table></div>
-		`);
+		const rows = manual ? allRows.filter(row =>
+			(!state.s2OnlyFilled || row.qty > 0) && (!state.s2Group || row.item_group === state.s2Group)
+			&& (!q || [row.item_code, row.item_name].some(value => (value || "").toLowerCase().includes(q)))
+		) : allRows;
+		const pageSize = 30;
+		state.s2Page = Math.min(state.s2Page, Math.max(1, Math.ceil(rows.length / pageSize)));
+		const start = (state.s2Page - 1) * pageSize;
+		const headings = manual
+			? ["Sản phẩm", "Mã hàng", "Đơn vị", "Nhóm hàng", `Đơn giá (${state.s2Currency})`, "Số lượng nhận", "Thành tiền"]
+			: ["Sản phẩm", "Mã hàng", "Đơn vị", "Đã đặt", "Đã nhận", "Còn phải nhận", "Số lượng nhận"];
+		const cell = (label, html, className = "") => `<td class="${className}" data-label="${esc(label)}">${html}</td>`;
+		$("#step2-items-wrap").html(rows.length ? `<div class="md-table-wrap"><table class="md-table s2-entry-table text-sm">
+			<thead><tr>${headings.map(heading => `<th scope="col">${esc(heading)}</th>`).join("")}</tr></thead>
+			<tbody>${rows.slice(start, start + pageSize).map(row => {
+				const label = esc(row.item_code + (po ? ` · dòng ${row.idx}` : ""));
+				const over = po && row.qty > row.pending_qty;
+				const qtyInput = `<input type="number" min="0" step="any"
+					${po ? `max="${row.pending_qty}"` : ""} ${po && row.pending_qty === 0 ? "disabled" : ""}
+					class="rcpt-qty-input md-input w-24" aria-invalid="${Boolean(over)}" aria-label="Số lượng nhận ${label}" value="${row.qty}">`;
+				return `<tr data-line="${esc(row.key)}">
+					<td><b>${esc(row.item_name)}</b></td>
+					${cell("Mã hàng", `${esc(row.item_code)}${po ? `<div class="text-xs text-[#5A657C]">Dòng ${row.idx}</div>` : ""}`)}
+					${cell("Đơn vị", esc(receiptUnit(row.uom)))}
+					${manual
+						? cell("Nhóm hàng", esc(row.item_group || "—")) +
+							cell(headings[4], `<input type="number" min="0" step="any" class="rcpt-rate-input md-input w-28"
+								aria-label="Đơn giá ${label}" value="${Number(row.rate) > 0 ? row.rate : ""}">`) +
+							cell("Số lượng nhận", qtyInput) + cell("Thành tiền", price(row.qty * Number(row.rate)), "s2-amount")
+						: cell("Đã đặt", qtyText(row.ordered_qty)) + cell("Đã nhận", qtyText(row.received_qty)) +
+							cell("Còn phải nhận", qtyText(row.pending_qty), "s2-remaining") + cell("Số lượng nhận", qtyInput)}
+				</tr>`;
+			}).join("")}</tbody></table></div>` : '<p class="s2-notice">Không tìm thấy sản phẩm phù hợp.</p>');
+		receiptPager("#s2-items-pages", state.s2Page, start + pageSize < rows.length);
+		renderReceiptSummary();
 	}
 
 	function renderStep2History() {
+		const batches = state.s2HistoryTab === "batches";
+		const page = state.s2HistoryPage;
 		$(".s2-hist-tab").each(function () {
 			const active = $(this).data("tab") === state.s2HistoryTab;
-			$(this).toggleClass("cs-btn-primary", active).toggleClass("cs-btn-outline", !active);
+			$(this).toggleClass("cs-btn-primary", active).toggleClass("cs-btn-outline", !active).attr("aria-pressed", active);
 		});
-
-		if (state.s2HistoryTab === "batches") {
-			$("#s2-batch-search-wrap").removeClass("hidden");
-			const q = (state.s2BatchSearch || "").trim().toLowerCase();
-			const batches = state.centralBatches.filter((b) =>
-				!q || b.batch_no.toLowerCase().includes(q) || b.item_code.toLowerCase().includes(q) || (b.item_name || "").toLowerCase().includes(q)
-			);
-			$("#step2-history-body").html(
-				!batches.length
-					? '<div class="py-6 text-center text-[#5A657C]">Chưa có lô hàng tồn tại kho tổng khớp từ khóa.</div>'
-					: `<div class="md-table-wrap max-h-[360px]"><table class="md-table text-sm">
-						<thead><tr><th>Mã lô (Batch)</th><th>Sản phẩm</th><th>Ngày nhập (FIFO)</th><th class="text-right">Tồn khả dụng</th></tr></thead>
-						<tbody>${batches.slice(0, 100).map((b) => `<tr>
-							<td class="font-bold text-[#1B2A4A]">${esc(b.batch_no)}</td>
-							<td><b>${esc(b.item_name)}</b><div class="text-xs text-[#5A657C]">${esc(b.item_code)}</div></td>
-							<td class="whitespace-nowrap">${esc(b.received_on || "—")}</td>
-							<td class="text-right font-extrabold text-[#2E7D5B] md-num">${num(b.qty)}</td>
-						</tr>`).join("")}</tbody>
-					</table></div>`
-			);
+		$("#s2-batch-search").attr("placeholder", batches ? "Mã lô, mã hàng hoặc số phiếu nhập" : "Số phiếu, nhà cung cấp hoặc mã lô");
+		if (batches) {
+			const q = state.s2BatchSearch.trim().toLowerCase();
+			const rows = state.centralBatches.filter(row => [row.batch_no, row.item_code, row.item_name, row.supplier_lot, row.purchase_receipt]
+				.some(value => (value || "").toLowerCase().includes(q)));
+			const start = (page - 1) * 25;
+			$("#step2-history-body").html(rows.length ? `<div class="md-table-wrap"><table class="md-table text-sm">
+				<thead><tr><th>Mã lô trong kho</th><th>Mã hàng</th><th>Mã lô trên phiếu giao</th><th>Phiếu nhập</th><th>Ngày nhập đầu</th><th>Tồn thực tế</th></tr></thead>
+				<tbody>${rows.slice(start, start + 25).map(row => `<tr><td>${esc(row.batch_no)}</td><td><b>${esc(row.item_name)}</b><br>${esc(row.item_code)}</td>
+					<td>${esc(row.supplier_lot || "—")}</td><td>${row.purchase_receipt ? receiptLink(row.purchase_receipt) : "—"}</td>
+					<td>${esc(row.received_on || "—")}</td><td>${qtyText(row.qty)} ${esc(receiptUnit(row.uom))}</td></tr>`).join("")}</tbody></table></div>`
+				: "<p>Không có lô còn tồn khớp từ khóa.</p>");
+			receiptPager("#s2-history-pages", page, start + 25 < rows.length);
 			return;
 		}
-
-		$("#s2-batch-search-wrap").addClass("hidden");
-		$("#step2-history-body").html(
-			!state.recentReceipts.length
-				? '<div class="text-[#5A657C]">Chưa có phiếu nhập kho nào.</div>'
-				: `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">${state.recentReceipts
-						.map(
-							(rc) => `<div class="p-3.5 rounded-xl border border-[#E5DDD2] bg-[#FAF7F2]">
-								<div class="flex items-center justify-between gap-2">
-									<span class="font-bold text-[#1B2A4A] truncate">${esc(rc.supplier_name)}</span>
-									<span class="px-2 py-0.5 rounded-full text-xs font-bold shrink-0 ${rc.docstatus === 1 ? "bg-[#EBF5F0] text-[#2E7D5B]" : "bg-[#FDF6E9] text-[#9A6418]"}">${esc(rc.status)}</span>
-								</div>
-								<div class="text-xs text-[#5A657C] mt-1">${esc(rc.name)} · ${esc(rc.posting_date)} · SL: <b class="cs-num">${rc.total_qty}</b></div>
-								<div class="text-base font-extrabold text-[#1B2A4A] cs-num mt-1">${money(rc.grand_total)}</div>
-							</div>`
-						)
-						.join("")}</div>`
-		);
+		$("#step2-history-body").html(state.recentReceipts.length ? `<div class="md-table-wrap"><table class="md-table text-sm">
+			<thead><tr><th>Phiếu nhập</th><th>Nhà cung cấp</th><th>Ngày</th><th>Trạng thái</th><th>Mã lô trên phiếu giao</th><th>Giá trị</th></tr></thead>
+			<tbody>${state.recentReceipts.map(rc => `<tr><td>${receiptLink(rc.name)}</td><td>${esc(rc.supplier_name)}</td><td>${esc(rc.posting_date)}</td>
+				<td>${esc(rc.status)}</td><td>${esc(rc.omni_supplier_lot || "—")}</td><td>${price(rc.grand_total, rc.currency)}</td></tr>`).join("")}
+			</tbody></table></div>` : "<p>Không có phiếu nhập khớp từ khóa.</p>");
+		receiptPager("#s2-history-pages", page, state.s2MoreReceipts);
 	}
 
 	// -------------------------------------------------------------------------
@@ -596,6 +667,10 @@ frappe.ready(function () {
 		).val(state.auditWarehouse);
 
 		const rows = state.auditRows || [];
+		const pageSize = 30;
+		state.auditPage = Math.min(state.auditPage, Math.max(1, Math.ceil(rows.length / pageSize)));
+		const start = (state.auditPage - 1) * pageSize;
+		receiptPager("#s4-audit-pages", state.auditPage, start + pageSize < rows.length);
 		$("#s4-audit-table").html(
 			!rows.length
 				? '<div class="py-6 text-center text-[#5A657C]">Không có sản phẩm nào khớp từ khóa.</div>'
@@ -611,20 +686,20 @@ frappe.ready(function () {
 						</tr>
 					</thead>
 					<tbody>
-						${rows.slice(0, 60).map((r) => `
-							<tr>
+						${rows.slice(start, start + pageSize).map((r) => `
+							<tr data-system-qty="${r.actual_qty}">
 								<td class="font-bold text-[#1B2A4A]">${esc(r.item_name)}<div class="text-xs font-normal text-[#5A657C]">${esc(r.item_code)}</div></td>
-								<td class="text-right font-extrabold md-num">${num(r.actual_qty)}${r.reserved_qty > 0 ? `<div class="text-[11px] font-normal text-[#9A6418]">Giữ chỗ: ${num(r.reserved_qty)}</div>` : ""}</td>
+								<td class="text-right font-extrabold md-num">${qtyText(r.actual_qty)} ${esc(r.uom)}${r.reserved_qty > 0 ? `<div class="text-[11px] font-normal text-[#9A6418]">Giữ chỗ: ${qtyText(r.reserved_qty)}</div>` : ""}</td>
 								<td>
 									${r.has_batch_no && r.batches.length
 										? `<select class="s4-audit-batch md-select text-xs max-w-[200px]" data-code="${esc(r.item_code)}">
-											<option value="">Tự động theo lô FIFO</option>
-											${r.batches.map((b) => `<option value="${esc(b.batch_no)}">${esc(b.batch_no)} (còn ${num(b.qty)})</option>`).join("")}
+											<option value="" data-qty="${r.actual_qty}">Kiểm kê toàn SKU (FIFO)</option>
+											${r.batches.map((b) => `<option value="${esc(b.batch_no)}" data-qty="${b.qty}">${esc(b.batch_no)} (còn ${qtyText(b.qty)})</option>`).join("")}
 										</select>`
 										: `<span class="text-xs text-[#5A657C]">${r.has_batch_no ? "Tự tạo lô mới" : "Không theo lô"}</span>`}
 								</td>
 								<td class="text-right">
-									<input type="number" min="0" step="1" value="${r.actual_qty}"
+									<input type="number" min="0" step="any" value="${r.actual_qty}"
 										class="s4-audit-qty md-input w-24 text-right font-extrabold md-num" data-code="${esc(r.item_code)}">
 								</td>
 								<td>
@@ -863,7 +938,7 @@ frappe.ready(function () {
 	function openCreateInvoiceFromPrDialog(prName) {
 		const d = state.s5Data || {};
 		const pr = (d.unbilled_prs || []).find((x) => x.name === prName);
-		if (!pr) return;
+		if (!pr) return frappe.msgprint("Phiếu nhập này không còn trong danh sách chờ lập hóa đơn. Kiểm tra trạng thái phiếu rồi thử lại.");
 		const todayIso = d.today || isoToday();
 		const dueIso = isoAddDays(todayIso, 15);
 		openS5Modal({
@@ -1226,7 +1301,7 @@ frappe.ready(function () {
 							<tbody>${(d.items || []).map((it) => `<tr class="s5m-ret-row border-b border-[#E5DDD2]">
 								<td class="p-2"><b>${esc(it.item_code)}</b><div class="text-[#5A657C]">${esc(it.item_name)}</div></td>
 								<td class="p-2 text-right font-bold">${num(it.qty)}</td>
-								<td class="p-2 text-right"><input type="number" min="0" max="${it.qty}" step="1" value="0" data-code="${esc(it.item_code)}" class="s5m-ret-qty w-24 min-h-[32px] px-2 text-right border border-[#D4C8B8] rounded-lg bg-white"></td>
+								<td class="p-2 text-right"><input type="number" min="0" max="${it.qty}" step="any" value="0" data-line="${esc(it.name)}" data-code="${esc(it.item_code)}" class="s5m-ret-qty w-24 min-h-[32px] px-2 text-right border border-[#D4C8B8] rounded-lg bg-white"></td>
 							</tr>`).join("")}</tbody>
 						</table>
 					</div>
@@ -1244,7 +1319,7 @@ frappe.ready(function () {
 						const chosen = [];
 						$m.find(".s5m-ret-qty").each(function () {
 							const q = Number($(this).val() || 0);
-							if (q > 0) chosen.push({ item_code: $(this).data("code"), qty: q });
+							if (q > 0) chosen.push({ purchase_invoice_item: this.dataset.line, item_code: this.dataset.code, qty: q });
 						});
 						if (!chosen.length) return frappe.msgprint("Vui lòng nhập số lượng trả lớn hơn 0 cho ít nhất 1 sản phẩm.");
 						const $btn = $(this).prop("disabled", true).text("Đang tạo...");
@@ -1280,7 +1355,7 @@ frappe.ready(function () {
 	// -------------------------------------------------------------------------
 	// EVENTS
 	// -------------------------------------------------------------------------
-	$(".wh-step-btn").on("click", function () {
+	$(".wh-step-btn, #receipt-flow-nav [data-wh-step]").on("click", function () {
 		switchStep($(this).data("wh-step"));
 	});
 	$("[data-portal-nav]").on("click", function (e) {
@@ -1342,27 +1417,61 @@ frappe.ready(function () {
 	});
 
 	// Step 2 events
-	$("#rcpt-po-select").on("change", function () {
-		state.s2Quantities = {};
+	function switchReceiptMode(mode) {
+		if (state.s2Mode === mode || state.s2Submitting) return;
+		state.s2Mode = mode;
+		state.s2Page = 1;
+		receiptFormError();
+		renderStep2Table();
+	}
+
+	$("#s2-go-manual").on("click", () => {
+		switchStep("nhap-theo-lo");
+		$("#rcpt-supplier-select").trigger("focus");
+	});
+	$("#s2-retry").on("click", () => loadStep2());
+	$("#rcpt-po-select").on("change", () => {
+		state.s2OrderNotice = "";
+		state.s2PoQuantities = Object.create(null);
+		state.s2Page = 1;
+		$("#rcpt-po-lot").val("").closest("details").prop("open", false);
+		receiptFormError();
 		renderStep2Table();
 	});
-	$("#s2-search").on("input", function () {
-		state.s2Search = $(this).val() || "";
+	$("#rcpt-supplier-select").on("change", () => receiptFormError());
+	$("#s2-fill-po").on("click", () => {
+		for (const row of chosenPO()?.items || []) state.s2PoQuantities[row.purchase_order_item] = row.pending_qty;
+		receiptFormError();
 		renderStep2Table();
 	});
-	$("#s2-group-filter").on("change", function () {
-		state.s2Group = $(this).val() || "";
+	$("#s2-search, #s2-group-filter, #s2-only-filled").on("input", () => {
+		state.s2Search = $("#s2-search").val() || "";
+		state.s2Group = $("#s2-group-filter").val() || "";
+		state.s2OnlyFilled = $("#s2-only-filled").is(":checked");
+		state.s2Page = 1;
 		renderStep2Table();
 	});
-	$("#s2-only-filled").on("change", function () {
-		state.s2OnlyFilled = $(this).is(":checked");
-		renderStep2Table();
+	$("#step2-items-wrap").on("input", ".rcpt-qty-input, .rcpt-rate-input", function () {
+		const input = $(this);
+		const row = input.closest("[data-line]");
+		const key = row.attr("data-line");
+		const po = chosenPO();
+		if (input.is(".rcpt-qty-input")) {
+			const quantities = po ? state.s2PoQuantities : state.s2Quantities;
+			quantities[key] = Number(input.val());
+			input.attr("aria-invalid", !this.validity.valid);
+		}
+		else state.s2Rates[key] = Number($(this).val());
+		if (!po) {
+			const qty = Number(row.find(".rcpt-qty-input").val());
+			const rate = Number(row.find(".rcpt-rate-input").val());
+			row.find(".s2-amount").text(price(qty * rate));
+		}
+		const over = po?.items.some(item => (state.s2PoQuantities[item.purchase_order_item] || 0) > item.pending_qty);
+		receiptFormError(over ? "Bạn nhập nhiều hơn số lượng còn lại trên đơn." : "");
+		renderReceiptSummary();
 	});
-	$("#step2-items-wrap").on("input change", ".rcpt-qty-input", function () {
-		const code = $(this).data("code");
-		state.s2Quantities[code] = Math.max(0, Number($(this).val() || 0));
-	});
-	$("#s2-last-receipt-banner").on("click", "#s2-close-banner", function () {
+	$("#s2-last-receipt-banner").on("click", "#s2-close-banner", () => {
 		state.lastReceiptInfo = null;
 		renderStep2Table();
 	});
@@ -1373,49 +1482,172 @@ frappe.ready(function () {
 			if (prName) openCreateInvoiceFromPrDialog(prName);
 		}).catch(showErr);
 	});
+	let historyTimer;
 	$(".s2-hist-tab").on("click", function () {
-		state.s2HistoryTab = $(this).data("tab") || "receipts";
-		renderStep2History();
+		clearTimeout(historyTimer);
+		state.s2HistoryTab = $(this).data("tab");
+		state.s2BatchSearch = "";
+		state.s2HistoryPage = 1;
+		$("#s2-batch-search").val("");
+		loadStep2(true).catch(showErr);
 	});
 	$("#s2-batch-search").on("input", function () {
 		state.s2BatchSearch = $(this).val() || "";
-		renderStep2History();
+		state.s2HistoryPage = 1;
+		clearTimeout(historyTimer);
+		if (state.s2HistoryTab === "batches") renderStep2History();
+		else historyTimer = setTimeout(() => loadStep2(true).catch(showErr), 300);
 	});
-	$("#btn-confirm-receipt").on("click", function () {
-		const poName = $("#rcpt-po-select").val() || null;
-		const supplier = $("#rcpt-supplier-select").val() || null;
-		const supplierLot = ($("#rcpt-supplier-lot").val() || "").trim();
-		const po = state.orders.find((o) => o.name === poName);
-		const items = [];
-		if (po) {
-			po.items.forEach((it) => {
-				const qty = state.s2Quantities[it.item_code] !== undefined ? Number(state.s2Quantities[it.item_code]) : Number(it.pending_qty);
-				if (qty > 0) items.push({ item_code: it.item_code, qty, rate: Number(it.rate || 0) });
-			});
-		} else {
-			Object.entries(state.s2Quantities).forEach(([code, qty]) => {
-				if (Number(qty) > 0) {
-					const meta = state.quickItems.find((i) => i.item_code === code);
-					items.push({ item_code: code, qty: Number(qty), rate: Number((meta && meta.rate) || 0) });
-				}
-			});
-		}
-		if (!items.length) return frappe.msgprint("Vui lòng nhập số lượng thực nhận cho ít nhất 1 SKU.");
-		frappe.confirm(`Ghi nhận nhập kho <b>${items.length}</b> dòng hàng vào kho tổng?`, () => {
-			frappe.call({
-				method: "omni_retail.warehouse_hub.confirm_warehouse_receipt",
-				args: { purchase_order: poName, supplier, supplier_lot: supplierLot, items: JSON.stringify(items) },
-				freeze: true,
-				freeze_message: "Đang ghi nhận phiếu nhập và tạo lô hàng...",
-			}).then((r) => {
-				const res = r.message || {};
-				state.lastReceiptInfo = res;
-				state.s2Quantities = {};
-				$("#rcpt-supplier-lot").val("");
-				frappe.show_alert({ message: `Đã ghi nhận nhập kho ${res.name} (${res.total_qty} SP).`, indicator: "green" });
-				loadAll();
-			}).catch(showErr);
+	$("#s2-items-pages").on("click", ".s2-page", function () {
+		state.s2Page += Number($(this).data("delta"));
+		renderStep2Table();
+	});
+	$("#s2-history-pages").on("click", ".s2-page", function () {
+		state.s2HistoryPage += Number($(this).data("delta"));
+		if (state.s2HistoryTab === "batches") renderStep2History();
+		else loadStep2(true).catch(showErr);
+	});
+
+	async function refreshReceiptViews() {
+		state.s2HistoryPage = 1;
+		await Promise.all([loadStep2(), loadOverviewBadges(), loadStep3(), loadStep4(), loadStep5()]);
+	}
+
+	function warehouseNoteDialog({ title, label, button, required = false, value = "", onSubmit }) {
+		const dialog = new frappe.ui.Dialog({ title });
+		const input = $("<textarea>", { class: "md-input w-full", required, rows: 3 }).val(value);
+		$("<label>", { class: "block", text: label }).append(input).appendTo(dialog.$body);
+		dialog.set_primary_action(button, () => {
+			if (!input[0].reportValidity() || (required && !input.val().trim())) return;
+			dialog.hide();
+			onSubmit(input.val().trim());
 		});
+		dialog.show();
+	}
+
+	$("#panel-step-2").on("click", ".s2-detail", async function () {
+		try {
+			const { message: receipt } = await frappe.call({
+				method: "omni_retail.warehouse_hub.get_warehouse_receipt", args: { name: $(this).attr("data-name") },
+			});
+			const dialog = new frappe.ui.Dialog({ title: esc(receipt.name), size: "large" });
+			const remarks = (receipt.remarks || "").split(" · ").map(part => part.trim()).filter(part =>
+				part && part !== "Nhập kho từ màn hình Kho & Chuỗi cung ứng"
+				&& part !== `Mã lô NCC: ${receipt.supplier_lot || ""}`
+			).join(" · ");
+			dialog.$body.html(`<p>${esc(receipt.status)} · ${esc(receipt.supplier)} · ${esc(receipt.warehouse)}</p>
+				${receipt.supplier_lot ? `<p>Mã lô của nhà cung cấp: ${esc(receipt.supplier_lot)}</p>` : ""}
+				<div class="md-table-wrap"><table class="md-table"><thead><tr><th>Mã hàng</th><th>Số lượng</th><th>Đơn đặt hàng</th><th>Mã lô trong kho</th></tr></thead>
+				<tbody>${receipt.batches.map(row => `<tr><td>${esc(row.item_code)}</td><td>${qtyText(row.qty)} ${esc(receiptUnit(row.uom))}
+					${row.uom !== row.stock_uom ? `<br>${qtyText(row.stock_qty)} ${esc(receiptUnit(row.stock_uom))}` : ""}</td>
+					<td>${esc(row.purchase_order || "—")}</td><td>${esc(row.batch_nos.join(", ") || "—")}</td></tr>`).join("")}</tbody></table></div>
+				${remarks ? `<details class="s2-optional"><summary>Ghi chú trên phiếu</summary><p>${esc(remarks)}</p></details>` : ""}`);
+			if (receipt.can_cancel) {
+				dialog.set_secondary_action_label("Hủy phiếu");
+				dialog.set_secondary_action(() => {
+					dialog.hide();
+					warehouseNoteDialog({
+						title: "Hủy phiếu và hoàn tồn", label: "Lý do hủy", button: "Xác nhận hủy", required: true,
+						onSubmit: async reason => {
+						try {
+							const { message } = await frappe.call({ method: "omni_retail.warehouse_hub.cancel_warehouse_receipt",
+								args: { name: receipt.name, reason }, freeze: true });
+							state.lastReceiptInfo = message;
+							await refreshReceiptViews();
+						} catch (error) { showErr(error); }
+						},
+					});
+				});
+			}
+			dialog.show();
+		} catch (error) { showErr(error); }
+	});
+
+	$("#btn-confirm-receipt").on("click", () => {
+		if (state.s2Submitting || state.s2Loading || state.s2LoadError || !state.s2Warehouse) return;
+		const po = chosenPO();
+		if (state.s2Mode === "po" && !po) return;
+		const supplier = po?.supplier || $("#rcpt-supplier-select").val();
+		const lotInput = po ? "#rcpt-po-lot" : "#rcpt-supplier-lot";
+		const supplierLot = ($(lotInput).val() || "").trim();
+		const rows = receiptRows(po);
+		if (!supplier) {
+			receiptFormError("Vui lòng chọn nhà cung cấp.");
+			$("#rcpt-supplier-select").trigger("focus");
+			return;
+		}
+		if (rows.some(row => !Number.isFinite(row.qty) || row.qty < 0 || (po && row.qty > row.pending_qty))) {
+			return receiptFormError(po
+				? "Kiểm tra số lượng nhận. Số này phải từ 0 đến số lượng còn trên đơn."
+				: "Số lượng nhận phải từ 0 trở lên.");
+		}
+		const filled = rows.filter(row => row.qty > 0);
+		if (!filled.length) return receiptFormError("Hãy điền số lượng nhận cho ít nhất một mặt hàng.");
+		if (!po && filled.some(row => !Number.isFinite(Number(row.rate)) || Number(row.rate) <= 0)) {
+			return receiptFormError("Hãy điền giá mua lớn hơn 0 cho từng mặt hàng nhận.");
+		}
+		receiptFormError();
+		const args = {
+			purchase_order: po?.name || null, supplier, supplier_lot: supplierLot,
+			items: filled.map(row => ({
+				item_code: row.item_code, purchase_order_item: row.purchase_order_item,
+				qty: row.qty, rate: po ? undefined : Number(row.rate),
+			})),
+		};
+		const signature = JSON.stringify(args);
+		const memoKey = `modaura.receipt.${frappe.session.user}`;
+		const preview = filled.map(row => `<tr><td>${esc(row.item_name)}<br><small>${esc(row.item_code)}${po ? ` · dòng ${row.idx}` : ""}</small></td>
+			<td>${qtyText(row.qty)} ${esc(receiptUnit(row.uom))}</td><td>${price(row.qty * Number(row.rate), po?.currency)}</td></tr>`).join("");
+		const amount = filled.reduce((sum, row) => sum + row.qty * Number(row.rate), 0);
+		const dialog = new frappe.ui.Dialog({ title: "Xác nhận nhập kho", size: "large" });
+		dialog.$wrapper.one("hidden.bs.modal", () => dialog.$wrapper.remove());
+		dialog.$body.html(`<p><strong>${esc(po?.name || "Nhập thủ công theo lô")}</strong> · ${esc(po?.supplier_name || $("#rcpt-supplier-select option:selected").text())}
+			<br>Kho nhận ${esc(state.s2Warehouse)}${supplierLot ? ` · Mã lô của nhà cung cấp ${esc(supplierLot)}` : ""}</p>
+			<div class="md-table-wrap max-h-72"><table class="md-table"><thead><tr><th scope="col">Sản phẩm</th><th scope="col">Số lượng nhận</th><th scope="col">Tiền hàng</th></tr></thead>
+			<tbody>${preview}</tbody></table></div>
+			<p class="mt-3"><strong>Tổng ${price(amount, po?.currency)}</strong></p>`);
+		dialog.set_secondary_action_label("Quay lại");
+		dialog.set_secondary_action(() => dialog.hide());
+		let confirmed = false;
+		const confirmButton = dialog.set_primary_action("Xác nhận nhập hàng", async () => {
+			if (confirmed || state.s2Submitting) return;
+			confirmed = true;
+			dialog.hide();
+			state.s2Submitting = true;
+			renderReceiptSummary();
+			try {
+				const pending = JSON.parse(sessionStorage.getItem(memoKey) || "{}");
+				const uuid = () => "10000000-1000-4000-8000-100000000000".replace(/[018]/g,
+					n => (Number(n) ^ crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> Number(n) / 4)).toString(16));
+				args.request_id = pending[signature] || (crypto.randomUUID?.() ?? uuid());
+				pending[signature] = args.request_id;
+				sessionStorage.setItem(memoKey, JSON.stringify(pending));
+				const { message } = await frappe.call({ method: "omni_retail.warehouse_hub.confirm_warehouse_receipt",
+					args, freeze: true, freeze_message: "Đang ghi phiếu nhập và cập nhật tồn…" });
+				delete pending[signature];
+				sessionStorage.setItem(memoKey, JSON.stringify(pending));
+				state.lastReceiptInfo = message;
+				if (po) {
+					state.s2PoQuantities = Object.create(null);
+				} else {
+					state.s2Quantities = Object.create(null);
+					state.s2Rates = Object.create(null);
+				}
+				$(lotInput).val("").closest("details").prop("open", false);
+				renderStep2Table();
+				refreshReceiptViews().catch(showErr);
+			} catch (error) {
+				receiptFormError("Chưa xác nhận được phiếu nhập. Kiểm tra thông báo rồi thử lại với cùng thông tin.");
+				showErr(error);
+			} finally {
+				state.s2Submitting = false;
+				renderReceiptSummary();
+			}
+		});
+		const backButton = dialog.get_secondary_btn();
+		confirmButton.add(backButton).prop("disabled", true);
+		dialog.$wrapper.one("shown.bs.modal", () => confirmButton.add(backButton).prop("disabled", false));
+		dialog.show();
 	});
 
 	// Step 3 events
@@ -1502,12 +1734,13 @@ frappe.ready(function () {
 	// Step 4 events
 	$("#s4-returns-pending").on("click", ".s4-confirm-return", function () {
 		const rrName = $(this).data("rr");
-		frappe.prompt(
-			[{ fieldname: "note", label: "Ghi chú kiểm tra hàng hoàn", fieldtype: "Data", default: "Kho tổng đã kiểm tra & nhập lại tồn" }],
-			(vals) => {
+		warehouseNoteDialog({
+			title: `Xác nhận nhận hàng hoàn ${esc(rrName)}`, label: "Ghi chú kiểm tra hàng hoàn",
+			button: "Ghi nhận hàng hoàn", value: "Kho tổng đã kiểm tra và nhập lại tồn",
+			onSubmit: note => {
 				frappe.call({
 					method: "omni_retail.omni_retail.doctype.return_request.return_request.confirm_goods_received",
-					args: { name: rrName, note: vals.note },
+					args: { name: rrName, note },
 					freeze: true,
 					freeze_message: "Đang nhập lại kho & tạo Credit Note...",
 				}).then(() => {
@@ -1515,28 +1748,41 @@ frappe.ready(function () {
 					loadAll();
 				}).catch(showErr);
 			},
-			`Xác nhận nhận hàng hoàn ${rrName}`
-		);
+		});
 	});
 	$("#s4-audit-wh").on("change", function () {
 		state.auditWarehouse = $(this).val() || "";
+		state.auditPage = 1;
 		loadStep4().catch(showErr);
 	});
 	$("#s4-audit-filter-btn").on("click", function () {
 		state.auditSearch = $("#s4-audit-search").val() || "";
+		state.auditPage = 1;
 		loadStep4().catch(showErr);
 	});
 	$("#s4-audit-search").on("keydown", function (e) {
 		if (e.key === "Enter") {
 			e.preventDefault();
 			state.auditSearch = $(this).val() || "";
+			state.auditPage = 1;
 			loadStep4().catch(showErr);
 		}
+	});
+	$("#s4-audit-pages").on("click", ".s2-page", function () {
+		state.auditPage += Number($(this).data("delta"));
+		renderStep4();
+	});
+	$("#s4-audit-table").on("change", ".s4-audit-batch", function () {
+		const qty = $(this).find(":selected").data("qty");
+		$(this).closest("tr").attr("data-system-qty", qty).find(".s4-audit-qty").val(qty);
 	});
 	$("#s4-audit-table").on("click", ".s4-audit-save", function () {
 		const code = $(this).data("code");
 		const $tr = $(this).closest("tr");
-		const countedQty = Number($tr.find(".s4-audit-qty").val() || 0);
+		const counted = $tr.find(".s4-audit-qty").val();
+		if (counted === "" || !Number.isFinite(Number(counted)) || Number(counted) < 0) {
+			return frappe.msgprint("Nhập số lượng thực đếm hợp lệ.");
+		}
 		const batchNo = $tr.find(".s4-audit-batch").val() || "";
 		const reason = ($tr.find(".s4-audit-reason").val() || "").trim() || "Kiểm kê định kỳ";
 		frappe.call({
@@ -1544,7 +1790,8 @@ frappe.ready(function () {
 			args: {
 				warehouse: state.auditWarehouse,
 				item_code: code,
-				counted_qty: countedQty,
+				counted_qty: Number(counted),
+				expected_qty: $tr.attr("data-system-qty"),
 				batch_no: batchNo || undefined,
 				reason,
 			},
@@ -1631,6 +1878,6 @@ frappe.ready(function () {
 	});
 
 	const hashStep = (window.location.hash || "").replace("#", "");
-	switchStep(["overview", "step-1", "step-2", "step-3", "step-4", "step-5"].includes(hashStep) ? hashStep : "overview");
+	switchStep(hashStep);
 	loadAll().catch(showErr);
 });

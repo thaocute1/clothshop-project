@@ -1,5 +1,72 @@
 {% extends "omni_retail/templates/portal_base.html" %}
 
+{% block portal_head %}
+<style>
+	.s2-content { display: grid; gap: 1.25rem; padding: clamp(1rem, 2vw, 1.5rem); }
+	.s2-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .5rem 1rem; }
+	.s2-heading h2 { color: var(--md-navy); font-size: clamp(1.125rem, 2vw, 1.45rem); font-weight: 800; margin: 0; }
+	.s2-heading p { color: var(--md-text-secondary); font-size: .875rem; margin: 0; }
+	.s2-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(100%, 38rem); gap: .25rem; padding: .25rem; background: var(--md-bg-subtle); border: 1px solid var(--md-border); border-radius: var(--md-radius-md); }
+	.s2-modes button { min-height: 44px; padding: .5rem .75rem; border-radius: var(--md-radius-sm); color: var(--md-navy); font-size: .875rem; font-weight: 700; }
+	.s2-modes button[aria-pressed="true"] { color: white; background: var(--md-navy); box-shadow: var(--md-shadow-sm); }
+	.s2-modes button[aria-pressed="false"]:hover { background: var(--md-bg-surface); }
+	.s2-modes button:focus-visible { outline: 2px solid var(--md-navy); outline-offset: 3px; }
+	.s2-field { min-width: 0; }
+	.s2-field label { display: block; margin-bottom: .35rem; font-size: .875rem; font-weight: 700; }
+	.s2-field label span { color: var(--md-text-secondary); font-weight: 500; }
+	.s2-field input, .s2-field select { width: 100%; min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--md-border-strong); border-radius: var(--md-radius-sm); background: var(--md-bg-surface); font-size: .875rem; }
+	#s2-po-select-wrap, #s2-manual-supplier { max-width: 32rem; }
+	.s2-field-grid, .s2-po-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1rem; }
+	.s2-po-meta { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 1rem; background: var(--md-bg-canvas); border: 1px solid var(--md-border); border-radius: var(--md-radius-md); margin: 1rem 0; }
+	.s2-po-meta dt, .s2-totals dt { color: var(--md-text-secondary); font-size: .75rem; font-weight: 600; }
+	.s2-po-meta dd, .s2-totals dd { color: var(--md-navy); margin: .25rem 0 0; font-size: .875rem; font-weight: 800; overflow-wrap: anywhere; }
+	.s2-status { display: inline-block; padding: .25rem .5rem; border-radius: var(--md-radius-pill); background: var(--md-warning-bg); }
+	.s2-row-tools { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; justify-content: space-between; }
+	.s2-row-tools .s2-field { width: min(100%, 24rem); }
+	.s2-optional { max-width: 24rem; margin-top: .75rem; }
+	.s2-optional summary { width: fit-content; padding: .35rem 0; color: var(--md-navy); cursor: pointer; font-size: .875rem; font-weight: 600; }
+	.s2-optional summary span { color: var(--md-text-secondary); font-weight: 500; }
+	.s2-optional input { margin-top: .35rem; }
+	.s2-row-tools .s2-optional { flex: 1 1 15rem; margin-top: 0; }
+	.s2-filters { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; margin-top: 1rem; align-items: end; }
+	.s2-only-filled { min-height: 44px; display: flex; align-items: center; gap: .5rem; font-size: .875rem; }
+	.s2-notice, .s2-empty { padding: 1rem; border: 1px solid var(--md-border); border-radius: var(--md-radius-md); background: var(--md-bg-canvas); }
+	.s2-notice p { margin: 0 0 .5rem; }
+	.s2-error { color: #8c2929; background: var(--md-danger-bg); }
+	.s2-success { background: var(--md-success-bg); }
+	.s2-empty { padding: clamp(1.25rem, 4vw, 2.75rem) 1rem; text-align: center; }
+	.s2-empty-icon { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto .85rem; border-radius: var(--md-radius-md); background: var(--md-navy-soft); color: var(--md-navy); }
+	.s2-empty h3 { margin: 0; font-weight: 800; font-size: 1rem; }
+	.s2-empty p { margin: .5rem auto 1rem; max-width: 52ch; color: var(--md-text-secondary); font-size: .875rem; }
+	.s2-entry-table td, .s2-entry-table th { vertical-align: middle; }
+	.s2-entry-table .s2-remaining { font-weight: 800; }
+	.s2-entry-table .s2-amount { white-space: nowrap; }
+	.s2-entry-table input[aria-invalid="true"] { border-color: var(--md-danger); background: var(--md-danger-bg); }
+	.s2-action-bar { position: sticky; bottom: 0; z-index: 10; padding: .85rem clamp(1rem, 2vw, 1.5rem); border-top: 1px solid var(--md-border); border-radius: 0 0 var(--md-radius-lg) var(--md-radius-lg); background: var(--md-bg-surface); box-shadow: 0 -3px 10px rgb(27 42 74 / 5%); }
+	.s2-action-bar .s2-error { margin-bottom: .75rem; }
+	.s2-action-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem 1rem; }
+	.s2-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem 1.25rem; margin: 0; }
+	#btn-confirm-receipt { flex-shrink: 0; min-height: 44px; }
+	#btn-confirm-receipt:disabled { opacity: .55; cursor: not-allowed; }
+	@media (max-width: 1023px) { .s2-action-bar { bottom: 4rem; } }
+	@media (max-width: 700px) {
+		.s2-po-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		.s2-action-row { flex-wrap: wrap; }
+		.s2-totals, #btn-confirm-receipt { width: 100%; }
+		.s2-filters { grid-template-columns: 1fr 1fr; }
+		.s2-only-filled { grid-column: 1 / -1; min-height: 32px; }
+		.s2-entry-table, .s2-entry-table tbody { display: block; }
+		.s2-entry-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+		.s2-entry-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .75rem; padding: .75rem; border: 1px solid var(--md-border); border-radius: var(--md-radius-md); margin-bottom: .5rem; }
+		.s2-entry-table tbody td { display: block; padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
+		.s2-entry-table tbody td:first-child { grid-column: 1 / -1; }
+		.s2-entry-table td[data-label]::before { display: block; content: attr(data-label); font-size: .7rem; color: var(--md-text-secondary); font-weight: 600; }
+		.s2-entry-table input { max-width: 100%; }
+	}
+	@media (max-width: 420px) { .s2-field-grid { grid-template-columns: 1fr; } }
+</style>
+{% endblock %}
+
 {% block portal_header_actions %}
 <button type="button" id="wh-refresh-btn" class="cs-btn cs-btn-sm cs-btn-outline border-[#D4C8B8]">
 	<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
@@ -9,9 +76,9 @@
 
 {% block portal_content %}
 <div class="space-y-5">
-	<!-- THANH ĐIỀU HƯỚNG TỔNG QUAN & 5 BƯỚC NGHIỆP VỤ KHO (2 HÀNG × 3 CỘT CÂN ĐỐI) -->
+	<!-- Điều hướng tổng quan và bốn nhóm nghiệp vụ kho -->
 	<section class="md-card p-3">
-		<div class="md-stepper md-stepper-6">
+		<div class="md-stepper md-stepper-5">
 			<button type="button" data-wh-step="overview" class="wh-step-btn md-step-item is-active">
 				<span class="md-step-num">★</span>
 				<span class="text-left min-w-0 flex-1">
@@ -24,26 +91,15 @@
 				<span class="md-step-num">1</span>
 				<span class="text-left min-w-0 flex-1">
 					<span class="flex items-center gap-1.5 text-sm font-extrabold leading-tight">
-						<span class="truncate">Nhập hàng &amp; AI</span>
-						<span id="badge-step-1" class="hidden px-1.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#C86446] text-white cs-num"></span>
+						<span class="truncate">Nhập hàng</span>
+						<span id="badge-step-2" class="hidden px-1.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#1B2A4A] text-white cs-num" aria-label="Đơn đặt hàng chờ nhận"></span>
 					</span>
-					<span class="block text-xs font-normal opacity-80 truncate">Đề xuất &amp; kế hoạch mua</span>
-				</span>
-			</button>
-
-			<button type="button" data-wh-step="step-2" class="wh-step-btn md-step-item">
-				<span class="md-step-num">2</span>
-				<span class="text-left min-w-0 flex-1">
-					<span class="flex items-center gap-1.5 text-sm font-extrabold leading-tight">
-						<span class="truncate">Nhập kho &amp; Lô</span>
-						<span id="badge-step-2" class="hidden px-1.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#1B2A4A] text-white cs-num"></span>
-					</span>
-					<span class="block text-xs font-normal opacity-80 truncate">Nhận PO &amp; theo dõi lô</span>
+					<span class="block text-xs font-normal opacity-80 truncate">Đề xuất AI và nhập theo lô</span>
 				</span>
 			</button>
 
 			<button type="button" data-wh-step="step-3" class="wh-step-btn md-step-item">
-				<span class="md-step-num">3</span>
+				<span class="md-step-num">2</span>
 				<span class="text-left min-w-0 flex-1">
 					<span class="flex items-center gap-1.5 text-sm font-extrabold leading-tight">
 						<span class="truncate">Điều chuyển</span>
@@ -54,7 +110,7 @@
 			</button>
 
 			<button type="button" data-wh-step="step-4" class="wh-step-btn md-step-item">
-				<span class="md-step-num">4</span>
+				<span class="md-step-num">3</span>
 				<span class="text-left min-w-0 flex-1">
 					<span class="flex items-center gap-1.5 text-sm font-extrabold leading-tight">
 						<span class="truncate">Kiểm kê &amp; Hoàn</span>
@@ -65,13 +121,13 @@
 			</button>
 
 			<button type="button" data-wh-step="step-5" class="wh-step-btn md-step-item">
-				<span class="md-step-num">5</span>
+				<span class="md-step-num">4</span>
 				<span class="text-left min-w-0 flex-1">
 					<span class="flex items-center gap-1.5 text-sm font-extrabold leading-tight">
 						<span class="truncate">Hóa đơn mua hàng</span>
 						<span id="badge-step-5" class="hidden px-1.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#C86446] text-white cs-num"></span>
 					</span>
-					<span class="block text-xs font-normal opacity-80 truncate">Xuất HĐ từ PR &amp; thanh toán NCC</span>
+					<span class="block text-xs font-normal opacity-80 truncate">Lập hóa đơn từ phiếu nhập và thanh toán</span>
 				</span>
 			</button>
 		</div>
@@ -80,17 +136,30 @@
 	<!-- TỔNG QUAN KHO -->
 	<section id="panel-overview" class="space-y-5"></section>
 
+	<section id="receipt-flow-nav" class="hidden cs-card p-4 sm:p-5 space-y-3" aria-label="Nhập hàng">
+		<h2 class="text-xl font-extrabold m-0">Nhập hàng</h2>
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<div class="s2-modes" role="group" aria-label="Cách nhập hàng">
+				<button type="button" data-wh-step="step-1" aria-pressed="false" aria-controls="panel-step-1">Nhập hàng theo đề xuất AI</button>
+				<button type="button" data-wh-step="nhap-theo-lo" aria-pressed="false" aria-controls="panel-step-2">Nhập thủ công theo lô</button>
+			</div>
+			<button type="button" id="receipt-open-order" data-wh-step="step-2" class="wh-step-btn cs-btn cs-btn-sm cs-btn-outline">Nhận theo đơn đã có</button>
+		</div>
+	</section>
+
 	<!-- BƯỚC 1: ĐỀ XUẤT NHẬP HÀNG & KẾ HOẠCH MUA HÀNG AI -->
 	<section id="panel-step-1" class="hidden space-y-5">
+		{% include "templates/includes/purchase_plans.html" %}
+
 		<div class="cs-card p-5 space-y-4">
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<div>
-					<h2 class="text-xl font-extrabold text-[#1B2A4A] m-0">Đề xuất nhập hàng nhanh</h2>
-					<p class="text-sm text-[#5A657C] m-0 mt-0.5">SKU dưới mức an toàn — chỉnh số lượng theo bước MOQ và gửi Quản lý phê duyệt</p>
+					<h2 class="text-xl font-extrabold text-[#1B2A4A] m-0">Đề xuất nhanh theo hàng còn trong kho</h2>
+					<p class="text-sm text-[#5A657C] m-0 mt-0.5">Xem mặt hàng sắp thiếu, chỉnh số lượng cần đặt và gửi quản lý duyệt.</p>
 				</div>
 				<div class="flex flex-wrap items-center gap-2">
-					<button type="button" id="s1-select-all" class="cs-btn cs-btn-sm cs-btn-outline">Chọn mặc định</button>
-					<button type="button" id="s1-clear-all" class="cs-btn cs-btn-sm cs-btn-outline">Về 0 tất cả</button>
+					<button type="button" id="s1-select-all" class="cs-btn cs-btn-sm cs-btn-outline">Dùng số lượng gợi ý</button>
+					<button type="button" id="s1-clear-all" class="cs-btn cs-btn-sm cs-btn-outline">Bỏ chọn tất cả</button>
 					<button type="button" id="btn-submit-proposal" class="cs-btn cs-btn-sm cs-btn-success">
 						<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
 						<span>Gửi phê duyệt</span>
@@ -99,7 +168,7 @@
 			</div>
 
 			<div class="flex flex-wrap items-center justify-between gap-3 bg-[#FAF7F2] px-4 py-3 rounded-xl border border-[#E5DDD2]">
-				<input id="s1-search" type="search" placeholder="Tìm theo mã SKU, tên sản phẩm hoặc NCC..."
+				<input id="s1-search" type="search" placeholder="Tìm sản phẩm, mã hàng hoặc nhà cung cấp"
 					class="min-h-[40px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white w-full sm:w-80">
 				<div id="s1-summary-bar" class="text-sm text-[#5A657C]"></div>
 			</div>
@@ -108,73 +177,113 @@
 				<div class="py-8 text-center text-[#5A657C]">Đang tính toán mức tồn kho...</div>
 			</div>
 		</div>
-
-		{% include "templates/includes/purchase_plans.html" %}
 	</section>
 
 	<!-- BƯỚC 2: NHẬP KHO NCC & THEO DÕI LÔ HÀNG -->
 	<section id="panel-step-2" class="hidden space-y-5">
-		<div class="cs-card p-5 space-y-4">
-			<div class="flex flex-wrap items-center justify-between gap-3">
-				<div>
-					<h2 class="text-xl font-extrabold text-[#1B2A4A] m-0">Nhập kho hàng hóa từ nhà cung cấp</h2>
-					<p class="text-sm text-[#5A657C] m-0 mt-0.5">Nhận theo đơn đặt hàng (PO) hoặc nhập ngoài PO; hệ thống tự tạo Purchase Receipt và sinh mã Lô</p>
+		<div class="cs-card s2-form">
+			<div class="s2-content">
+				<header class="s2-heading">
+					<h2 id="s2-receipt-title">Nhận theo đơn đã có</h2>
+					<p id="s2-warehouse" class="hidden"></p>
+				</header>
+
+				<div id="s2-loading" class="s2-notice" role="status">Đang tải dữ liệu nhập kho…</div>
+				<div id="s2-load-error" class="s2-notice s2-error hidden">
+					<p role="alert">Không tải được dữ liệu nhập kho. Vui lòng thử lại.</p>
+					<button type="button" id="s2-retry" class="cs-btn cs-btn-sm cs-btn-outline">Thử lại</button>
 				</div>
-				<button type="button" id="btn-confirm-receipt" class="cs-btn cs-btn-sm cs-btn-success">
-					<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-					<span>Ghi nhận nhập kho</span>
-				</button>
+				<div id="s2-last-receipt-banner" class="s2-notice s2-success hidden" aria-live="polite"></div>
+				<p id="s2-order-notice" class="s2-notice hidden" role="status"></p>
+
+				<div id="s2-receipt-fields" class="hidden">
+					<div id="s2-po-fields" aria-labelledby="s2-receipt-title">
+						<div id="s2-po-empty" class="s2-empty hidden">
+							<div class="s2-empty-icon" aria-hidden="true">
+								<svg width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h8m-8 5h8m-8 5h4M6 3h9l4 4v14H5V3h1Z"/></svg>
+							</div>
+							<h3>Hiện chưa có đơn đặt hàng chờ nhận tại kho này</h3>
+							<p>Chỉ hiện đơn đã xác nhận và còn hàng chờ nhận.</p>
+							<button type="button" id="s2-go-manual" class="cs-btn cs-btn-sm cs-btn-outline">Chuyển sang nhập thủ công theo lô</button>
+						</div>
+						<div id="s2-po-select-wrap" class="s2-field hidden">
+							<label for="rcpt-po-select">Đơn đặt hàng</label>
+							<select id="rcpt-po-select"><option value="">Chọn đơn đặt hàng</option></select>
+						</div>
+						<div id="s2-po-details" class="hidden">
+							<dl class="s2-po-meta">
+								<div><dt>Nhà cung cấp</dt><dd id="s2-po-supplier"></dd></div>
+								<div><dt>Ngày đặt</dt><dd id="s2-po-date"></dd></div>
+								<div><dt>Kho nhận</dt><dd id="s2-po-warehouse"></dd></div>
+								<div><dt>Trạng thái nhận hàng</dt><dd><span id="s2-po-status" class="s2-status"></span></dd></div>
+							</dl>
+							<div class="s2-row-tools">
+								<details class="s2-optional s2-field">
+									<summary>Mã lô của nhà cung cấp <span>(nếu có)</span></summary>
+									<input id="rcpt-po-lot" type="text" maxlength="140" aria-label="Mã lô của nhà cung cấp">
+								</details>
+								<button type="button" id="s2-fill-po" class="cs-btn cs-btn-sm cs-btn-outline">Điền hết số còn nhận</button>
+							</div>
+						</div>
+					</div>
+					<div id="s2-manual-fields" aria-labelledby="s2-receipt-title" class="hidden">
+						<div class="s2-field" id="s2-manual-supplier">
+							<label for="rcpt-supplier-select">Nhà cung cấp</label>
+							<select id="rcpt-supplier-select" required><option value="">Chọn nhà cung cấp</option></select>
+						</div>
+						<details class="s2-optional s2-field">
+							<summary>Mã lô của nhà cung cấp <span>(nếu có)</span></summary>
+							<input id="rcpt-supplier-lot" type="text" maxlength="140" aria-label="Mã lô của nhà cung cấp">
+						</details>
+						<div id="s2-manual-filters" class="s2-field-grid s2-filters">
+							<div class="s2-field">
+								<label for="s2-search">Tìm sản phẩm</label>
+								<input id="s2-search" type="search" placeholder="Tên sản phẩm hoặc mã hàng">
+							</div>
+							<div class="s2-field">
+								<label for="s2-group-filter">Nhóm hàng</label>
+								<select id="s2-group-filter"><option value="">Tất cả nhóm hàng</option></select>
+							</div>
+							<label class="s2-only-filled"><input id="s2-only-filled" type="checkbox"> Chỉ hiện hàng đã điền số lượng</label>
+						</div>
+					</div>
+				</div>
+
+				<div id="s2-entry-area" class="hidden">
+					<div id="step2-items-wrap"></div>
+					<div id="s2-items-pages"></div>
+				</div>
 			</div>
 
-			<div id="s2-last-receipt-banner" class="hidden p-4 rounded-xl border border-[#B7DFC8] bg-[#EBF5F0]"></div>
-
-			<div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-[#FAF7F2] p-4 rounded-xl border border-[#E5DDD2]">
-				<div>
-					<label class="block text-xs font-bold text-[#1B2A4A] mb-1">Đơn đặt hàng (PO)</label>
-					<select id="rcpt-po-select" class="w-full min-h-[42px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white">
-						<option value="">-- Nhập ngoài PO theo nhà cung cấp --</option>
-					</select>
-				</div>
-				<div id="rcpt-supplier-wrap">
-					<label class="block text-xs font-bold text-[#1B2A4A] mb-1">Nhà cung cấp</label>
-					<select id="rcpt-supplier-select" class="w-full min-h-[42px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white"></select>
-				</div>
-				<div>
-					<label class="block text-xs font-bold text-[#1B2A4A] mb-1">Mã lô NCC (tùy chọn)</label>
-					<input id="rcpt-supplier-lot" type="text" placeholder="Ví dụ: LO-THANG-12"
-						class="w-full min-h-[42px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white">
+			<div id="s2-action-bar" class="s2-action-bar hidden">
+				<div id="s2-form-error" class="s2-notice s2-error hidden" role="alert"></div>
+				<div class="s2-action-row">
+					<dl class="s2-totals" aria-live="polite">
+						<div><dt>Số mã hàng</dt><dd id="s2-total-items">0</dd></div>
+						<div><dt>Tổng số lượng</dt><dd id="s2-total-qty">0</dd></div>
+						<div><dt>Tổng tiền hàng</dt><dd id="s2-total-price">0</dd></div>
+					</dl>
+					<button type="button" id="btn-confirm-receipt" class="cs-btn cs-btn-success" disabled>
+						<svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+						<span>Nhập hàng vào kho</span>
+					</button>
 				</div>
 			</div>
-
-			<div id="s2-manual-filters" class="flex flex-wrap items-center justify-between gap-3">
-				<div class="flex flex-wrap items-center gap-2">
-					<input id="s2-search" type="search" placeholder="Tìm mã SKU hoặc tên sản phẩm..."
-						class="min-h-[40px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white w-64">
-					<select id="s2-group-filter" class="min-h-[40px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white">
-						<option value="">Tất cả nhóm hàng</option>
-					</select>
-					<label class="flex items-center gap-1.5 text-sm font-semibold text-[#1B2A4A] px-2 cursor-pointer">
-						<input id="s2-only-filled" type="checkbox"> Chỉ hiện dòng đã nhập SL &gt; 0
-					</label>
-				</div>
-				<div id="s2-summary-bar" class="text-sm text-[#5A657C]"></div>
-			</div>
-
-			<div id="step2-items-wrap"></div>
 		</div>
 
 		<div class="cs-card p-5 space-y-3">
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<div class="flex items-center gap-2">
 					<button type="button" class="s2-hist-tab cs-btn cs-btn-sm cs-btn-primary" data-tab="receipts">Phiếu nhập gần đây</button>
-					<button type="button" class="s2-hist-tab cs-btn cs-btn-sm cs-btn-outline" data-tab="batches">Tồn kho theo Lô (Batch)</button>
+					<button type="button" class="s2-hist-tab cs-btn cs-btn-sm cs-btn-outline" data-tab="batches">Tồn kho theo lô</button>
 				</div>
-				<div id="s2-batch-search-wrap" class="hidden">
-					<input id="s2-batch-search" type="search" placeholder="Tìm mã lô hoặc SKU..."
+			<div id="s2-batch-search-wrap">
+				<input id="s2-batch-search" type="search" aria-label="Tìm phiếu nhập hoặc lô hàng" placeholder="Số phiếu, nhà cung cấp hoặc mã lô"
 						class="min-h-[38px] px-3 text-sm border border-[#D4C8B8] rounded-xl bg-white w-64">
 				</div>
 			</div>
 			<div id="step2-history-body"></div>
+			<div id="s2-history-pages"></div>
 		</div>
 	</section>
 
@@ -254,6 +363,7 @@
 			</div>
 
 			<div id="s4-audit-table"></div>
+			<div id="s4-audit-pages"></div>
 
 			<div class="pt-3 border-t border-[#E5DDD2] space-y-2">
 				<h3 class="text-sm font-extrabold text-[#5A657C] m-0 uppercase tracking-wide">Phiếu điều chỉnh kiểm kê gần đây</h3>
@@ -305,7 +415,7 @@
 {% endblock %}
 
 {% block portal_script %}
-<script src="/assets/omni_retail/js/purchase_plans.js?v=3"></script>
+<script src="/assets/omni_retail/js/purchase_plans.js?v=4"></script>
 <script src="/assets/omni_retail/js/warehouse_dashboard.js?v=3"></script>
-<script src="/assets/omni_retail/js/warehouse_hub.js?v=3"></script>
+<script src="/assets/omni_retail/js/warehouse_hub.js?v=7"></script>
 {% endblock %}

@@ -67,25 +67,23 @@ class TestPartialBorisReturnIntegration(FrappeTestCase):
 	def test_boris_partial_return_buy_2_return_1_creates_partial_docs_and_blocks_excess(self):
 		central = frappe.db.get_single_value("Omni Retail Settings", "central_warehouse")
 		store = frappe.db.get_value("Retail Store", {"is_active": 1}, ["name", "warehouse"], as_dict=True)
-		stock_row = frappe.db.sql(
-			"""
-			SELECT b.item_code
-			FROM `tabBin` b
-			INNER JOIN `tabItem` i ON i.name = b.item_code
-			WHERE b.warehouse = %s AND i.disabled = 0 AND i.has_variants = 0
-				AND i.is_stock_item = 1 AND i.has_batch_no = 1
-				AND (b.actual_qty - b.reserved_qty) >= 3
-			LIMIT 1
-			""",
-			(central,),
-			as_dict=True,
-		)
-		self.assertTrue(stock_row)
-		item_code = stock_row[0].item_code
 		company = frappe.db.get_value("Warehouse", central, "company")
 		customer = frappe.db.get_value("Customer", {"disabled": 0}, "name")
 
 		frappe.set_user("Administrator")
+		item_code = "BORIS-TEST-" + frappe.generate_hash(length=8)
+		frappe.get_doc({
+			"doctype": "Item", "item_code": item_code, "item_name": item_code, "stock_uom": "Nos",
+			"item_group": frappe.db.get_value("Item Group", {"is_group": 0}, "name"),
+			"is_stock_item": 1, "is_purchase_item": 1, "is_sales_item": 1,
+			"has_batch_no": 1, "create_new_batch": 1, "batch_number_series": "BORIS-TEST-.#####",
+		}).insert()
+		from omni_retail.warehouse_hub import confirm_warehouse_receipt
+
+		confirm_warehouse_receipt(
+			supplier=frappe.db.get_value("Supplier", {"disabled": 0}, "name"),
+			items=[{"item_code": item_code, "qty": 6, "rate": 100000}],
+		)
 		so = frappe.get_doc(
 			{
 				"doctype": "Sales Order",
@@ -98,10 +96,12 @@ class TestPartialBorisReturnIntegration(FrappeTestCase):
 				"omni_delivery_method": DELIVERY_HOME,
 				"omni_payment_method": PAY_TRANSFER,
 				"set_warehouse": central,
+				"reserve_stock": 0,
 				"items": [
 					{
 						"item_code": item_code,
 						"qty": 2,
+						"rate": 150000,
 						"warehouse": central,
 						"delivery_date": add_days(nowdate(), 2),
 					}
