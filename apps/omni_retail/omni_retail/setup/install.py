@@ -212,6 +212,8 @@ def ensure_custom_fields():
 				insert_after="omni_delivered_at", depends_on=online, **ro),
 			dict(fieldname="omni_delivery_note", label="Phiếu giao hàng online", fieldtype="Link", options="Delivery Note",
 				insert_after="omni_payment_reference", depends_on=online, **ro),
+			dict(fieldname="omni_failed_return_delivery_note", label="Phiếu nhập gần nhất của đơn giao thất bại", fieldtype="Link", options="Delivery Note",
+				insert_after="omni_delivery_note", depends_on=online, **ro),
 			dict(fieldname="omni_sales_invoice", label="Hóa đơn bán hàng online", fieldtype="Link", options="Sales Invoice",
 				insert_after="omni_delivery_note", depends_on=online, **ro),
 			dict(fieldname="omni_return_sales_invoice", label="Hóa đơn trả hàng", fieldtype="Link", options="Sales Invoice",

@@ -1,3 +1,6 @@
+from types import SimpleNamespace
+from unittest.mock import patch
+
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
@@ -34,6 +37,7 @@ class TestOrderStateMachine(FrappeTestCase):
 			"omni_delivery_failures",
 			"omni_payment_reference",
 			"omni_delivery_note",
+			"omni_failed_return_delivery_note",
 			"omni_sales_invoice",
 			"omni_return_sales_invoice",
 			"omni_cod_remittance",
@@ -58,6 +62,15 @@ class TestOrderStateMachine(FrappeTestCase):
 		self.assertTrue(check_transition(SHIPPING, FAILED, DELIVERY_HOME, [ACTOR_SHIPPER]))
 		self.assertTrue(check_transition(FAILED, READY_SHIP, DELIVERY_HOME, [ACTOR_STAFF]))
 		self.assertTrue(check_transition(FAILED, CANCELLED, DELIVERY_HOME, [ACTOR_SYSTEM]))
+
+	def test_failed_transition_does_not_receive_stock_before_warehouse_confirmation(self):
+		from omni_retail.orders.actions import run_transition_actions
+
+		so = SimpleNamespace(omni_delivery_failures=0)
+		with patch("omni_retail.orders.actions._return_delivery") as return_delivery:
+			updates = run_transition_actions(so, FAILED, "shipper@clothshop.local", "GHN: return_transporting")
+		return_delivery.assert_not_called()
+		self.assertEqual(updates, {"omni_delivery_failures": 1})
 
 	def test_pickup_flow(self):
 		steps = (

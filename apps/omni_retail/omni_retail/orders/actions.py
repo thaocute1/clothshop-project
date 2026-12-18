@@ -60,9 +60,9 @@ def run_transition_actions(so, target, actor, reason=None):
 	elif target == FAILED:
 		if not (reason or "").strip():
 			frappe.throw("Vui lòng nhập lý do giao thất bại.")
-		with as_system():
-			_return_delivery(so)
-		updates["omni_delivery_note"] = None
+		# Carrier failure/return status is not proof that the parcel has physically
+		# reached a warehouse. Keep the submitted Delivery Note open until warehouse
+		# staff confirm hand-back; this also lets staff retry delivery using it.
 		updates["omni_delivery_failures"] = cint(so.omni_delivery_failures) + 1
 
 	elif target == DONE:
@@ -255,11 +255,14 @@ def _apply_partial_items_to_return_doc(return_doc, return_items_map, source_doc=
 	return_doc.run_method("calculate_taxes_and_totals")
 
 
-def _return_delivery(so, return_items_map=None):
+def _return_delivery(so, return_items_map=None, note=None, source_dn_name=None):
 	if return_items_map is None:
 		return_items_map = getattr(frappe.flags, "omni_return_items", None)
 
-	if return_items_map:
+	if source_dn_name:
+		if source_dn_name not in _delivery_note_names(so.name, is_return=0):
+			frappe.throw("Phiếu giao hàng không thuộc đơn này hoặc không hợp lệ.")
+	elif return_items_map:
 		all_dns = _delivery_note_names(so.name, is_return=0)
 		if not all_dns:
 			frappe.throw("Không tìm thấy phiếu giao hàng gốc để nhập lại kho.")
@@ -281,6 +284,8 @@ def _return_delivery(so, return_items_map=None):
 			return_note, return_items_map, source_doc=source_dn_doc, target_warehouse=target_warehouse
 		)
 	return_note.flags.ignore_permissions = True
+	if note:
+		return_note.remarks = note
 	return_note.insert()
 	return_note.submit()
 	return return_note

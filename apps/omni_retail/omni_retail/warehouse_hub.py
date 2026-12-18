@@ -9,7 +9,7 @@ from uuid import UUID
 import frappe
 from frappe.utils import add_days, cint, flt, format_datetime, formatdate, getdate, nowdate
 
-from omni_retail.constants import ROLE_WAREHOUSE_MANAGER
+from omni_retail.constants import CANCELLED, FAILED, ROLE_WAREHOUSE_MANAGER
 from omni_retail.orders.dispatch import haversine_km
 from omni_retail.stock.batch_utils import batch_balances
 
@@ -1105,8 +1105,51 @@ def get_warehouse_returns():
 		or_filters=scope, fields=fields, order_by="shipper_picked_on asc, modified asc", limit_page_length=50)
 	recent = frappe.get_list("Return Request", filters={**filters, "status": ["in", ["Chờ hoàn tiền", "Đã hoàn tiền"]]},
 		or_filters=scope, fields=fields, order_by="received_on desc, modified desc", limit_page_length=15)
-	return {"pending": _serialize([row for row in pending if row.return_warehouse in (None, "", central)]),
+	failed_shipments = []
+	from omni_retail.orders.actions import _delivery_note_names, _open_delivery_note_names
+
+	failed_orders = frappe.get_list(
+		"Sales Order",
+		filters={"docstatus": 1, "omni_is_online": 1, "omni_status": ["in", [FAILED, CANCELLED]]},
+		fields=["name", "customer"],
+		order_by="modified asc",
+		limit_page_length=100,
+	)
+	for so in failed_orders:
+		open_names = set(_open_delivery_note_names(so.name))
+		for dn_name in _delivery_note_names(so.name, is_return=0):
+			if dn_name not in open_names:
+				continue
+			dn = frappe.get_doc("Delivery Note", dn_name)
+			items = [{"item_code": row.item_code, "item_name": row.item_name or row.item_code, "qty": flt(row.qty)} for row in dn.items]
+			warehouse = next((row.warehouse for row in dn.items if row.warehouse), "")
+			failed_shipments.append({
+				"kind": "failed_delivery", "name": f"{so.name}::{dn_name}", "sales_order": so.name,
+				"source_delivery_note": dn_name,
+				"customer_name": frappe.db.get_value("Customer", so.customer, "customer_name") or so.customer,
+				"return_warehouse": warehouse, "reason": "GHN báo giao thất bại/hoàn; chờ kho xác nhận nhận kiện thực tế.",
+				"items": items,
+			})
+	return {"pending": _serialize([row for row in pending if row.return_warehouse in (None, "", central)]) + failed_shipments,
 		"recent": _serialize([row for row in recent if row.return_warehouse in (None, "", central)])}
+
+
+@frappe.whitelist()
+def confirm_failed_delivery_received(sales_order, source_delivery_note, note=None):
+	"""Ghi nhận hàng GHN giao thất bại sau khi kho nguồn xác nhận đã nhận kiện."""
+	_require_warehouse_access()
+	_use_current_stock_transaction()
+	so = frappe.get_doc("Sales Order", sales_order, for_update=True)
+	if so.docstatus != 1 or not cint(so.omni_is_online) or so.omni_status not in (FAILED, CANCELLED):
+		frappe.throw("Chỉ xác nhận nhận hàng cho đơn giao thất bại/đã hủy sau khi giao.")
+	from omni_retail.orders.actions import _open_delivery_note_names, _return_delivery, as_system
+	if source_delivery_note not in _open_delivery_note_names(so.name):
+		frappe.throw("Phiếu giao hàng này đã được hoàn kho hoặc không còn hàng chờ nhận.")
+	frappe.get_doc("Delivery Note", source_delivery_note).check_permission("read")
+	with as_system():
+		return_dn = _return_delivery(so, note=note, source_dn_name=source_delivery_note)
+	frappe.db.set_value("Sales Order", so.name, "omni_failed_return_delivery_note", return_dn.name, update_modified=False)
+	return {"delivery_note": return_dn.name, "already_received": False}
 
 
 def perform_quick_stock_audit(warehouse, item_code, counted_qty, batch_no=None, reason=None,

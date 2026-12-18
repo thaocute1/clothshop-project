@@ -625,7 +625,7 @@ frappe.ready(function () {
 		// 1. Hàng hoàn chờ nhận về kho tổng
 		const pending = state.returnsPending || [];
 		if (!pending.length) {
-			$("#s4-returns-pending").html('<div class="py-5 text-center text-[#2E7D5B] font-semibold">Hiện không có kiện hàng hoàn nào đang chờ Kho tổng xác nhận nhận hàng.</div>');
+			$("#s4-returns-pending").html('<div class="py-5 text-center text-[#2E7D5B] font-semibold">Hiện không có kiện hàng hoàn nào đang chờ kho xác nhận nhận hàng.</div>');
 		} else {
 			$("#s4-returns-pending").html(`
 				<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
@@ -634,9 +634,9 @@ frappe.ready(function () {
 							<div class="flex flex-wrap items-start justify-between gap-2">
 								<div>
 									<div class="font-extrabold text-[#1B2A4A]">${esc(rr.sales_order)} · <span class="text-xs font-semibold text-[#5A657C]">${esc(rr.name)}</span></div>
-									<div class="text-xs text-[#5A657C] mt-0.5">Khách: <b>${esc(rr.customer_name)}</b>${rr.shipper_name ? ` · Shipper bàn giao: <b>${esc(rr.shipper_name)}</b> (${esc(rr.shipper_picked_on)})` : ""}</div>
+									<div class="text-xs text-[#5A657C] mt-0.5">${rr.kind === "failed_delivery" ? "GHN giao thất bại · Kho nhận:" : "Khách:"} <b>${esc(rr.kind === "failed_delivery" ? (rr.return_warehouse || "Kho nguồn") : rr.customer_name)}</b>${rr.shipper_name ? ` · Shipper bàn giao: <b>${esc(rr.shipper_name)}</b> (${esc(rr.shipper_picked_on)})` : ""}</div>
 								</div>
-								<button type="button" class="s4-confirm-return cs-btn cs-btn-sm cs-btn-success" data-rr="${esc(rr.name)}">
+								<button type="button" class="s4-confirm-return cs-btn cs-btn-sm cs-btn-success" data-kind="${esc(rr.kind || "return_request")}" data-rr="${esc(rr.name)}">
 									Xác nhận đã nhận hàng hoàn
 								</button>
 							</div>
@@ -1734,17 +1734,22 @@ frappe.ready(function () {
 	// Step 4 events
 	$("#s4-returns-pending").on("click", ".s4-confirm-return", function () {
 		const rrName = $(this).data("rr");
+		const isFailedDelivery = $(this).data("kind") === "failed_delivery";
 		warehouseNoteDialog({
 			title: `Xác nhận nhận hàng hoàn ${esc(rrName)}`, label: "Ghi chú kiểm tra hàng hoàn",
-			button: "Ghi nhận hàng hoàn", value: "Kho tổng đã kiểm tra và nhập lại tồn",
+			button: "Ghi nhận hàng hoàn", value: "Đã kiểm tra kiện và xác nhận nhập lại tồn tại kho nhận",
 			onSubmit: note => {
 				frappe.call({
-					method: "omni_retail.omni_retail.doctype.return_request.return_request.confirm_goods_received",
-					args: { name: rrName, note },
+					method: isFailedDelivery
+						? "omni_retail.warehouse_hub.confirm_failed_delivery_received"
+						: "omni_retail.omni_retail.doctype.return_request.return_request.confirm_goods_received",
+					args: isFailedDelivery
+						? { sales_order: rr.sales_order, source_delivery_note: rr.source_delivery_note, note }
+						: { name: rrName, note },
 					freeze: true,
-					freeze_message: "Đang nhập lại kho & tạo Credit Note...",
+					freeze_message: "Đang ghi nhận nhận hàng và nhập lại kho...",
 				}).then(() => {
-					frappe.show_alert({ message: `Đã nhận hàng hoàn ${rrName} và chuyển chờ hoàn tiền.`, indicator: "green" });
+					frappe.show_alert({ message: isFailedDelivery ? `Đã nhập lại kho cho đơn ${rrName}.` : `Đã nhận hàng hoàn ${rrName} và chuyển chờ hoàn tiền.`, indicator: "green" });
 					loadAll();
 				}).catch(showErr);
 			},
