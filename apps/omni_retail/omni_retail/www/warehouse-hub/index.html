@@ -48,6 +48,48 @@
 	.s2-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem 1.25rem; margin: 0; }
 	#btn-confirm-receipt { flex-shrink: 0; min-height: 44px; }
 	#btn-confirm-receipt:disabled { opacity: .55; cursor: not-allowed; }
+	.wh-ops-head { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; flex-wrap:wrap; }
+	.wh-ops-head > div, .wh-ops-kpis { min-width:0; }
+	.wh-ops-kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.65rem; }
+	.wh-ops-kpi { display:flex; align-items:center; gap:.7rem; min-width:0; padding:.75rem .9rem; background:var(--md-bg-canvas); border:1px solid var(--md-border); border-radius:var(--md-radius-md); }
+	.wh-ops-kpi-icon { display:grid; place-items:center; flex:0 0 2.25rem; height:2.25rem; border-radius:.75rem; background:var(--md-navy-soft); color:var(--md-navy); }
+	.wh-ops-kpi-icon.is-warning { background:var(--md-warning-bg); color:var(--md-warning); }
+	.wh-ops-kpi-icon.is-success { background:var(--md-success-bg); color:var(--md-success); }
+	.wh-ops-kpi-label { color:var(--md-text-secondary); font-size:.7rem; font-weight:700; line-height:1.25; }
+	.wh-ops-kpi-value { color:var(--md-navy); font-size:1.1rem; font-weight:800; line-height:1.2; font-variant-numeric:tabular-nums; }
+	.wh-ops-list { display:grid; gap:.65rem; }
+	.wh-ops-card { min-width:0; padding:.85rem 1rem; border:1px solid var(--md-border); border-radius:var(--md-radius-md); background:var(--md-bg-surface); box-shadow:var(--md-shadow-sm); }
+	.wh-ops-card.is-priority { border-left:3px solid var(--md-warning); }
+	.wh-ops-card.is-ready { border-left:3px solid var(--md-success); }
+	.wh-ops-top { display:flex; align-items:flex-start; justify-content:space-between; gap:.75rem; }
+	.wh-ops-identity { min-width:0; }
+	.wh-ops-title { color:var(--md-navy); font-size:.9rem; font-weight:800; overflow-wrap:anywhere; }
+	.wh-ops-subtitle { margin-top:.12rem; color:var(--md-text-secondary); font-size:.75rem; overflow-wrap:anywhere; }
+	.wh-ops-badge { display:inline-flex; align-items:center; gap:.3rem; flex:0 0 auto; padding:.22rem .55rem; border-radius:var(--md-radius-pill); font-size:.68rem; font-weight:800; white-space:nowrap; }
+	.wh-ops-badge.is-warning { background:var(--md-warning-bg); color:var(--md-warning); }
+	.wh-ops-badge.is-success { background:var(--md-success-bg); color:var(--md-success); }
+	.wh-ops-badge.is-neutral { background:var(--md-bg-subtle); color:var(--md-text-secondary); }
+	.wh-ops-badge.is-info { background:var(--md-navy-soft); color:var(--md-navy); }
+	.wh-ops-card .cs-btn:disabled { opacity:.58; cursor:not-allowed; }
+	.wh-ops-meta { display:flex; flex-wrap:wrap; gap:.35rem 1rem; margin-top:.55rem; color:var(--md-text-secondary); font-size:.72rem; }
+	.wh-ops-meta span { display:inline-flex; align-items:center; gap:.32rem; min-width:0; }
+	.wh-ops-items { display:grid; gap:.45rem; margin-top:.65rem; padding-top:.6rem; border-top:1px solid var(--md-border); }
+	.wh-ops-item { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.75rem; }
+	.wh-ops-item-name { min-width:0; color:var(--md-text-primary); font-size:.75rem; overflow-wrap:anywhere; }
+	.wh-ops-item-code { color:var(--md-text-secondary); font-size:.67rem; }
+	.wh-ops-item-metrics { display:flex; align-items:center; gap:.65rem; color:var(--md-text-secondary); font-size:.7rem; white-space:nowrap; }
+	.wh-ops-stock { width:4.5rem; height:.3rem; overflow:hidden; border-radius:99px; background:var(--md-bg-subtle); }
+	.wh-ops-stock > span { display:block; height:100%; border-radius:inherit; background:var(--md-success); }
+	.wh-ops-stock > span.is-low { background:var(--md-danger); }
+	.wh-ops-card-footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.6rem; margin-top:.65rem; }
+	.wh-ops-empty { display:grid; justify-items:center; padding:1.25rem 1rem; text-align:center; border:1px dashed var(--md-border-strong); border-radius:var(--md-radius-md); background:var(--md-bg-canvas); }
+	.wh-ops-empty-icon { display:grid; place-items:center; width:2.7rem; height:2.7rem; margin-bottom:.55rem; border-radius:.9rem; background:var(--md-success-bg); color:var(--md-success); }
+	.wh-ops-empty h3 { margin:0; color:var(--md-navy); font-size:.88rem; font-weight:800; }
+	.wh-ops-empty p { max-width:38rem; margin:.2rem 0 0; color:var(--md-text-secondary); font-size:.73rem; }
+	.wh-ops-recent { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.55rem; }
+	.wh-ops-recent-item { min-width:0; padding:.65rem .75rem; border:1px solid var(--md-border); border-radius:var(--md-radius-sm); background:var(--md-bg-canvas); }
+	@media (max-width:700px) { .wh-ops-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem; } .wh-ops-kpi:last-child { grid-column:1 / -1; } .wh-ops-kpi { align-items:flex-start; gap:.45rem; padding:.6rem; } .wh-ops-kpi-icon { flex-basis:1.9rem; height:1.9rem; } .wh-ops-kpi-value { font-size:1rem; } .wh-ops-kpi-label { font-size:.64rem; } .wh-ops-recent { grid-template-columns:1fr; } }
+	@media (max-width:420px) { .wh-ops-kpi-icon { display:none; } .wh-ops-card { padding:.75rem; } .wh-ops-top { flex-wrap:wrap; } .wh-ops-item { grid-template-columns:1fr; gap:.2rem; } .wh-ops-item-metrics { justify-content:space-between; white-space:normal; flex-wrap:wrap; } }
 	@media (max-width: 1023px) { .s2-action-bar { bottom: 4rem; } }
 	@media (max-width: 700px) {
 		.s2-po-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -289,10 +331,11 @@
 
 	<!-- BƯỚC 3: YÊU CẦU CHI NHÁNH & MA TRẬN PHÂN BỔ -->
 	<section id="panel-step-3" class="hidden space-y-5">
-		<div class="cs-card p-5 space-y-3">
-			<div>
-				<h2 class="text-lg font-extrabold text-[#1B2A4A] m-0">Yêu cầu bổ sung hàng từ các Chi nhánh</h2>
-				<p class="text-sm text-[#5A657C] m-0 mt-0.5">Các phiếu Material Request do Quản lý chi nhánh gửi về Kho tổng</p>
+		<div class="cs-card p-4 sm:p-5 space-y-3">
+			<div class="wh-ops-head">
+				<div>
+					<h2 class="text-lg font-extrabold text-[#1B2A4A] m-0">Yêu cầu bổ sung hàng từ chi nhánh</h2>
+				</div>
 			</div>
 			<div id="s3-mr-wrap"></div>
 		</div>
@@ -336,14 +379,15 @@
 
 	<!-- BƯỚC 4: KIỂM KÊ & NHẬN HÀNG HOÀN -->
 	<section id="panel-step-4" class="hidden space-y-5">
-		<div class="cs-card p-5 space-y-4">
-			<div>
-				<h2 class="text-xl font-extrabold text-[#1B2A4A] m-0">Nhận hàng hoàn về Kho tổng</h2>
-				<p class="text-sm text-[#5A657C] m-0 mt-0.5">Đơn trả hàng khách gửi vận chuyển đã được shipper bàn giao về kho — xác nhận để nhập lại tồn và tạo Credit Note</p>
+		<div class="cs-card p-4 sm:p-5 space-y-3">
+			<div class="wh-ops-head">
+				<div>
+					<h2 class="text-xl font-extrabold text-[#1B2A4A] m-0">Nhận hàng hoàn &amp; kiện giao thất bại</h2>
+				</div>
 			</div>
 			<div id="s4-returns-pending"></div>
 			<div class="pt-2 border-t border-[#E5DDD2] space-y-2">
-				<h3 class="text-sm font-extrabold text-[#5A657C] m-0 uppercase tracking-wide">Đã nhận gần đây</h3>
+				<div class="flex items-center justify-between gap-3"><h3 class="text-sm font-extrabold text-[#5A657C] m-0 uppercase tracking-wide">Lịch sử nhận hàng gần đây</h3></div>
 				<div id="s4-returns-recent"></div>
 			</div>
 		</div>
@@ -417,5 +461,5 @@
 {% block portal_script %}
 <script src="/assets/omni_retail/js/purchase_plans.js?v=4"></script>
 <script src="/assets/omni_retail/js/warehouse_dashboard.js?v=3"></script>
-<script src="/assets/omni_retail/js/warehouse_hub.js?v=7"></script>
+<script src="/assets/omni_retail/js/warehouse_hub.js?v=8"></script>
 {% endblock %}

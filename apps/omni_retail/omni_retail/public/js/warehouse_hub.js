@@ -3,6 +3,29 @@ frappe.ready(function () {
 	const esc = (v) => frappe.utils.escape_html(v == null ? "" : String(v));
 	const num = (v) => new Intl.NumberFormat("vi-VN").format(Math.round(Number(v) || 0));
 	const money = (v) => `${num(v)} đ`;
+	const whIcon = (name, size = 16) => {
+		const paths = {
+			box: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/>',
+			clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+			check: '<path d="m5 12 4 4L19 6"/>',
+			store: '<path d="m3 10 2-6h14l2 6"/><path d="M5 10v10h14V10M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M9 20v-6h6v6"/>',
+			package: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/>',
+			truck: '<path d="M3 6h11v12H3zM14 10h4l3 3v5h-7z"/><circle cx="7.5" cy="18" r="1.5"/><circle cx="17.5" cy="18" r="1.5"/>',
+			calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+			inbox: '<path d="M4 4h16l2 12h-6l-2 3h-4l-2-3H2L4 4Z"/><path d="M2 16h6l2 3h4l2-3h6"/>',
+			arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+		};
+		return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.box}</svg>`;
+	};
+	const whKpi = (label, value, icon, tone = "") => `<div class="wh-ops-kpi"><span class="wh-ops-kpi-icon ${tone ? `is-${tone}` : ""}">${whIcon(icon, 18)}</span><span class="min-w-0"><span class="wh-ops-kpi-label block">${esc(label)}</span><span class="wh-ops-kpi-value block">${num(value)}</span></span></div>`;
+	const whStatusTone = (status) => {
+		const value = String(status || "").toLowerCase();
+		if (value.includes("hoàn tất") || value.includes("đã hoàn tiền")) return "success";
+		if (value.includes("đã nhận") || value.includes("chờ hoàn tiền")) return "info";
+		if (value.includes("vận chuyển") || value.includes("shipper")) return "info";
+		if (value.includes("chờ")) return "warning";
+		return "neutral";
+	};
 
 	const state = {
 		activeStep: "overview",
@@ -496,37 +519,56 @@ frappe.ready(function () {
 	function renderStep3() {
 		// 1. Yêu cầu bổ sung từ chi nhánh (Material Request)
 		const mrs = state.materialRequests || [];
-		if (!mrs.length) {
-			$("#s3-mr-wrap").html('<div class="text-sm text-[#2E7D5B] font-semibold">Không có yêu cầu bổ sung hàng nào từ các chi nhánh đang chờ xuất.</div>');
-		} else {
-			$("#s3-mr-wrap").html(`
-				<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-					${mrs.map((mr) => `
-						<div class="p-4 rounded-xl border border-[#E8CFA0] bg-[#FFFBF2] space-y-2.5">
-							<div class="flex flex-wrap items-center justify-between gap-2">
-								<div>
-									<div class="font-extrabold text-[#1B2A4A]">${esc(mr.store_label)} · <span class="text-xs font-semibold text-[#5A657C]">${esc(mr.name)}</span></div>
-									<div class="text-xs text-[#5A657C]">${esc(mr.reason)} · Hạn giao: <b>${esc(mr.schedule_date)}</b></div>
-								</div>
-								<button type="button" class="s3-fulfill-mr cs-btn cs-btn-sm ${mr.can_fulfill ? "cs-btn-success" : "cs-btn-outline"}" data-mr="${esc(mr.name)}">
-									Xuất chuyển (${num(mr.total_pending_qty)} SP)
-								</button>
+		const mrLines = mrs.reduce((sum, mr) => sum + (mr.items || []).length, 0);
+		const mrQty = mrs.reduce((sum, mr) => sum + Number(mr.total_pending_qty || 0), 0);
+		const mrCards = mrs.length ? `
+			<div class="wh-ops-list">
+				${mrs.map((mr) => {
+					const ready = Boolean(mr.can_fulfill);
+					const items = mr.items || [];
+					return `<article class="wh-ops-card ${ready ? "is-ready" : "is-priority"}">
+						<div class="wh-ops-top">
+							<div class="wh-ops-identity">
+								<div class="wh-ops-title">${whIcon("store", 14)} <span>${esc(mr.store_label || mr.to_warehouse || "Chi nhánh")}</span></div>
+								<div class="wh-ops-subtitle">${esc(mr.name)} · ${esc(mr.reason || "Yêu cầu bổ sung tồn kho")}</div>
 							</div>
-							<div class="text-xs space-y-1 border-t border-[#E5DDD2] pt-2">
-								${mr.items.map((it) => `
-									<div class="flex justify-between gap-2">
-										<span class="truncate"><b>${esc(it.item_code)}</b> — ${esc(it.item_name)}</span>
-										<span class="shrink-0 cs-num ${it.central_avail < it.pending_qty ? "text-[#C24141] font-bold" : "text-[#1B2A4A]"}">
-											Yêu cầu <b>${num(it.pending_qty)}</b> / Kho tổng còn ${num(it.central_avail)}
-										</span>
-									</div>
-								`).join("")}
-							</div>
+							<span class="wh-ops-badge ${ready ? "is-success" : "is-warning"}">${whIcon(ready ? "check" : "clock", 12)} ${ready ? "Sẵn sàng xuất" : "Thiếu tồn trung tâm"}</span>
 						</div>
-					`).join("")}
-				</div>
-			`);
-		}
+						<div class="wh-ops-meta">
+							<span>${whIcon("calendar", 13)} Tạo ${esc(mr.transaction_date || "—")}</span>
+							<span>${whIcon("clock", 13)} Cần trước ${esc(mr.schedule_date || "—")}</span>
+							<span>${whIcon("package", 13)} ${num(items.length)} mặt hàng · ${num(mr.total_pending_qty)} sản phẩm</span>
+						</div>
+						<div class="wh-ops-items">
+							${items.map((it) => {
+								const requested = Number(it.pending_qty || 0);
+								const available = Number(it.central_avail || 0);
+								const ratio = requested > 0 ? Math.min(100, Math.max(0, available / requested * 100)) : 0;
+								const enough = available >= requested;
+								return `<div class="wh-ops-item">
+									<div class="wh-ops-item-name"><b>${esc(it.item_name || it.item_code)}</b><div class="wh-ops-item-code">${esc(it.item_code)}</div></div>
+									<div class="wh-ops-item-metrics"><span>YC <b class="cs-num">${num(requested)}</b></span><span>Tồn tổng <b class="cs-num ${enough ? "text-[#2E7D5B]" : "text-[#C24141]"}">${num(available)}</b></span><span class="wh-ops-stock" title="Đáp ứng ${Math.round(ratio)}% yêu cầu"><span class="${enough ? "" : "is-low"}" style="width:${ratio}%"></span></span></div>
+								</div>`;
+							}).join("")}
+						</div>
+						<div class="wh-ops-card-footer">
+							<button type="button" class="s3-fulfill-mr cs-btn cs-btn-sm ${ready ? "cs-btn-success" : "cs-btn-outline"}" data-mr="${esc(mr.name)}" ${ready ? "" : "disabled title=\"Kho tổng chưa đủ tồn khả dụng\""}>
+								${whIcon("arrow", 15)} ${ready ? `Xuất chuyển ${num(mr.total_pending_qty)} SP` : "Chờ bổ sung tồn"}
+							</button>
+						</div>
+					</article>`;
+				}).join("")}
+			</div>` : `
+			<div class="wh-ops-empty">
+				<span class="wh-ops-empty-icon">${whIcon("check", 22)}</span>
+				<h3>Không có yêu cầu nào cần xử lý</h3>
+			</div>`;
+		$("#s3-mr-wrap").html(`
+			<div class="wh-ops-kpis mb-3">
+				${whKpi("Yêu cầu chờ xử lý", mrs.length, "inbox", mrs.length ? "warning" : "success")}
+				${whKpi("Dòng sản phẩm", mrLines, "package")}
+				${whKpi("Tổng SL cần cấp", mrQty, "arrow")}
+			</div>${mrCards}`);
 
 		// 2. Ma trận phân bổ Kho tổng -> 3 Chi nhánh (tìm kiếm + phân trang, giữ nguyên edits)
 		const stores = state.matrix.stores || [];
@@ -622,43 +664,64 @@ frappe.ready(function () {
 	// STEP 4: KIỂM KÊ & NHẬN HÀNG HOÀN
 	// -------------------------------------------------------------------------
 	function renderStep4() {
-		// 1. Hàng hoàn chờ nhận về kho tổng
+		// 1. Hàng hoàn chờ xác nhận tại Warehouse nhận
 		const pending = state.returnsPending || [];
-		if (!pending.length) {
-			$("#s4-returns-pending").html('<div class="py-5 text-center text-[#2E7D5B] font-semibold">Hiện không có kiện hàng hoàn nào đang chờ kho xác nhận nhận hàng.</div>');
-		} else {
-			$("#s4-returns-pending").html(`
-				<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-					${pending.map((rr) => `
-						<div class="p-4 rounded-xl border border-[#E8CFA0] bg-[#FFFBF2] space-y-2.5">
-							<div class="flex flex-wrap items-start justify-between gap-2">
-								<div>
-									<div class="font-extrabold text-[#1B2A4A]">${esc(rr.sales_order)} · <span class="text-xs font-semibold text-[#5A657C]">${esc(rr.name)}</span></div>
-									<div class="text-xs text-[#5A657C] mt-0.5">${rr.kind === "failed_delivery" ? "GHN giao thất bại · Kho nhận:" : "Khách:"} <b>${esc(rr.kind === "failed_delivery" ? (rr.return_warehouse || "Kho nguồn") : rr.customer_name)}</b>${rr.shipper_name ? ` · Shipper bàn giao: <b>${esc(rr.shipper_name)}</b> (${esc(rr.shipper_picked_on)})` : ""}</div>
-								</div>
-								<button type="button" class="s4-confirm-return cs-btn cs-btn-sm cs-btn-success" data-kind="${esc(rr.kind || "return_request")}" data-rr="${esc(rr.name)}">
-									Xác nhận đã nhận hàng hoàn
-								</button>
+		const returnLines = pending.reduce((sum, rr) => sum + ((rr.items || []).length), 0);
+		const returnQty = pending.reduce((sum, rr) => sum + (rr.items || []).reduce((n, it) => n + Number(it.qty || 0), 0), 0);
+		const pendingCards = pending.length ? `
+			<div class="wh-ops-list">
+				${pending.map((rr) => {
+					const failedDelivery = rr.kind === "failed_delivery";
+					const items = rr.items || [];
+					const handoffTime = rr.shipper_picked_on || rr.received_on || "Chưa có thời điểm bàn giao";
+					const status = failedDelivery ? "Chờ kho nhận" : (rr.status || "Chờ xử lý");
+					return `<article class="wh-ops-card is-priority">
+						<div class="wh-ops-top">
+							<div class="wh-ops-identity">
+								<div class="wh-ops-title">${whIcon(failedDelivery ? "truck" : "inbox", 14)} <span>${esc(rr.sales_order)}</span></div>
+								<div class="wh-ops-subtitle">${failedDelivery ? `Phiếu giao ${esc(rr.source_delivery_note || "")}` : `Mã hoàn ${esc(rr.name)}`}</div>
 							</div>
-							<div class="text-xs text-[#5A657C]">Lý do: ${esc(rr.reason)}</div>
-							<div class="text-xs space-y-1 border-t border-[#E5DDD2] pt-2">
-								${rr.items.map((it) => `<div class="flex justify-between"><span><b>${esc(it.item_code)}</b> — ${esc(it.item_name)}</span><span class="font-bold cs-num">SL trả: ${num(it.qty)}</span></div>`).join("")}
-							</div>
+							<span class="wh-ops-badge is-${whStatusTone(status)}">${whIcon(status.includes("nhận") ? "inbox" : "clock", 12)} ${esc(status)}</span>
 						</div>
-					`).join("")}
-				</div>
-			`);
-		}
+						<div class="wh-ops-meta">
+							<span>Khách <b>${esc(rr.customer_name || "—")}</b></span>
+							<span>${whIcon("truck", 13)} ${failedDelivery ? "GHN · Shipper chưa đồng bộ" : `Shipper ${esc(rr.shipper_name || "chưa phân công")}`}</span>
+							<span>${whIcon("clock", 13)} ${esc(handoffTime)}</span>
+							<span>${whIcon("store", 13)} Kho nhận <b>${esc(rr.return_warehouse || "Kho tổng")}</b></span>
+						</div>
+						<div class="wh-ops-items">
+							${items.map((it) => `<div class="wh-ops-item"><div class="wh-ops-item-name"><b>${esc(it.item_name || it.item_code)}</b><div class="wh-ops-item-code">${esc(it.item_code)}</div></div><div class="wh-ops-item-metrics"><span>Số lượng hoàn <b class="cs-num">${num(it.qty)}</b></span></div></div>`).join("")}
+						</div>
+						<div class="wh-ops-card-footer">
+							<button type="button" class="s4-confirm-return cs-btn cs-btn-sm cs-btn-success" data-kind="${esc(rr.kind || "return_request")}" data-rr="${esc(rr.name)}" data-sales-order="${esc(rr.sales_order)}" data-source-dn="${esc(rr.source_delivery_note || "")}">
+								${whIcon("check", 15)} Xác nhận đã nhận
+							</button>
+						</div>
+					</article>`;
+				}).join("")}
+			</div>` : `
+			<div class="wh-ops-empty">
+				<span class="wh-ops-empty-icon">${whIcon("inbox", 22)}</span>
+				<h3>Không có kiện hàng chờ nhận</h3>
+			</div>`;
+		$("#s4-returns-pending").html(`
+			<div class="wh-ops-kpis mb-3">
+				${whKpi("Kiện chờ nhận", pending.length, "inbox", pending.length ? "warning" : "success")}
+				${whKpi("Dòng sản phẩm", returnLines, "package")}
+				${whKpi("Tổng SL hoàn", returnQty, "arrow")}
+			</div>${pendingCards}`);
 
 		const recent = state.returnsRecent || [];
 		$("#s4-returns-recent").html(
 			!recent.length
-				? '<div class="text-sm text-[#5A657C]">Chưa có lịch sử nhận hàng hoàn gần đây.</div>'
-				: `<div class="grid grid-cols-1 md:grid-cols-3 gap-3">${recent.slice(0, 6).map((rr) => `
-					<div class="p-3 rounded-xl border border-[#E5DDD2] bg-[#FAF7F2] text-sm">
-						<div class="flex justify-between font-bold"><span>${esc(rr.sales_order)}</span><span class="text-xs px-2 py-0.5 rounded-full bg-[#EBF5F0] text-[#2E7D5B]">${esc(rr.status)}</span></div>
-						<div class="text-xs text-[#5A657C] mt-1">Nhận lúc ${esc(rr.received_on || "—")} · ${esc(rr.received_by || "")}</div>
-					</div>`).join("")}</div>`
+				? '<div class="wh-ops-empty"><span class="wh-ops-empty-icon">' + whIcon("clock", 20) + '</span><h3>Chưa có lịch sử nhận gần đây</h3></div>'
+				: `<div class="wh-ops-recent">${recent.slice(0, 6).map((rr) => {
+					const tone = whStatusTone(rr.status);
+					return `<article class="wh-ops-recent-item">
+						<div class="wh-ops-top"><div class="wh-ops-title">${esc(rr.sales_order)}</div><span class="wh-ops-badge is-${tone}">${tone === "success" ? whIcon("check", 12) : whIcon("clock", 12)} ${esc(rr.status)}</span></div>
+						<div class="wh-ops-meta"><span>Mã hoàn ${esc(rr.name)}</span><span>${whIcon("clock", 13)} ${esc(rr.received_on || "—")}</span><span>Nhận bởi <b>${esc(rr.received_by || "—")}</b></span></div>
+					</article>`;
+				}).join("")}</div>`
 		);
 
 		// 2. Kiểm kê & Điều chỉnh tồn kho
@@ -1734,7 +1797,8 @@ frappe.ready(function () {
 	// Step 4 events
 	$("#s4-returns-pending").on("click", ".s4-confirm-return", function () {
 		const rrName = $(this).data("rr");
-		const isFailedDelivery = $(this).data("kind") === "failed_delivery";
+		const $button = $(this);
+		const isFailedDelivery = $button.data("kind") === "failed_delivery";
 		warehouseNoteDialog({
 			title: `Xác nhận nhận hàng hoàn ${esc(rrName)}`, label: "Ghi chú kiểm tra hàng hoàn",
 			button: "Ghi nhận hàng hoàn", value: "Đã kiểm tra kiện và xác nhận nhập lại tồn tại kho nhận",
@@ -1744,7 +1808,7 @@ frappe.ready(function () {
 						? "omni_retail.warehouse_hub.confirm_failed_delivery_received"
 						: "omni_retail.omni_retail.doctype.return_request.return_request.confirm_goods_received",
 					args: isFailedDelivery
-						? { sales_order: rr.sales_order, source_delivery_note: rr.source_delivery_note, note }
+						? { sales_order: $button.data("sales-order"), source_delivery_note: $button.data("source-dn"), note }
 						: { name: rrName, note },
 					freeze: true,
 					freeze_message: "Đang ghi nhận nhận hàng và nhập lại kho...",
