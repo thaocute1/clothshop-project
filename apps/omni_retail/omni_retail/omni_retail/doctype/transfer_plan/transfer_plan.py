@@ -160,14 +160,14 @@ def _resolve_linked_purchase_plan(source_purchase_receipt=None, source_purchase_
 
 def _allocate_by_priority(candidates, available_qty):
 	"""Allocate available stock by priority score, capped by each shortage."""
-	allocations = {candidate["store"].warehouse: 0.0 for candidate in candidates}
+	allocations = {candidate["store"].warehouse: 0 for candidate in candidates}
 	caps = {
-		candidate["store"].warehouse: max(0.0, flt(candidate.get("shortage")))
+		candidate["store"].warehouse: max(0, math.floor(flt(candidate.get("shortage")) + 1e-9))
 		for candidate in candidates
 	}
-	remaining = min(max(0.0, flt(available_qty)), sum(caps.values()))
+	remaining = min(max(0, math.floor(flt(available_qty) + 1e-9)), sum(caps.values()))
 	active = [candidate for candidate in candidates if caps[candidate["store"].warehouse] > 0]
-	while remaining > 1e-6 and active:
+	while remaining > 0 and active:
 		total_weight = sum(max(flt(candidate.get("priority_score")), 0.01) for candidate in active)
 		shares = {
 			candidate["store"].warehouse: remaining
@@ -175,25 +175,35 @@ def _allocate_by_priority(candidates, available_qty):
 			/ total_weight
 			for candidate in active
 		}
-		saturated = [
-			candidate for candidate in active
-			if caps[candidate["store"].warehouse] - allocations[candidate["store"].warehouse]
-				<= shares[candidate["store"].warehouse] + 1e-6
-		]
-		if not saturated:
-			for candidate in active:
-				warehouse = candidate["store"].warehouse
-				allocations[warehouse] += min(
-					shares[warehouse], caps[warehouse] - allocations[warehouse]
-				)
-			remaining = 0.0
-			break
-		for candidate in saturated:
+		assigned = 0
+		for candidate in active:
 			warehouse = candidate["store"].warehouse
-			allocation = caps[warehouse] - allocations[warehouse]
-			allocations[warehouse] += allocation
-			remaining -= allocation
-		active = [candidate for candidate in active if candidate not in saturated]
+			capacity = caps[warehouse] - allocations[warehouse]
+			take = min(capacity, math.floor(shares[warehouse]))
+			allocations[warehouse] += take
+			assigned += take
+		remaining -= assigned
+		if remaining <= 0:
+			break
+		active = [
+			candidate for candidate in active
+			if allocations[candidate["store"].warehouse] < caps[candidate["store"].warehouse]
+		]
+		if not active:
+			break
+		if assigned == 0:
+			# Largest remainder: preserve the total while rounding to whole units.
+			candidate = max(
+				active,
+				key=lambda row: (
+					shares[row["store"].warehouse],
+					flt(row.get("priority_score")),
+					row["store"].warehouse,
+				),
+			)
+			warehouse = candidate["store"].warehouse
+			allocations[warehouse] += 1
+			remaining -= 1
 	return allocations
 
 
