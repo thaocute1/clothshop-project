@@ -158,10 +158,50 @@ def _resolve_linked_purchase_plan(source_purchase_receipt=None, source_purchase_
 	return plan_name, horizon_days, plan_items
 
 
+def _allocate_by_priority(candidates, available_qty):
+	"""Allocate available stock by priority score, capped by each shortage."""
+	allocations = {candidate["store"].warehouse: 0.0 for candidate in candidates}
+	caps = {
+		candidate["store"].warehouse: max(0.0, flt(candidate.get("shortage")))
+		for candidate in candidates
+	}
+	remaining = min(max(0.0, flt(available_qty)), sum(caps.values()))
+	active = [candidate for candidate in candidates if caps[candidate["store"].warehouse] > 0]
+	while remaining > 1e-6 and active:
+		total_weight = sum(max(flt(candidate.get("priority_score")), 0.01) for candidate in active)
+		shares = {
+			candidate["store"].warehouse: remaining
+			* max(flt(candidate.get("priority_score")), 0.01)
+			/ total_weight
+			for candidate in active
+		}
+		saturated = [
+			candidate for candidate in active
+			if caps[candidate["store"].warehouse] - allocations[candidate["store"].warehouse]
+				<= shares[candidate["store"].warehouse] + 1e-6
+		]
+		if not saturated:
+			for candidate in active:
+				warehouse = candidate["store"].warehouse
+				allocations[warehouse] += min(
+					shares[warehouse], caps[warehouse] - allocations[warehouse]
+				)
+			remaining = 0.0
+			break
+		for candidate in saturated:
+			warehouse = candidate["store"].warehouse
+			allocation = caps[warehouse] - allocations[warehouse]
+			allocations[warehouse] += allocation
+			remaining -= allocation
+		active = [candidate for candidate in active if candidate not in saturated]
+	return allocations
+
+
 def build_transfer_rows(
 	stores, sales, store_stock, central_stock, central_warehouse, coverage_days, history_days,
 	batches=None, central_location=None, min_stock_by_item=None,
 	plan_items=None, plan_name=None, central_reserve_ratio=0.0, distribute_to_match_plan=False,
+	include_priority_details=False,
 ):
 	"""Allocate available source batches to stores by shortage, sales velocity, then proximity.
 	When plan_items is provided, applies Purchase Plan seasonal/AI factors and proportionate allocation."""
@@ -228,27 +268,16 @@ def build_transfer_rows(
 		if remaining <= 0:
 			continue
 
-		# Tính lượng đề xuất chuyển cho từng chi nhánh (đồng bộ tương xứng với Purchase Plan nếu có)
-		planned_allocs = {c["store"].warehouse: math.ceil(c["shortage"]) for c in candidates}
+		# Phân bổ theo tỷ lệ Priority Score nhưng không vượt thiếu hụt từng chi nhánh.
+		# Phần tồn còn lại sau khi bù đủ thiếu hụt được giữ tại Kho tổng.
+		distributable_cap = remaining
 		if distribute_to_match_plan and pinfo and plan_approved_qty > 0:
-			distributable_cap = max(remaining - math.floor(remaining * reserve_ratio), 0)
-			target_total_transfer = min(distributable_cap, math.ceil(plan_approved_qty * (1.0 - reserve_ratio)))
-			current_sum = sum(planned_allocs.values())
-			extra_to_distribute = max(int(target_total_transfer - current_sum), 0)
-			if extra_to_distribute > 0:
-				total_score = sum(max(c["priority_score"], 0.01) for c in candidates)
-				for idx, c in enumerate(candidates):
-					if extra_to_distribute <= 0:
-						break
-					if idx == len(candidates) - 1:
-						add_qty = extra_to_distribute
-					else:
-						add_qty = min(
-							extra_to_distribute,
-							int(round(extra_to_distribute * (max(c["priority_score"], 0.01) / total_score))),
-						)
-					planned_allocs[c["store"].warehouse] += add_qty
-					extra_to_distribute -= add_qty
+			distributable_cap = min(
+				distributable_cap,
+				max(remaining - math.floor(remaining * reserve_ratio), 0),
+				math.ceil(plan_approved_qty * (1.0 - reserve_ratio)),
+			)
+		planned_allocs = _allocate_by_priority(candidates, distributable_cap)
 
 		for candidate in candidates:
 			desired = planned_allocs.get(candidate["store"].warehouse, 0)
@@ -267,13 +296,13 @@ def build_transfer_rows(
 					if (plan_name and pinfo)
 					else ""
 				)
-				rows.append({
+				row_data = {
 					"item_code": item_code,
 					"from_warehouse": central_warehouse,
 					"to_warehouse": candidate["store"].warehouse,
 					"current_qty": candidate["current_qty"],
 					"target_qty": round(candidate["target_qty"], 1) if pinfo else candidate["target_qty"],
-					"suggested_qty": desired,
+					"suggested_qty": math.ceil(candidate["shortage"]),
 					"transfer_qty": qty,
 					"batch_no": batch.get("batch_no"),
 					"distance_km": round(candidate["distance_km"], 2),
@@ -282,7 +311,15 @@ def build_transfer_rows(
 						f"{sync_prefix}Thiếu {candidate['shortage']:.1f} so với định mức {candidate['target_qty']:.1f}; "
 						f"bán {candidate['velocity']:.3f}/ngày; cách kho tổng {candidate['distance_km']:.1f} km."
 					),
-				})
+				}
+				if include_priority_details:
+					row_data.update(
+						{
+							"shortage": round(candidate["shortage"], 4),
+							"velocity": round(candidate["velocity"], 4),
+						}
+					)
+				rows.append(row_data)
 				batch["qty"] = batch_qty - qty
 				to_allocate -= qty
 				remaining -= qty

@@ -603,6 +603,16 @@ frappe.ready(function () {
 					</thead>
 					<tbody>
 						${slice.map((r) => {
+							const priorityCells = stores
+								.map((st) => ({ st, cell: (r.per_store && r.per_store[st.store_name]) || {} }))
+								.filter(({ cell }) => Number(cell.shortage || 0) > 0)
+								.sort((a, b) => Number(b.cell.priority_score || 0) - Number(a.cell.priority_score || 0));
+							const priorityMeta = priorityCells.length
+								? priorityCells
+										.slice(0, 2)
+										.map(({ st, cell }) => `${esc(st.short_name)}: thiếu ${num(cell.shortage)} · velocity ${Number(cell.velocity || 0).toFixed(2)}/ngày · điểm ${Number(cell.priority_score || 0).toFixed(3)}`)
+										.join(" | ")
+								: "Các cửa hàng đang đủ tồn";
 							const cols = stores.map((st) => {
 								const cell = (r.per_store && r.per_store[st.store_name]) || { current_qty: 0, suggested_qty: 0 };
 								const key = `${r.item_code}::${st.store_name}`;
@@ -620,6 +630,7 @@ frappe.ready(function () {
 									<div class="font-bold text-[#1B2A4A]">${esc(r.item_name)}</div>
 									<div class="text-xs text-[#5A657C]">${esc(r.item_code)}</div>
 									<div class="text-xs font-semibold text-[#C86446] mt-0.5">${esc(r.reason)}</div>
+									<div class="text-[11px] text-[#5A657C] mt-0.5">${priorityMeta}</div>
 								</td>
 								<td class="text-center font-extrabold text-[#1B2A4A] md-num">${r.central_qty}</td>
 								${cols}

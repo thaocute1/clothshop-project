@@ -12,6 +12,7 @@ from frappe.utils import add_days, cint, flt, format_datetime, formatdate, getda
 from omni_retail.constants import CANCELLED, FAILED, ROLE_WAREHOUSE_MANAGER
 from omni_retail.orders.dispatch import haversine_km
 from omni_retail.stock.batch_utils import batch_balances
+from omni_retail.omni_retail.doctype.transfer_plan.transfer_plan import build_transfer_rows
 
 
 def _require_warehouse_access():
@@ -623,8 +624,9 @@ def get_store_allocation_matrix():
 		fields=["name", "store_name", "warehouse", "latitude", "longitude"],
 		order_by="store_name asc",
 	)
+	store_rows = [st for st in stores if st.warehouse]
 	store_list = []
-	for st in stores:
+	for st in store_rows:
 		if not st.warehouse:
 			continue
 		dist = (
@@ -696,34 +698,47 @@ def get_store_allocation_matrix():
 		if not info:
 			continue
 		c_qty = flt(central_avail.get(code, 0))
-		min_st = max(5.0, flt(info.get("omni_min_stock")) or 5.0)
-		per_store = {}
-		reason_parts = []
-		urgency_score = 0.0
-		remaining_central = c_qty
-
-		# Ưu tiên phân bổ chi nhánh thiếu nhất -> gần nhất
-		scored = []
-		for st in store_list:
-			cur = flt(store_qty_map.get((code, st["warehouse"]), 0.0))
-			sold_30 = flt(sales_map.get((code, st["warehouse"]), 0.0))
-			target = max(min_st, math.ceil(sold_30 / 2.0) + min_st)
-			need = max(0, int(math.ceil(target - cur)))
-			scored.append((cur, st["distance_km"] if st["distance_km"] is not None else 9999.0, st, need, target))
-
-		scored.sort(key=lambda x: (x[0], x[1]))
-		for cur, _dist, st, need, _target in scored:
-			alloc = min(need, int(remaining_central)) if need > 0 else 0
-			remaining_central -= alloc
-			if cur <= min_st:
-				urgency_score += (min_st - cur + 1)
-				dist_txt = f", cách {st['distance_km']} km" if st["distance_km"] is not None else ""
-				reason_parts.append(f"{st['short_name']} sắp hết (còn {cur:g}){dist_txt}")
-			per_store[st["store_name"]] = {
-				"current_qty": cur,
-				"suggested_qty": alloc,
+		per_store = {
+			st["store_name"]: {
+				"current_qty": flt(store_qty_map.get((code, st["warehouse"]), 0.0)),
+				"suggested_qty": 0.0,
+				"transfer_qty": 0.0,
+				"shortage": 0.0,
+				"velocity": 0.0,
+				"priority_score": 0.0,
 			}
-
+			for st in store_list
+		}
+		rows = build_transfer_rows(
+			store_rows,
+			{key: value for key, value in sales_map.items() if key[0] == code},
+			{key: value for key, value in store_qty_map.items() if key[0] == code},
+			{code: c_qty},
+			central,
+			coverage_days=15,
+			history_days=30,
+			central_location=(c_lat, c_lon),
+			min_stock_by_item={code: max(5.0, flt(info.get("omni_min_stock")) or 5.0)},
+			include_priority_details=True,
+		)
+		for row in rows:
+			store_cell = next((st for st in store_list if st["warehouse"] == row["to_warehouse"]), None)
+			if not store_cell:
+				continue
+			cell = per_store[store_cell["store_name"]]
+			cell["suggested_qty"] += flt(row["transfer_qty"])
+			cell["transfer_qty"] += flt(row["transfer_qty"])
+			cell["shortage"] = flt(row.get("shortage"))
+			cell["velocity"] = flt(row.get("velocity"))
+			cell["priority_score"] = flt(row.get("priority_score"))
+		shortage_cells = [
+			(st, cell) for st in store_list if (cell := per_store[st["store_name"]])["shortage"] > 0
+		]
+		shortage_cells.sort(key=lambda pair: -pair[1]["priority_score"])
+		reason = " · ".join(
+			f"{st['short_name']}: thiếu {cell['shortage']:.1f}, điểm {cell['priority_score']:.3f}"
+			for st, cell in shortage_cells[:2]
+		) or "Các cửa hàng đang đủ tồn"
 		matrix_rows.append(
 			{
 				"item_code": code,
@@ -732,8 +747,8 @@ def get_store_allocation_matrix():
 				"image": img_map.get(code) or "/assets/omni_retail/images/product-placeholder.svg",
 				"central_qty": c_qty,
 				"per_store": per_store,
-				"urgency": urgency_score,
-				"reason": " · ".join(reason_parts[:2]) if reason_parts else "Các cửa hàng đang đủ tồn",
+				"urgency": sum(cell["shortage"] for _, cell in shortage_cells),
+				"reason": reason,
 			}
 		)
 
