@@ -7,11 +7,14 @@ import json
 import unittest
 
 from omni_retail.assistant.knowledge import (
+	GUIDES,
 	available_guides,
 	build_system_prompt,
 	detect_fallback_tool,
 	get_quick_prompts,
 	match_guide,
+	portal_action,
+	resolve_guide_actions,
 	role_summary_labels,
 	user_capabilities,
 )
@@ -144,6 +147,84 @@ class TestAssistantRolesAndGuides(unittest.TestCase):
 			[ROLE_SALES_STAFF], route="Form/Sales Order/SAL-ORD-2026-00001", user_name="Phạm Thu Bán"
 		)
 		self.assertIn("SAL-ORD-2026-00001", prompt)
+
+	def test_portal_routes_prefer_new_urls_and_respect_roles(self):
+		# Manager/Admin nhận đường dẫn /boss#...
+		self.assertEqual(portal_action("dashboard", [ROLE_STORE_MANAGER])["url"], "/boss#dashboard")
+		self.assertEqual(portal_action("branches", [ROLE_STORE_MANAGER])["url"], "/boss#branches")
+		self.assertEqual(portal_action("replenishment", ["System Manager"])["url"], "/boss#replenishment")
+		self.assertEqual(portal_action("delivery", [ROLE_STORE_MANAGER])["url"], "/boss#delivery")
+		self.assertEqual(portal_action("system", ["System Manager"])["url"], "/boss#system")
+
+		# Quản lý kho không vào được /boss -> nhận /warehouse-hub#...
+		self.assertEqual(portal_action("dashboard", [ROLE_WAREHOUSE_MANAGER])["url"], "/warehouse-hub#overview")
+		self.assertEqual(portal_action("replenishment", [ROLE_WAREHOUSE_MANAGER])["url"], "/warehouse-hub#step-1")
+		self.assertEqual(portal_action("transfer", [ROLE_WAREHOUSE_MANAGER])["url"], "/warehouse-hub#step-3")
+
+		# Nhân viên bán hàng -> nhận /sales-dashboard và /pos-hub#...
+		self.assertEqual(portal_action("dashboard", [ROLE_SALES_STAFF])["url"], "/sales-dashboard")
+		self.assertEqual(portal_action("pos", [ROLE_SALES_STAFF])["url"], "/pos-hub#quick_pos")
+		self.assertEqual(portal_action("boris", [ROLE_SALES_STAFF])["url"], "/pos-hub#boris")
+
+		# Không còn guide nào trỏ về đường dẫn cũ /app/omni-dashboard hoặc bug /#replenishment
+		for g in GUIDES.values():
+			self.assertNotIn("/app/omni-dashboard", g["reply"])
+			for act in resolve_guide_actions(g, ["System Manager"]):
+				self.assertNotEqual(act.get("url"), "/#replenishment")
+				self.assertNotEqual(act.get("route"), ["omni-dashboard"])
+				self.assertNotEqual(act.get("route"), ["boss"])
+
+		# System prompt ưu tiên đường dẫn mới cho Manager và fallback /app/... cho mục chưa có
+		mgr_prompt = build_system_prompt([ROLE_STORE_MANAGER], route="boss", user_name="Quản lý")
+		self.assertIn("/boss#dashboard", mgr_prompt)
+		self.assertIn("/boss#branches", mgr_prompt)
+		self.assertIn("/app/pricing-rule", mgr_prompt)
+		self.assertNotIn("luôn dùng đường dẫn tương đối bắt đầu bằng `/app/...`", mgr_prompt)
+
+	def test_action_dedup_considers_url(self):
+		calls = []
+
+		def fake_post(url, headers, payload, timeout):
+			calls.append(payload)
+			if len(calls) == 1:
+				return {
+					"choices": [
+						{
+							"message": {
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_u",
+										"type": "function",
+										"function": {"name": "get_sales_analytics", "arguments": "{}"},
+									}
+								],
+							}
+						}
+					]
+				}
+			return {"choices": [{"message": {"content": "OK"}}]}
+
+		def fake_exec(name, args):
+			return {
+				"data": {},
+				"actions": [
+					{"label": "Mở Dashboard Quản trị", "url": "/boss#dashboard"},
+					{"label": "Mở Dashboard Quản trị", "url": "/boss#dashboard"},
+					{"label": "Mở Dashboard Quản trị", "url": "/boss#finance"},
+				],
+			}
+
+		res = run_chat_with_tools(
+			messages=[{"role": "user", "content": "doanh thu"}],
+			tools=[{"type": "function", "function": {"name": "get_sales_analytics"}}],
+			tool_executor=fake_exec,
+			api_key="k",
+			model="m",
+			request_fn=fake_post,
+		)
+		self.assertEqual(len(res["actions"]), 2)
+		self.assertEqual([a["url"] for a in res["actions"]], ["/boss#dashboard", "/boss#finance"])
 
 
 class TestLLMToolCallingLoop(unittest.TestCase):

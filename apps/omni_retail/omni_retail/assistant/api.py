@@ -13,6 +13,7 @@ from omni_retail.assistant.knowledge import (
 	detect_fallback_tool,
 	get_quick_prompts,
 	match_guide,
+	resolve_guide_actions,
 	role_summary_labels,
 	user_capabilities,
 )
@@ -123,7 +124,7 @@ def chat(message="", guide_id="", route="", history=None):
 		if not guide or not can_access_scope(guide["scope"], caps):
 			frappe.throw("Hướng dẫn này không nằm trong phạm vi quyền của bạn.", frappe.PermissionError)
 		reply = guide["reply"]
-		actions = list(guide.get("actions") or [])
+		actions = resolve_guide_actions(guide, roles)
 		tools_used = []
 		live_tool = guide.get("live_tool")
 		if live_tool:
@@ -170,7 +171,7 @@ def chat(message="", guide_id="", route="", history=None):
 				if not actions:
 					matched = match_guide(text, roles)
 					if matched:
-						actions = list(matched.get("actions") or [])
+						actions = resolve_guide_actions(matched, roles)
 				return {
 					"reply": result["reply"],
 					"actions": actions,
@@ -210,7 +211,7 @@ def _fallback_response(text, roles, ai_configured=False, route=""):
 				tools_used.append(guide["live_tool"])
 		return {
 			"reply": reply,
-			"actions": list(guide.get("actions") or []),
+			"actions": resolve_guide_actions(guide, roles),
 			"tools_used": _tool_labels(tools_used),
 			"mode": "guide",
 		}

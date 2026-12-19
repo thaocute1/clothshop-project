@@ -68,7 +68,12 @@ def run_chat_with_tools(
 
 	def collect_actions(new_actions):
 		for act in new_actions or ():
-			key = (act.get("label"), tuple(act.get("route") or ()), json.dumps(act.get("filters") or {}, sort_keys=True))
+			key = (
+				act.get("label"),
+				act.get("url") or "",
+				tuple(act.get("route") or ()),
+				json.dumps(act.get("filters") or {}, sort_keys=True),
+			)
 			if key not in seen_actions:
 				seen_actions.add(key)
 				actions.append(act)
@@ -77,7 +82,7 @@ def run_chat_with_tools(
 		payload = {
 			"model": model,
 			"messages": convo,
-			"temperature": 0.25,
+			"temperature": 0.1,
 			"max_tokens": 1200,
 		}
 		# The portal keeps only text history between tool-assisted turns.
@@ -114,11 +119,18 @@ def run_chat_with_tools(
 				tools_used.append(tool_name)
 			collect_actions(result.get("actions"))
 
+			tool_payload = result.get("data", {})
+			if isinstance(tool_payload, dict):
+				tool_payload = dict(tool_payload)
+				tool_payload.setdefault("_currency_unit", "VND (đồng — giữ nguyên số gốc, KHÔNG nhân 1.000)")
+				if result.get("summary"):
+					tool_payload.setdefault("_formatted_summary", result["summary"])
+
 			convo.append(
 				{
 					"role": "tool",
 					"tool_call_id": tc.get("id") or tool_name,
-					"content": json.dumps(result.get("data", {}), ensure_ascii=False, default=str),
+					"content": json.dumps(tool_payload, ensure_ascii=False, default=str),
 				}
 			)
 

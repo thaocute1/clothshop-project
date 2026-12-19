@@ -2154,16 +2154,60 @@ frappe.ready(function () {
 		}
 	}
 
-	function formatAiMarkdown(text) {
-		return esc(text || "")
+	function formatInlineAiMd(str) {
+		return esc(str || "")
 			.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)\)/g, (_, label, url) => {
-				const extra = url.startsWith("http") ? ' target="_blank" rel="noopener noreferrer"' : "";
+				const extra = url.startsWith("/boss#") ? "" : ' target="_blank" rel="noopener noreferrer"';
 				return `<a href="${url}"${extra} class="underline font-bold text-[#1B2A4A] hover:text-[#B8860B]">${label}</a>`;
 			})
 			.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
 			.replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-[#F2ECE3] text-[#1B2A4A] text-xs font-bold">$1</code>')
-			.replace(/\*(.+?)\*/g, "<em>$1</em>")
-			.replace(/\n/g, "<br>");
+			.replace(/\*(.+?)\*/g, "<em>$1</em>");
+	}
+
+	function formatAiMarkdown(text) {
+		const lines = String(text || "").split(/\r?\n/);
+		const blocks = [];
+		let i = 0;
+		while (i < lines.length) {
+			const line = lines[i].trim();
+			const nextLine = i + 1 < lines.length ? lines[i + 1].trim() : "";
+			const isTableStart =
+				line.includes("|") &&
+				nextLine.includes("|") &&
+				/^\|?[\s:-]+\|[\s|:-]*$/.test(nextLine);
+			if (isTableStart) {
+				const splitCells = (row) =>
+					row
+						.replace(/^\|/, "")
+						.replace(/\|$/, "")
+						.split("|")
+						.map((c) => c.trim());
+				const headers = splitCells(line);
+				i += 2;
+				const bodyRows = [];
+				while (i < lines.length && lines[i].trim().includes("|") && lines[i].trim() !== "") {
+					bodyRows.push(splitCells(lines[i].trim()));
+					i += 1;
+				}
+				const thead = `<thead><tr class="bg-[#F2ECE3] text-[#1B2A4A]">${headers
+					.map((h) => `<th class="px-2 py-1.5 text-left font-bold border-b border-[#D4C8B8] whitespace-nowrap">${formatInlineAiMd(h)}</th>`)
+					.join("")}</tr></thead>`;
+				const tbody = `<tbody>${bodyRows
+					.map(
+						(cells) =>
+							`<tr class="border-b border-[#E5DDD2] last:border-b-0">${headers
+								.map((_, idx) => `<td class="px-2 py-1.5 align-top whitespace-nowrap">${formatInlineAiMd(cells[idx] || "")}</td>`)
+								.join("")}</tr>`
+					)
+					.join("")}</tbody>`;
+				blocks.push(`<div class="overflow-x-auto my-2 rounded-lg border border-[#E5DDD2] bg-white"><table class="w-full text-xs border-collapse">${thead}${tbody}</table></div>`);
+				continue;
+			}
+			blocks.push(formatInlineAiMd(lines[i]));
+			i += 1;
+		}
+		return blocks.join("<br>").replace(/<\/div><br>/g, "</div>").replace(/<br><div class="overflow-x-auto/g, '<div class="overflow-x-auto');
 	}
 
 	function slugifyRoute(segment) {
@@ -2221,9 +2265,10 @@ frappe.ready(function () {
 					const actionsHtml = (m.actions || [])
 						.map((a) => {
 							const href = actionToUrl(a);
-							return href
-								? `<a href="${esc(href)}" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#1B2A4A] text-white hover:bg-[#2A3F6A] transition no-underline">${esc(a.label || href)} →</a>`
-								: "";
+							if (!href) return "";
+							const isBossInPage = href.startsWith("/boss#");
+							const targetAttr = isBossInPage ? "" : ' target="_blank" rel="noopener noreferrer"';
+							return `<a href="${esc(href)}"${targetAttr} class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#1B2A4A] text-white hover:bg-[#2A3F6A] transition no-underline">${esc(a.label || href)} →</a>`;
 						})
 						.filter(Boolean)
 						.join("");
@@ -2342,6 +2387,15 @@ frappe.ready(function () {
 	});
 	$("#adm-ai-prompts").on("click", ".adm-ai-chip", function () {
 		sendAiQuestion($(this).data("msg"), $(this).data("guide"));
+	});
+	$("#adm-ai-messages").on("click", 'a[href^="/boss#"]', function (e) {
+		const href = $(this).attr("href") || "";
+		const sec = href.slice("/boss#".length);
+		if (sec) {
+			e.preventDefault();
+			setActiveSection(sec);
+			closeAiDrawer();
+		}
 	});
 	$("#adm-ai-form").on("submit", function (e) {
 		e.preventDefault();

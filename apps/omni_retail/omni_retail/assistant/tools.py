@@ -3,7 +3,7 @@
 import frappe
 from frappe.utils import add_days, cint, date_diff, flt, fmt_money, getdate, now_datetime, nowdate
 
-from omni_retail.assistant.knowledge import _strip_accents, can_access_scope, user_capabilities
+from omni_retail.assistant.knowledge import _strip_accents, can_access_scope, portal_action, user_capabilities
 from omni_retail.constants import (
 	ACTOR_STAFF,
 	DONE,
@@ -333,7 +333,7 @@ def _vnd(amount):
 		return f"{int(round(flt(amount))):,} VND"
 
 
-def _get_online_order_summary():
+def _get_online_order_summary(roles=None):
 	rows = frappe.db.sql(
 		"""
 		SELECT omni_status, COUNT(*) AS cnt
@@ -373,12 +373,9 @@ def _get_online_order_summary():
 			)
 
 	actions = [
-		{
-			"label": f"Mở đơn chờ xác nhận ({pending_cnt})",
-			"route": ["List", "Sales Order", "List"],
-			"filters": {"omni_is_online": 1, "omni_status": PENDING, "docstatus": 1},
-		},
-		{"label": "Kanban Đơn online", "route": ["List", "Sales Order", "Kanban", "Đơn hàng online"]},
+		portal_action("sales", roles, label=f"Quản lý đơn hàng ({pending_cnt} chờ)"),
+		portal_action("bopis", roles, label="Bàn giao BOPIS"),
+		{"label": "Kanban Đơn online (ERP)", "route": ["List", "Sales Order", "Kanban", "Đơn hàng online"]},
 	]
 	return {
 		"data": {
@@ -390,7 +387,7 @@ def _get_online_order_summary():
 	}
 
 
-def _lookup_sales_order(order_name=""):
+def _lookup_sales_order(order_name="", roles=None):
 	name = str(order_name or "").strip()
 	if not name:
 		return {"data": {"error": "Thiếu mã đơn hàng."}, "summary": "Vui lòng cung cấp mã đơn hàng (ví dụ: `SAL-ORD-2026-00001`).", "actions": []}
@@ -399,7 +396,7 @@ def _lookup_sales_order(order_name=""):
 		return {
 			"data": {"error": f"Không tìm thấy đơn {name}."},
 			"summary": f"Không tìm thấy đơn hàng `{name}` trong hệ thống.",
-			"actions": [{"label": "Danh sách Sales Order", "route": ["List", "Sales Order"]}],
+			"actions": [portal_action("sales", roles, label="Quản lý đơn hàng")],
 		}
 
 	doc = frappe.get_doc("Sales Order", name)
@@ -440,13 +437,13 @@ def _lookup_sales_order(order_name=""):
 	}
 
 
-def _check_item_stock(query=""):
+def _check_item_stock(query="", roles=None):
 	q = str(query or "").strip()
 	if not q:
 		return {
 			"data": {"error": "Thiếu từ khóa sản phẩm."},
 			"summary": "Vui lòng nhập tên hoặc mã sản phẩm cần kiểm tra tồn kho.",
-			"actions": [{"label": "Báo cáo Stock Balance", "route": ["query-report", "Stock Balance"]}],
+			"actions": [portal_action("inventory", roles)],
 		}
 
 	like_q = f"%{q}%"
@@ -466,7 +463,7 @@ def _check_item_stock(query=""):
 		return {
 			"data": {"items": []},
 			"summary": f"Không tìm thấy sản phẩm nào khớp với từ khóa **\"{q}\"**.",
-			"actions": [{"label": "Danh sách Sản phẩm", "route": ["List", "Item"]}],
+			"actions": [portal_action("products", roles)],
 		}
 
 	# Nếu khớp item template, lấy thêm các biến thể của nó
@@ -488,7 +485,7 @@ def _check_item_stock(query=""):
 		return {
 			"data": {"items": items},
 			"summary": f"Tìm thấy sản phẩm mẫu cho **\"{q}\"** nhưng chưa có biến thể/tồn kho cụ thể.",
-			"actions": [{"label": "Báo cáo Stock Balance", "route": ["query-report", "Stock Balance"]}],
+			"actions": [portal_action("inventory", roles)],
 		}
 
 	bins = frappe.get_all(
@@ -528,11 +525,11 @@ def _check_item_stock(query=""):
 	return {
 		"data": {"query": q, "items": result_items},
 		"summary": "\n".join(lines),
-		"actions": [{"label": "Xem báo cáo Stock Balance", "route": ["query-report", "Stock Balance"]}],
+		"actions": [portal_action("inventory", roles)],
 	}
 
 
-def _get_pos_shift_status():
+def _get_pos_shift_status(roles=None):
 	user = frappe.session.user
 	own_open = frappe.get_all(
 		"POS Opening Entry",
@@ -547,11 +544,11 @@ def _get_pos_shift_status():
 		first = own_open[0]
 		summary = (
 			f"Bạn đang có **ca POS mở**: `{first.name}` (Hồ sơ POS: **{first.pos_profile}**, bắt đầu: {first.period_start_date}). "
-			"Bạn có thể bán hàng ngay tại màn hình POS hoặc tạo **POS Closing Entry** khi kết thúc ca."
+			"Bạn có thể bán hàng ngay tại `/pos-hub#quick_pos` hoặc chốt ca tại `/pos-hub#close-shift`."
 		)
 		actions = [
-			{"label": "Mở màn hình POS", "route": ["point-of-sale"]},
-			{"label": "Đóng ca POS", "route": ["List", "POS Closing Entry"]},
+			portal_action("pos", roles, label="Mở POS bán hàng"),
+			portal_action("close_shift", roles, label="Chốt ca POS"),
 		]
 	else:
 		summary = (
@@ -559,8 +556,8 @@ def _get_pos_shift_status():
 			"Hãy tạo và Submit một **POS Opening Entry** trước khi bán tại quầy."
 		)
 		actions = [
-			{"label": "Tạo Mở ca POS", "route": ["Form", "POS Opening Entry", "new-pos-opening-entry-1"]},
-			{"label": "Mở màn hình POS", "route": ["point-of-sale"]},
+			portal_action("pos", roles, label="Mở POS bán hàng"),
+			{"label": "Tạo Mở ca POS (ERP)", "route": ["Form", "POS Opening Entry", "new-pos-opening-entry-1"]},
 		]
 
 	return {
@@ -570,7 +567,7 @@ def _get_pos_shift_status():
 	}
 
 
-def _get_purchase_plans_status():
+def _get_purchase_plans_status(roles=None):
 	plans = frappe.get_all(
 		"Purchase Plan",
 		filters={"status": ["in", ["Đang chạy", "Chờ duyệt", "Đã tạo PO"]]},
@@ -594,8 +591,8 @@ def _get_purchase_plans_status():
 		lines.append("- Hiện không có `Purchase Plan` nào ở trạng thái `Chờ duyệt` hoặc `Đã tạo PO`.")
 
 	actions = [
-		{"label": "Kế hoạch mua hàng AI", "url": "/#replenishment"},
-		{"label": "Đơn đặt hàng (PO)", "route": ["List", "Purchase Order"]},
+		portal_action("replenishment", roles),
+		{"label": "Đơn đặt hàng PO (ERP)", "route": ["List", "Purchase Order"]},
 	]
 	if plans:
 		actions.insert(0, {"label": f"Mở {plans[0].name}", "route": ["Form", "Purchase Plan", plans[0].name]})
@@ -607,7 +604,7 @@ def _get_purchase_plans_status():
 	}
 
 
-def _get_transfer_plans_status():
+def _get_transfer_plans_status(roles=None):
 	plans = frappe.get_all(
 		"Transfer Plan",
 		fields=["name", "posting_date", "central_warehouse", "docstatus", "stock_entry"],
@@ -629,11 +626,11 @@ def _get_transfer_plans_status():
 	return {
 		"data": {"draft_count": draft_cnt, "recent_plans": plans},
 		"summary": "\n".join(lines),
-		"actions": [{"label": "Mở Transfer Plan", "route": ["List", "Transfer Plan"]}],
+		"actions": [portal_action("transfer", roles)],
 	}
 
 
-def _get_cod_pending_remittance():
+def _get_cod_pending_remittance(roles=None):
 	rows = frappe.db.sql(
 		"""
 		SELECT COALESCE(NULLIF(omni_shipper, ''), 'Chưa gán shipper') AS shipper,
@@ -666,8 +663,8 @@ def _get_cod_pending_remittance():
 		"data": {"total_orders": total_orders, "total_amount": total_amount, "by_shipper": rows},
 		"summary": summary,
 		"actions": [
-			{"label": "Mở COD Remittance", "route": ["List", "COD Remittance"]},
-			{"label": "Tạo phiếu COD mới", "route": ["Form", "COD Remittance", "new-cod-remittance-1"]},
+			portal_action("delivery", roles),
+			{"label": "Tạo phiếu COD (ERP)", "route": ["Form", "COD Remittance", "new-cod-remittance-1"]},
 		],
 	}
 
@@ -691,7 +688,7 @@ def _resolve_store_filter(store_query=""):
 	return matched
 
 
-def _get_sales_analytics(store="", period="today"):
+def _get_sales_analytics(store="", period="today", roles=None):
 	today = nowdate()
 	period = period if period in ("today", "7_days", "30_days") else "today"
 	if period == "7_days":
@@ -709,7 +706,7 @@ def _get_sales_analytics(store="", period="today"):
 		return {
 			"data": {"error": f"Không tìm thấy chi nhánh khớp với '{store}'."},
 			"summary": f"Không tìm thấy chi nhánh nào khớp với **{store}** (hoặc bạn không có quyền xem chi nhánh này).",
-			"actions": [{"label": "Mở Omni Dashboard", "route": ["omni-dashboard"]}],
+			"actions": [portal_action("dashboard", roles)],
 		}
 
 	pos_by_profile = {}
@@ -795,6 +792,8 @@ def _get_sales_analytics(store="", period="today"):
 
 	return {
 		"data": {
+			"as_of": _as_of(),
+			"currency": "VND",
 			"period": period,
 			"start_date": start_date,
 			"end_date": today,
@@ -807,7 +806,7 @@ def _get_sales_analytics(store="", period="today"):
 			"stores": store_breakdown,
 		},
 		"summary": "\n".join(lines),
-		"actions": [{"label": "Mở Omni Dashboard", "route": ["omni-dashboard"]}],
+		"actions": [portal_action("dashboard", roles)],
 	}
 
 
@@ -815,7 +814,7 @@ def _as_of():
 	return now_datetime().strftime("%d/%m/%Y %H:%M")
 
 
-def _get_revenue_comparison():
+def _get_revenue_comparison(roles=None):
 	from omni_retail.admin_console import get_admin_dashboard
 	from omni_retail.omni_retail.page.omni_dashboard.revenue_analytics import (
 		_compute_period_metrics,
@@ -861,11 +860,14 @@ def _get_revenue_comparison():
 	return {
 		"data": {"as_of": ts, "today": tk, "month": mk, "prev_month_revenue": rev_prev, "mom_growth_pct": pct},
 		"summary": summary,
-		"actions": [{"label": "Mở Dashboard Quản trị", "route": ["boss"]}],
+		"actions": [
+			portal_action("finance", roles),
+			portal_action("dashboard", roles),
+		],
 	}
 
 
-def _get_branch_performance():
+def _get_branch_performance(roles=None):
 	from omni_retail.admin_console import get_admin_dashboard
 
 	dash = get_admin_dashboard(preset="last_30")
@@ -895,11 +897,11 @@ def _get_branch_performance():
 	return {
 		"data": {"as_of": ts, "highest": highest, "lowest": lowest, "stores": ranked},
 		"summary": "\n".join(lines),
-		"actions": [{"label": "So sánh chi nhánh", "route": ["boss"]}],
+		"actions": [portal_action("branches", roles)],
 	}
 
 
-def _get_top_selling_products():
+def _get_top_selling_products(roles=None):
 	from omni_retail.admin_console import get_admin_dashboard
 
 	dash = get_admin_dashboard(preset="last_30")
@@ -912,10 +914,14 @@ def _get_top_selling_products():
 		lines.append(
 			f"{i}. `{p['item_code']}` **{p['item_name']}**: SL **{int(p['sold_qty'])}** · Doanh thu **{_vnd(p['revenue'])}** · LN {_vnd(p['profit'])} ({p['margin']}%)"
 		)
-	return {"data": {"as_of": ts, "items": top}, "summary": "\n".join(lines), "actions": []}
+	return {
+		"data": {"as_of": ts, "items": top},
+		"summary": "\n".join(lines),
+		"actions": [portal_action("products", roles), portal_action("dashboard", roles)],
+	}
 
 
-def _get_low_stock_and_slow_moving():
+def _get_low_stock_and_slow_moving(roles=None):
 	from omni_retail.omni_retail.page.omni_dashboard.revenue_analytics import (
 		_build_inventory_snapshot,
 		_store_warehouse_maps,
@@ -942,10 +948,14 @@ def _get_low_stock_and_slow_moving():
 		lines.append("\n**SKU tồn lâu nhất:**")
 		for r in slow_rows:
 			lines.append(f"- `{r['item_code']}` ({r['store_name']}): **{r['actual_qty']:g}** SP · {r['idle_days']} ngày chưa xuất ({_vnd(r['stock_value'])})")
-	return {"data": {"as_of": ts, "summary": s, "low_rows": low_rows, "slow_rows": slow_rows}, "summary": "\n".join(lines), "actions": []}
+	return {
+		"data": {"as_of": ts, "summary": s, "low_rows": low_rows, "slow_rows": slow_rows},
+		"summary": "\n".join(lines),
+		"actions": [portal_action("inventory", roles)],
+	}
 
 
-def _get_replenishment_alerts():
+def _get_replenishment_alerts(roles=None):
 	from omni_retail.ai_replenishment import build_replenishment_recommendations
 
 	res = build_replenishment_recommendations()
@@ -968,10 +978,14 @@ def _get_replenishment_alerts():
 		)
 	if s.get("insufficient_data_count"):
 		lines.append(f"\n*Lưu ý:* Có {s['insufficient_data_count']} SKU chưa đủ dữ liệu lịch sử bán, hệ thống đánh dấu độ tin cậy **Thấp** (dựa vào ngưỡng tối thiểu).")
-	return {"data": {"as_of": ts, "summary": s, "recommendations": recs[:10]}, "summary": "\n".join(lines), "actions": []}
+	return {
+		"data": {"as_of": ts, "summary": s, "recommendations": recs[:10]},
+		"summary": "\n".join(lines),
+		"actions": [portal_action("replenishment", roles)],
+	}
 
 
-def _get_supplier_payables_summary():
+def _get_supplier_payables_summary(roles=None):
 	from omni_retail.admin_console import get_suppliers_module
 
 	res = get_suppliers_module(preset="last_30")
@@ -986,10 +1000,14 @@ def _get_supplier_payables_summary():
 		lines.append(
 			f"- **{sup['supplier_name']}** ({sup['name']}): Công nợ **{_vnd(sup['payable_amount'])}** (Quá hạn {_vnd(sup['overdue_payable'])}) · Tổng mua **{_vnd(sup['total_purchase_value'])}** ({sup['po_count']} PO, {sup['pr_count']} phiếu nhập)"
 		)
-	return {"data": {"as_of": ts, "summary": s, "suppliers": top_pay}, "summary": "\n".join(lines), "actions": []}
+	return {
+		"data": {"as_of": ts, "summary": s, "suppliers": top_pay},
+		"summary": "\n".join(lines),
+		"actions": [portal_action("suppliers", roles)],
+	}
 
 
-def _get_delayed_orders_and_diagnostics():
+def _get_delayed_orders_and_diagnostics(roles=None):
 	from omni_retail.admin_console import get_admin_dashboard
 
 	ts = _as_of()
@@ -1042,11 +1060,11 @@ def _get_delayed_orders_and_diagnostics():
 	return {
 		"data": {"as_of": ts, "delayed_orders": delayed, "recent_receipts": in_val_row, "kpis": k},
 		"summary": "\n".join(lines),
-		"actions": [],
+		"actions": [portal_action("sales", roles), portal_action("delivery", roles)],
 	}
 
 
-def _get_top_selling_and_low_stock(store="", days=7, low_stock_threshold=5):
+def _get_top_selling_and_low_stock(store="", days=7, low_stock_threshold=5, roles=None):
 	days = max(1, min(cint(days) or 7, 90))
 	threshold = max(1, cint(low_stock_threshold) or 5)
 	today = nowdate()
@@ -1119,13 +1137,13 @@ def _get_top_selling_and_low_stock(store="", days=7, low_stock_threshold=5):
 		"data": {"top_selling": top_pos, "low_stock": low_stock},
 		"summary": "\n".join(lines),
 		"actions": [
-			{"label": "Xem Stock Balance", "route": ["query-report", "Stock Balance"]},
-			{"label": "Mở Omni Dashboard", "route": ["omni-dashboard"]},
+			portal_action("inventory", roles),
+			portal_action("dashboard", roles),
 		],
 	}
 
 
-def _get_return_requests_status():
+def _get_return_requests_status(roles=None):
 	rows = frappe.db.sql(
 		"""
 		SELECT status, COUNT(*) AS cnt
@@ -1160,7 +1178,10 @@ def _get_return_requests_status():
 	return {
 		"data": {"counts": counts, "pending": pending_list},
 		"summary": "\n".join(lines),
-		"actions": [{"label": "Mở Return Request", "route": ["List", "Return Request"]}],
+		"actions": [
+			portal_action("boris", roles),
+			{"label": "Return Request (ERP)", "route": ["List", "Return Request"]},
+		],
 	}
 
 
@@ -1216,7 +1237,7 @@ def _get_active_promotions():
 	}
 
 
-def _get_shipper_cod_limits():
+def _get_shipper_cod_limits(roles=None):
 	settings = frappe.get_single("Omni Retail Settings")
 	hold_limit = flt(getattr(settings, "cod_hold_limit", 0) or 5_000_000)
 	overdue_days = cint(getattr(settings, "cod_overdue_days", 0) or 1)
@@ -1261,8 +1282,8 @@ def _get_shipper_cod_limits():
 		"data": {"hold_limit": hold_limit, "overdue_days": overdue_days, "shippers": rows},
 		"summary": summary,
 		"actions": [
-			{"label": "Mở COD Remittance", "route": ["List", "COD Remittance"]},
-			{"label": "Báo cáo COD theo Shipper", "route": ["query-report", "COD Remittance by Shipper"]},
+			portal_action("delivery", roles),
+			{"label": "Báo cáo COD theo Shipper (ERP)", "route": ["query-report", "COD Remittance by Shipper"]},
 		],
 	}
 
@@ -1284,64 +1305,66 @@ def _get_daily_briefing(roles=None):
 			f"- **Đơn hàng Online & BORIS:** {pending_cnt} đơn Chờ xác nhận · {failed_cnt} đơn Giao thất bại · {ret_cnt} phiếu Trả hàng BORIS cần xử lý."
 		)
 		data.update({"pending_orders": pending_cnt, "failed_orders": failed_cnt, "pending_returns": ret_cnt})
-		actions.append({"label": "Kanban Đơn online", "route": ["List", "Sales Order", "Kanban", "Đơn hàng online"]})
+		actions.append(portal_action("sales", roles, label="Quản lý đơn hàng"))
 
 	if caps["warehouse"]:
 		pp_cnt = frappe.db.count("Purchase Plan", {"status": "Chờ duyệt"})
 		tp_cnt = frappe.db.count("Transfer Plan", {"docstatus": 0})
 		lines.append(f"- **Kho & Mua hàng:** {pp_cnt} Kế hoạch mua hàng (AI) chờ duyệt · {tp_cnt} Phiếu chuyển kho đang Nháp.")
 		data.update({"pending_purchase_plans": pp_cnt, "draft_transfer_plans": tp_cnt})
-		actions.append({"label": "Kế hoạch mua hàng AI", "url": "/#replenishment"})
+		actions.append(portal_action("replenishment", roles))
 
 	if caps["manager"]:
-		cod = _get_cod_pending_remittance()["data"]
+		cod = _get_cod_pending_remittance(roles=roles)["data"]
 		lines.append(
 			f"- **Đối soát COD:** {cod['total_orders']} đơn COD đã giao chưa nộp tiền ({_vnd(cod['total_amount'])})."
 		)
 		data["cod_pending_orders"] = cod["total_orders"]
 		data["cod_pending_amount"] = cod["total_amount"]
-		actions.append({"label": "Mở COD Remittance", "route": ["List", "COD Remittance"]})
+		actions.append(portal_action("delivery", roles))
 
-	low_res = _get_top_selling_and_low_stock(days=7, low_stock_threshold=5)["data"]["low_stock"]
+	low_res = _get_top_selling_and_low_stock(days=7, low_stock_threshold=5, roles=roles)["data"]["low_stock"]
 	lines.append(f"- **Cảnh báo tồn kho:** Có {len(low_res)} SKU đang ở mức tồn khả dụng ≤ 5.")
 	data["low_stock_alerts"] = len(low_res)
-	actions.append({"label": "Mở Omni Dashboard", "route": ["omni-dashboard"]})
+	actions.append(portal_action("dashboard", roles))
 
 	return {"data": data, "summary": "\n".join(lines), "actions": actions}
 
 
-def _get_today_sales_summary():
-	return _get_sales_analytics(store="", period="today")
+def _get_today_sales_summary(roles=None):
+	return _get_sales_analytics(store="", period="today", roles=roles)
 
 
 TOOL_HANDLERS = {
-	"get_online_order_summary": lambda args, roles=None: _get_online_order_summary(),
-	"lookup_sales_order": lambda args, roles=None: _lookup_sales_order((args or {}).get("order_name", "")),
-	"check_item_stock": lambda args, roles=None: _check_item_stock((args or {}).get("query", "")),
-	"get_pos_shift_status": lambda args, roles=None: _get_pos_shift_status(),
-	"get_purchase_plans_status": lambda args, roles=None: _get_purchase_plans_status(),
-	"get_transfer_plans_status": lambda args, roles=None: _get_transfer_plans_status(),
-	"get_cod_pending_remittance": lambda args, roles=None: _get_cod_pending_remittance(),
-	"get_today_sales_summary": lambda args, roles=None: _get_today_sales_summary(),
-	"get_revenue_comparison": lambda args, roles=None: _get_revenue_comparison(),
-	"get_branch_performance": lambda args, roles=None: _get_branch_performance(),
-	"get_top_selling_products": lambda args, roles=None: _get_top_selling_products(),
-	"get_low_stock_and_slow_moving": lambda args, roles=None: _get_low_stock_and_slow_moving(),
-	"get_replenishment_alerts": lambda args, roles=None: _get_replenishment_alerts(),
-	"get_supplier_payables_summary": lambda args, roles=None: _get_supplier_payables_summary(),
-	"get_delayed_orders_and_diagnostics": lambda args, roles=None: _get_delayed_orders_and_diagnostics(),
+	"get_online_order_summary": lambda args, roles=None: _get_online_order_summary(roles=roles),
+	"lookup_sales_order": lambda args, roles=None: _lookup_sales_order((args or {}).get("order_name", ""), roles=roles),
+	"check_item_stock": lambda args, roles=None: _check_item_stock((args or {}).get("query", ""), roles=roles),
+	"get_pos_shift_status": lambda args, roles=None: _get_pos_shift_status(roles=roles),
+	"get_purchase_plans_status": lambda args, roles=None: _get_purchase_plans_status(roles=roles),
+	"get_transfer_plans_status": lambda args, roles=None: _get_transfer_plans_status(roles=roles),
+	"get_cod_pending_remittance": lambda args, roles=None: _get_cod_pending_remittance(roles=roles),
+	"get_today_sales_summary": lambda args, roles=None: _get_today_sales_summary(roles=roles),
+	"get_revenue_comparison": lambda args, roles=None: _get_revenue_comparison(roles=roles),
+	"get_branch_performance": lambda args, roles=None: _get_branch_performance(roles=roles),
+	"get_top_selling_products": lambda args, roles=None: _get_top_selling_products(roles=roles),
+	"get_low_stock_and_slow_moving": lambda args, roles=None: _get_low_stock_and_slow_moving(roles=roles),
+	"get_replenishment_alerts": lambda args, roles=None: _get_replenishment_alerts(roles=roles),
+	"get_supplier_payables_summary": lambda args, roles=None: _get_supplier_payables_summary(roles=roles),
+	"get_delayed_orders_and_diagnostics": lambda args, roles=None: _get_delayed_orders_and_diagnostics(roles=roles),
 	"get_sales_analytics": lambda args, roles=None: _get_sales_analytics(
 		store=(args or {}).get("store", ""),
 		period=(args or {}).get("period", "today"),
+		roles=roles,
 	),
 	"get_top_selling_and_low_stock": lambda args, roles=None: _get_top_selling_and_low_stock(
 		store=(args or {}).get("store", ""),
 		days=(args or {}).get("days", 7),
 		low_stock_threshold=(args or {}).get("low_stock_threshold", 5),
+		roles=roles,
 	),
-	"get_return_requests_status": lambda args, roles=None: _get_return_requests_status(),
+	"get_return_requests_status": lambda args, roles=None: _get_return_requests_status(roles=roles),
 	"get_active_promotions": lambda args, roles=None: _get_active_promotions(),
-	"get_shipper_cod_limits": lambda args, roles=None: _get_shipper_cod_limits(),
+	"get_shipper_cod_limits": lambda args, roles=None: _get_shipper_cod_limits(roles=roles),
 	"get_daily_briefing": lambda args, roles=None: _get_daily_briefing(roles=roles),
 }
 

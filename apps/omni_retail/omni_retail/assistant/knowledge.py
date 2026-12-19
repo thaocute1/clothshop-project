@@ -48,8 +48,110 @@ def role_summary_labels(roles):
 	return labels or ["Nhân viên nội bộ"]
 
 
+def portal_action(section_key, roles=None, label=None):
+	"""Trả về action button ưu tiên đường dẫn Portal mới phù hợp đúng quyền của vai trò."""
+	caps = user_capabilities(roles or [])
+	is_mgr = bool(caps.get("manager") or caps.get("admin"))
+	is_wh = bool(caps.get("warehouse"))
+	is_sales = bool(caps.get("sales"))
+
+	if section_key == "dashboard":
+		if is_mgr:
+			return {"label": label or "Mở Dashboard Quản trị", "url": "/boss#dashboard"}
+		if is_wh:
+			return {"label": label or "Mở Dashboard Kho vận", "url": "/warehouse-hub#overview"}
+		if is_sales:
+			return {"label": label or "Mở Dashboard Bán hàng", "url": "/sales-dashboard"}
+		return {"label": label or "Mở Dashboard", "url": "/app/omni-dashboard"}
+
+	if section_key == "finance":
+		if is_mgr:
+			return {"label": label or "Mở Tài chính", "url": "/boss#finance"}
+		return {"label": label or "Mở Dashboard", "url": "/sales-dashboard" if is_sales else "/warehouse-hub#overview"}
+
+	if section_key == "branches":
+		if is_mgr:
+			return {"label": label or "So sánh Chi nhánh", "url": "/boss#branches"}
+		return {"label": label or "Mở Dashboard Bán hàng", "url": "/sales-dashboard"}
+
+	if section_key == "sales":
+		if is_mgr:
+			return {"label": label or "Quản lý Kinh doanh", "url": "/boss#sales"}
+		return {"label": label or "Dashboard Bán hàng", "url": "/sales-dashboard"}
+
+	if section_key == "products":
+		if is_mgr:
+			return {"label": label or "Danh sách Sản phẩm", "url": "/boss#products"}
+		return {"label": label or "Danh sách Sản phẩm", "route": ["List", "Item"]}
+
+	if section_key == "inventory":
+		if is_mgr:
+			return {"label": label or "Mở Kho vận & Tồn kho", "url": "/boss#inventory"}
+		if is_wh:
+			return {"label": label or "Tổng quan Kho", "url": "/warehouse-hub#overview"}
+		return {"label": label or "Báo cáo Stock Balance", "route": ["query-report", "Stock Balance"]}
+
+	if section_key == "replenishment":
+		if is_mgr:
+			return {"label": label or "Kế hoạch mua hàng AI", "url": "/boss#replenishment"}
+		if is_wh:
+			return {"label": label or "Nhập hàng & Kế hoạch AI", "url": "/warehouse-hub#step-1"}
+		return {"label": label or "Kế hoạch mua hàng AI", "route": ["List", "Purchase Plan"]}
+
+	if section_key == "transfer":
+		if is_mgr:
+			return {"label": label or "Yêu cầu chuyển hàng", "url": "/boss#stock-entry"}
+		if is_wh:
+			return {"label": label or "Điều chuyển kho chi nhánh", "url": "/warehouse-hub#step-3"}
+		return {"label": label or "Yêu cầu chuyển hàng", "route": ["List", "Transfer Plan"]}
+
+	if section_key == "suppliers":
+		if is_mgr:
+			return {"label": label or "Nhà cung cấp & Công nợ", "url": "/boss#suppliers"}
+		if is_wh:
+			return {"label": label or "Nhập hàng NCC", "url": "/warehouse-hub#step-1"}
+		return {"label": label or "Nhà cung cấp", "route": ["List", "Supplier"]}
+
+	if section_key == "delivery":
+		if is_mgr:
+			return {"label": label or "Giao hàng & Đối soát COD", "url": "/boss#delivery"}
+		return {"label": label or "Mở COD Remittance", "route": ["List", "COD Remittance"]}
+
+	if section_key == "reports":
+		if is_mgr:
+			return {"label": label or "Báo cáo tổng hợp", "url": "/boss#reports"}
+		return {"label": label or "Báo cáo Stock Balance", "route": ["query-report", "Stock Balance"]}
+
+	if section_key == "system":
+		if caps.get("admin"):
+			return {"label": label or "Cấu hình hệ thống", "url": "/boss#system"}
+		return {"label": label or "Mở Omni Retail Settings", "route": ["Form", "Omni Retail Settings"]}
+
+	if section_key == "pos":
+		return {"label": label or "Mở POS bán hàng", "url": "/pos-hub#quick_pos"}
+	if section_key == "bopis":
+		return {"label": label or "Bàn giao tại quầy (BOPIS)", "url": "/pos-hub#bopis"}
+	if section_key == "boris":
+		return {"label": label or "Đổi trả tại quầy (BORIS)", "url": "/pos-hub#boris"}
+	if section_key == "close_shift":
+		return {"label": label or "Chốt ca POS", "url": "/pos-hub#close-shift"}
+
+	return {"label": label or "Mở Dashboard Quản trị", "url": "/boss#dashboard"}
+
+
+def resolve_guide_actions(guide, roles=None):
+	"""Chuyển danh sách actions của guide (hỗ trợ key `portal`) thành action chuẩn theo vai trò."""
+	out = []
+	for act in (guide or {}).get("actions") or ():
+		if "portal" in act:
+			out.append(portal_action(act["portal"], roles=roles, label=act.get("label")))
+		else:
+			out.append(dict(act))
+	return out
+
+
 # Mỗi guide có: id, title, short_label, scope ("sales" | "warehouse" | "manager" | "any"),
-# keywords, reply (markdown), actions (danh sách nút điều hướng Desk), live_tool (tùy chọn).
+# keywords, reply (markdown), actions (danh sách nút điều hướng Portal mới / fallback Desk), live_tool (tùy chọn).
 GUIDES = {
 	"pos_selling": {
 		"id": "pos_selling",
@@ -60,14 +162,14 @@ GUIDES = {
 		"live_tool": "get_pos_shift_status",
 		"reply": (
 			"### Quy trình bán hàng tại quầy (POS)\n"
-			"1. **Mở ca POS:** Vào `POS Opening Entry` → tạo phiếu mới, chọn hồ sơ POS của chi nhánh và nhập số dư tiền mặt đầu ca → bấm **Submit**.\n"
-			"2. **Bán hàng & thanh toán:** Mở màn hình **Bán tại quầy (POS)** (`/app/point-of-sale`), chọn sản phẩm (biến thể màu/size), chọn khách hàng, áp dụng chương trình khuyến mãi hoặc mã coupon (nếu có) → chọn phương thức thanh toán và hoàn tất (`POS Invoice`).\n"
-			"3. **Đóng ca POS cuối ngày:** Tạo `POS Closing Entry`, chọn ca đang mở để hệ thống tổng hợp doanh thu tiền mặt/chuyển khoản → đối chiếu và bấm **Submit**."
+			"1. **Bán hàng & thanh toán:** Mở màn hình **POS bán hàng** (`/pos-hub#quick_pos`), chọn sản phẩm (biến thể màu/size), chọn khách hàng, áp dụng chương trình khuyến mãi hoặc mã coupon (nếu có) → chọn phương thức thanh toán và hoàn tất (`POS Invoice`).\n"
+			"2. **Mở ca POS (nếu chưa có ca mở):** Tạo phiếu `POS Opening Entry` (`/app/pos-opening-entry`), chọn hồ sơ POS của chi nhánh, nhập số dư tiền mặt đầu ca → bấm **Submit**.\n"
+			"3. **Chốt / Đóng ca POS cuối ngày:** Mở tab **Chốt ca POS** (`/pos-hub#close-shift`) để tổng hợp doanh thu tiền mặt/chuyển khoản và xác nhận đóng ca."
 		),
 		"actions": [
-			{"label": "Mở màn hình POS", "route": ["point-of-sale"]},
-			{"label": "Mở ca POS", "route": ["List", "POS Opening Entry"]},
-			{"label": "Đóng ca POS", "route": ["List", "POS Closing Entry"]},
+			{"portal": "pos", "label": "Mở POS bán hàng"},
+			{"portal": "close_shift", "label": "Chốt ca POS"},
+			{"label": "Mở ca POS (ERP)", "route": ["List", "POS Opening Entry"]},
 		],
 	},
 	"online_order_processing": {
@@ -90,27 +192,19 @@ GUIDES = {
 		"reply": (
 			"### Quy trình xử lý đơn hàng Online\n"
 			"Mọi đơn online (`Sales Order` có `omni_is_online = 1`) đi theo máy trạng thái chặt chẽ:\n"
-			"1. **Xác nhận đơn:** Mở danh sách đơn `Chờ xác nhận` → kiểm tra hàng & thanh toán → chuyển sang **Đang xử lý**.\n"
+			"1. **Theo dõi & xác nhận đơn:** Quản lý theo dõi tại **Kinh doanh** (`/boss#sales`), nhân viên bán hàng xem tại **Dashboard Bán hàng** (`/sales-dashboard`) → chuyển đơn `Chờ xác nhận` sang **Đang xử lý**.\n"
 			"2. **Chuẩn bị giao / nhận:**\n"
 			"   - Nếu khách chọn **Giao tại nhà**: chuyển sang **Sẵn sàng giao hàng** (sau đó Shipper sẽ nhận đơn tại `/shipper` để giao).\n"
-			"   - Nếu khách chọn **Nhận tại điểm bán**: chuyển sang **Sẵn sàng nhận tại điểm bán**. Khi khách tới lấy tại quầy, nhân viên xác nhận **Thành công**.\n"
+			"   - Nếu khách chọn **Nhận tại điểm bán (BOPIS)**: chuyển sang **Sẵn sàng nhận tại điểm bán**. Khi khách tới lấy tại quầy, nhân viên bàn giao tại `/pos-hub#bopis` để xác nhận **Thành công**.\n"
 			"3. **Xử lý ngoại lệ:**\n"
 			"   - Đơn **Giao thất bại**: nhân viên có thể cho giao lại (`Sẵn sàng giao hàng`) hoặc hủy đơn.\n"
-			"   - Đơn đã **Thành công**: hỗ trợ chuyển **Đã trả hàng** nếu trong hạn đổi trả.\n"
-			"4. **Mẹo theo dõi nhanh:** Chuyển chế độ xem Kanban Board **`Đơn hàng online`** trên `Sales Order`."
+			"   - Đơn đã **Thành công**: hỗ trợ đổi trả BORIS tại `/pos-hub#boris` nếu trong hạn đổi trả.\n"
+			"4. **Xem dạng Kanban (ERP):** Có thể mở nhanh Kanban Board **`Đơn hàng online`** trên `Sales Order` khi cần lọc sâu."
 		),
 		"actions": [
-			{
-				"label": "Đơn chờ xác nhận",
-				"route": ["List", "Sales Order", "List"],
-				"filters": {"omni_is_online": 1, "omni_status": "Chờ xác nhận", "docstatus": 1},
-			},
-			{
-				"label": "Đơn đang xử lý",
-				"route": ["List", "Sales Order", "List"],
-				"filters": {"omni_is_online": 1, "omni_status": "Đang xử lý", "docstatus": 1},
-			},
-			{"label": "Kanban Đơn online", "route": ["List", "Sales Order", "Kanban", "Đơn hàng online"]},
+			{"portal": "sales", "label": "Quản lý đơn hàng"},
+			{"portal": "bopis", "label": "Bàn giao BOPIS"},
+			{"label": "Kanban Đơn online (ERP)", "route": ["List", "Sales Order", "Kanban", "Đơn hàng online"]},
 		],
 	},
 	"boris_return": {
@@ -122,18 +216,14 @@ GUIDES = {
 		"live_tool": "get_return_requests_status",
 		"reply": (
 			"### Quy trình xử lý trả hàng tại quầy (BORIS)\n"
-			"Áp dụng cho đơn online đã giao `Thành công` trong hạn đổi trả (mặc định **7 ngày**):\n"
+			"Áp dụng cho đơn online đã giao `Thành công` trong hạn đổi trả (mặc định **7 ngày**), thao tác trực tiếp tại **Đổi trả BORIS** (`/pos-hub#boris`):\n"
 			"1. **Quản lý duyệt yêu cầu (`Return Request`):** Mở phiếu ở trạng thái `Chờ duyệt` → kiểm tra lý do & chi nhánh nhận hàng → bấm **Duyệt yêu cầu** (chuyển sang `Chờ nhận hàng hoàn`).\n"
-			"2. **Nhân viên quầy nhận hàng hoàn:** Khi khách mang hàng ra chi nhánh, kiểm tra sản phẩm và bấm **Xác nhận đã nhận hàng**. Hệ thống tự động sinh **Delivery Note Return** (cộng tồn vào kho chi nhánh) và **Credit Note** (giảm doanh thu).\n"
+			"2. **Nhân viên quầy nhận hàng hoàn:** Khi khách mang hàng ra chi nhánh, kiểm tra sản phẩm và bấm **Xác nhận đã nhận hàng** tại `/pos-hub#boris`. Hệ thống tự động sinh **Delivery Note Return** (cộng tồn vào kho chi nhánh) và **Credit Note** (giảm doanh thu).\n"
 			"3. **Quản lý xác nhận hoàn tiền:** Bấm **Xác nhận hoàn tiền** để tự động tạo **Payment Entry (Pay)** tiền mặt hoặc mã VietQR, hoàn tất quy trình (`Đã hoàn tiền`)."
 		),
 		"actions": [
-			{"label": "Danh sách Return Request", "route": ["List", "Return Request"]},
-			{
-				"label": "Phiếu chờ duyệt",
-				"route": ["List", "Return Request", "List"],
-				"filters": {"status": "Chờ duyệt"},
-			},
+			{"portal": "boris", "label": "Mở Đổi trả BORIS"},
+			{"label": "Danh sách Return Request (ERP)", "route": ["List", "Return Request"]},
 		],
 	},
 	"cod_remittance": {
@@ -145,15 +235,15 @@ GUIDES = {
 		"live_tool": "get_cod_pending_remittance",
 		"reply": (
 			"### Quy trình đối soát tiền COD (`COD Remittance`)\n"
-			"1. Vào **COD Remittance** → bấm **Tạo mới**.\n"
-			"2. Chọn **Shipper** cần đối soát và ngày đối soát.\n"
-			"3. Chọn các đơn COD online đã giao **Thành công** của shipper đó.\n"
+			"1. Mở mục **Giao hàng & COD** tại `/boss#delivery` để xem tổng tiền COD từng shipper đang giữ, cảnh báo chạm trần/quá hạn và đối soát.\n"
+			"2. Nếu cần lập chứng từ chi tiết trên ERPNext, vào `COD Remittance` (`/app/cod-remittance`) → bấm **Tạo mới**.\n"
+			"3. Chọn **Shipper**, ngày đối soát và các đơn COD online đã giao **Thành công** của shipper đó.\n"
 			"4. Kiểm tra số tiền dự kiến (`expected_amount`) vs thực thu (`actual_amount`) và bấm **Submit**.\n"
 			"5. Hệ thống sẽ **tự động sinh `Payment Entry`** (phiếu thu tiền mặt) cho từng `Sales Invoice` và đánh dấu `omni_cod_remitted = 1` để tránh đối soát trùng."
 		),
 		"actions": [
-			{"label": "Mở COD Remittance", "route": ["List", "COD Remittance"]},
-			{"label": "Tạo phiếu COD mới", "route": ["Form", "COD Remittance", "new-cod-remittance-1"]},
+			{"portal": "delivery", "label": "Giao hàng & Đối soát COD"},
+			{"label": "Tạo phiếu COD (ERP)", "route": ["Form", "COD Remittance", "new-cod-remittance-1"]},
 		],
 	},
 	"purchase_plan": {
@@ -175,16 +265,16 @@ GUIDES = {
 		"live_tool": "get_purchase_plans_status",
 		"reply": (
 			"### Quy trình mua hàng bằng Kế hoạch mua hàng AI (`Purchase Plan`)\n"
-			"1. Vào Workspace **Kho & Mua hàng** → mở **Kế hoạch mua hàng (AI)** (`Purchase Plan`).\n"
+			"1. Mở **Kế hoạch mua hàng AI** tại `/boss#replenishment` (Quản lý/Admin) hoặc **1. Nhập hàng** tại `/warehouse-hub#step-1` (Quản lý kho).\n"
 			"2. Xem số lượng đề xuất từ thống kê 78 tuần + hệ số điều chỉnh AI, rà soát cột **Số lượng duyệt mua** (`approved_qty`) và **Nhà cung cấp** cho từng SKU.\n"
 			"3. Bấm **Duyệt & Tạo PO**: hệ thống tự động gom các SKU theo từng nhà cung cấp và tạo các `Purchase Order` nháp (trạng thái chuyển sang `Đã tạo PO`).\n"
 			"4. Bấm **Gửi nhà cung cấp**: hệ thống tự động **Submit** các PO và gửi email kèm file PDF đơn đặt hàng tới nhà cung cấp.\n"
-			"5. Khi hàng về kho: mở `Purchase Order` tương ứng → bấm **Tạo → Purchase Receipt** (Phiếu nhập kho) và **Submit** để cộng tồn kho."
+			"5. Khi hàng về kho: tạo **Purchase Receipt** (Phiếu nhập kho) từ PO tương ứng và **Submit** để cộng tồn kho."
 		),
 		"actions": [
-			{"label": "Kế hoạch mua hàng AI", "url": "/#replenishment"},
-			{"label": "Đơn đặt hàng (PO)", "route": ["List", "Purchase Order"]},
-			{"label": "Phiếu nhập kho", "route": ["List", "Purchase Receipt"]},
+			{"portal": "replenishment", "label": "Kế hoạch mua hàng AI"},
+			{"label": "Đơn đặt hàng PO (ERP)", "route": ["List", "Purchase Order"]},
+			{"label": "Phiếu nhập kho (ERP)", "route": ["List", "Purchase Receipt"]},
 		],
 	},
 	"transfer_plan": {
@@ -203,14 +293,14 @@ GUIDES = {
 		"live_tool": "get_transfer_plans_status",
 		"reply": (
 			"### Quy trình điều chuyển hàng về chi nhánh (`Transfer Plan`)\n"
-			"1. Vào Workspace **Kho & Mua hàng** → mở **Yêu cầu chuyển hàng** (`Transfer Plan`).\n"
+			"1. Mở **Yêu cầu chuyển hàng** tại `/boss#stock-entry` (Quản lý/Admin) hoặc **2. Điều chuyển** tại `/warehouse-hub#step-3` (Quản lý kho).\n"
 			"2. Chạy chức năng tạo đề xuất chuyển hàng tự động: hệ thống tính tốc độ bán của từng chi nhánh theo `coverage_days` và đối chiếu tồn tại **Kho trung tâm** để gợi ý số lượng chuyển từng SKU.\n"
 			"3. Kiểm tra/điều chỉnh số lượng cần chuyển cho từng chi nhánh rồi bấm **Submit**.\n"
 			"4. Hệ thống tự động tạo và ghi sổ **`Stock Entry` (`Material Transfer`)** xuất từ Kho trung tâm và nhập vào kho từng chi nhánh."
 		),
 		"actions": [
-			{"label": "Yêu cầu chuyển hàng", "route": ["List", "Transfer Plan"]},
-			{"label": "Phiếu xuất/chuyển kho", "route": ["List", "Stock Entry"]},
+			{"portal": "transfer", "label": "Điều chuyển kho chi nhánh"},
+			{"label": "Phiếu chuyển kho (ERP)", "route": ["List", "Stock Entry"]},
 		],
 	},
 	"stock_check": {
@@ -221,15 +311,15 @@ GUIDES = {
 		"keywords": ["ton kho", "kiem tra kho", "so luong ton", "batch", "lo hang", "stock balance", "nhap kho", "xuat kho"],
 		"reply": (
 			"### Cách kiểm tra tồn kho & thao tác kho\n"
-			"- **Xem tồn kho theo chi nhánh:** Mở báo cáo **Stock Balance** (`/app/query-report/Stock Balance`) và lọc theo Kho (`Kho trung tâm`, `Quận 1`, `Cầu Giấy`, `Hải Châu`) hoặc Mã sản phẩm.\n"
+			"- **Xem tồn kho theo chi nhánh:** Mở **Kho vận** tại `/boss#inventory` (Quản lý/Admin) hoặc **Tổng quan Kho** tại `/warehouse-hub#overview` (Quản lý kho). Khi cần xem sổ tồn kho chi tiết trên ERPNext, dùng báo cáo **Stock Balance** (`/app/query-report/Stock Balance`).\n"
 			"- **Tra cứu nhanh ngay tại đây:** Bạn có thể nhắn trực tiếp *\"Kiểm tra tồn kho áo thun\"* hoặc *\"Tồn kho mã <SKU>\"*, mình sẽ tra cứu trực tiếp số lượng thực tế tại từng kho giúp bạn.\n"
-			"- **Nhập hàng từ NCC:** Tạo `Purchase Receipt` từ `Purchase Order`.\n"
-			"- **Chuyển hàng nội bộ:** Dùng `Transfer Plan` hoặc `Stock Entry` (`Material Transfer`)."
+			"- **Nhập hàng từ NCC:** Thao tác tại `/warehouse-hub#step-1` hoặc tạo `Purchase Receipt` từ `Purchase Order`.\n"
+			"- **Chuyển hàng nội bộ:** Dùng `/boss#stock-entry` hoặc `/warehouse-hub#step-3`."
 		),
 		"actions": [
-			{"label": "Báo cáo Tồn kho", "route": ["query-report", "Stock Balance"]},
-			{"label": "Danh sách Sản phẩm", "route": ["List", "Item"]},
-			{"label": "Phiếu nhập/xuất kho", "route": ["List", "Stock Entry"]},
+			{"portal": "inventory"},
+			{"portal": "products"},
+			{"label": "Báo cáo Stock Balance (ERP)", "route": ["query-report", "Stock Balance"]},
 		],
 	},
 	"promotions": {
@@ -240,37 +330,40 @@ GUIDES = {
 		"keywords": ["khuyen mai", "coupon", "giam gia", "voucher", "pricing rule"],
 		"reply": (
 			"### Thiết lập khuyến mãi & mã giảm giá\n"
-			"1. **Chương trình khuyến mãi tự động (`Pricing Rule`):** Tạo quy tắc giảm giá theo % hoặc số tiền cho nhóm sản phẩm / sản phẩm cụ thể và chọn khoảng thời gian áp dụng. Áp dụng được cho cả Webshop và POS.\n"
-			"2. **Mã giảm giá (`Coupon Code`):** Tạo mã coupon gắn với `Pricing Rule`, cấu hình giới hạn lượt sử dụng và thời hạn.\n"
-			"3. Nhân viên bán hàng có thể nhập mã coupon trực tiếp trên màn hình POS hoặc khách hàng nhập tại trang `/checkout`."
+			"*(Chức năng này hiện thao tác trên màn hình quản trị ERPNext)*\n"
+			"1. **Chương trình khuyến mãi tự động (`Pricing Rule`):** Tạo tại `/app/pricing-rule` theo % hoặc số tiền cho nhóm sản phẩm / sản phẩm cụ thể và chọn khoảng thời gian áp dụng. Áp dụng được cho cả Webshop và POS.\n"
+			"2. **Mã giảm giá (`Coupon Code`):** Tạo tại `/app/coupon-code` gắn với `Pricing Rule`, cấu hình giới hạn lượt sử dụng và thời hạn.\n"
+			"3. Nhân viên bán hàng có thể nhập mã coupon trực tiếp trên màn hình POS (`/pos-hub#quick_pos`) hoặc khách hàng nhập tại trang `/checkout`."
 		),
 		"actions": [
-			{"label": "Chương trình khuyến mãi", "route": ["List", "Pricing Rule"]},
-			{"label": "Mã coupon", "route": ["List", "Coupon Code"]},
+			{"label": "Chương trình khuyến mãi (ERP)", "route": ["List", "Pricing Rule"]},
+			{"label": "Mã coupon (ERP)", "route": ["List", "Coupon Code"]},
 		],
 	},
 	"dashboard": {
 		"id": "dashboard",
-		"title": "Xem Bảng điều hành tổng hợp (Omni Dashboard)",
-		"short_label": "Báo cáo Omni Dashboard",
+		"title": "Xem Dashboard Quản trị tổng hợp",
+		"short_label": "Dashboard Quản trị",
 		"scope": "manager",
 		"keywords": ["dashboard", "bao cao", "doanh thu", "bang dieu hanh", "thong ke"],
 		"live_tool": "get_today_sales_summary",
 		"reply": (
-			"### Bảng điều hành tổng hợp (`Omni Dashboard`)\n"
-			"Truy cập `/app/omni-dashboard` để theo dõi:\n"
-			"- Doanh thu **hôm nay**, **tuần này** và biểu đồ **7 ngày gần nhất** tách theo kênh **Web** vs **POS**.\n"
-			"- So sánh doanh thu giữa các chi nhánh bán lẻ (**Quận 1**, **Cầu Giấy**, **Hải Châu**).\n"
-			"- Top sản phẩm bán chạy và các đơn hàng online cần xử lý ngay (`Chờ xác nhận`, `Giao thất bại`)."
+			"### Dashboard Quản trị MODAURA\n"
+			"Truy cập `/boss#dashboard` để theo dõi tổng quan vận hành:\n"
+			"- Doanh thu **hôm nay**, **tuần này**, **tháng này** tách theo kênh **Web** vs **POS**.\n"
+			"- So sánh hiệu quả từng chi nhánh (**Quận 1**, **Cầu Giấy**, **Hải Châu**) tại `/boss#branches` và tài chính/lợi nhuận tại `/boss#finance`.\n"
+			"- Top sản phẩm bán chạy (`/boss#products`), cảnh báo tồn kho (`/boss#inventory`) và xuất báo cáo tại `/boss#reports`."
 		),
 		"actions": [
-			{"label": "Mở Omni Dashboard", "route": ["omni-dashboard"]},
+			{"portal": "dashboard", "label": "Mở Dashboard Quản trị"},
+			{"portal": "branches", "label": "So sánh Chi nhánh"},
+			{"portal": "reports", "label": "Báo cáo tổng hợp"},
 		],
 	},
 	"omni_settings": {
 		"id": "omni_settings",
 		"title": "Cấu hình hệ thống & API Key (Omni Retail Settings)",
-		"short_label": "Cấu hình API Key",
+		"short_label": "Cấu hình hệ thống & API",
 		"scope": "admin",
 		"keywords": [
 			"api key",
@@ -284,14 +377,13 @@ GUIDES = {
 			"cai dat",
 		],
 		"reply": (
-			"### Cấu hình hệ thống & API Key (`Omni Retail Settings`)\n"
-			"Truy cập [Omni Retail Settings](/app/omni-retail-settings) (`/app/omni-retail-settings`) để thiết lập:\n"
-			"- **AI dự báo & Trợ lý:** `OpenRouter API Key`, `Model`, `API base URL`.\n"
-			"- **payOS:** `payOS Client ID`, `payOS API Key`, `payOS Checksum Key`.\n"
-			"- **VietQR & Webhook:** Mã ngân hàng, số tài khoản, `Webhook API Key`."
+			"### Cấu hình hệ thống & API Key\n"
+			"- **Cấu hình vận hành nhanh (giao diện mới):** Mở `/boss#system` để bật/tắt PayOS QR, AI dự báo nhập, nhắc nộp COD, hạn giữ đơn BOPIS, hạn đổi trả BORIS, hạn mức giữ COD và xem nhật ký hoạt động.\n"
+			"- **Cấu hình API Key chi tiết (ERPNext):** Truy cập [Omni Retail Settings](/app/omni-retail-settings) (`/app/omni-retail-settings`) để nhập `OpenRouter API Key`, `Model`, `payOS Client ID / API Key / Checksum Key`, `VietQR` và `Webhook API Key`."
 		),
 		"actions": [
-			{"label": "Mở cấu hình API Key", "route": ["Form", "Omni Retail Settings"]},
+			{"portal": "system", "label": "Cấu hình hệ thống"},
+			{"label": "Cấu hình API Key (ERP)", "route": ["Form", "Omni Retail Settings"]},
 		],
 	},
 }
@@ -523,45 +615,63 @@ def build_system_prompt(roles, route="", user_name=""):
 		"",
 		"## Nguyên tắc trả lời",
 		"- Trả lời bằng **tiếng Việt**, ngắn gọn, khách quan, đúng chuẩn ERP doanh nghiệp MODAURA.",
-		"- Mọi câu hỏi về số liệu (doanh thu theo chi nhánh/ngày, sản phẩm bán chạy/sắp hết, đề xuất nhập, nhà cung cấp, công nợ, trả hàng BORIS, khuyến mãi, đơn chậm, COD) **BẮT BUỘC gọi tool thực tế** và nêu rõ **thời điểm lấy dữ liệu**.",
+		"- Mọi câu hỏi về số liệu (doanh thu theo chi nhánh/ngày, sản phẩm bán chạy/sắp hết, đề xuất nhập, nhà cung cấp, công nợ, trả hàng BORIS, khuyến mãi, đơn chậm, COD) **BẮT BUỘC gọi tool thực tế** và nêu rõ **thời điểm lấy dữ liệu** đúng theo trường `as_of` (tuyệt đối không tự bịa giờ).",
+		"- **Đơn vị tiền tệ (QUAN TRỌNG):** Mọi trường số tiền trong kết quả tool đều tính trực tiếp bằng **đồng (VND)**, KHÔNG phải nghìn đồng. Tuyệt đối giữ nguyên đúng giá trị số từ tool/formatted_summary (ví dụ `3000.0` là **3.000 đ**, TUYỆT ĐỐI KHÔNG tự nhân thêm 1.000 thành 3.000.000 đ).",
 		"- Tuyệt đối không bịa số liệu, không tự thực hiện giao dịch thay đổi dữ liệu và tuân thủ nghiêm ngặt phạm vi quyền hạn của vai trò hiện tại.",
-		"- Khi dẫn đường dẫn trang nội bộ, luôn dùng đường dẫn tương đối bắt đầu bằng `/app/...` (ví dụ `/app/omni-retail-settings`), không tự bịa tên miền ngoài.",
+		"- **Nguyên tắc dẫn đường dẫn trang nội bộ (QUAN TRỌNG):**",
+		"  - **LUÔN ưu tiên đường dẫn Portal mới** tương đối (bắt đầu bằng `/boss#...`, `/pos-hub#...`, `/warehouse-hub#...`, `/store-dashboard`, `/sales-dashboard`, `/shipper`) thay cho các trang ERPNext cũ (KHÔNG dẫn `/app/omni-dashboard` hay `/app/point-of-sale`).",
+		"  - **CHỈ dùng đường dẫn cũ `/app/...`** cho các màn hình chưa có trên Portal mới (như `Pricing Rule` `/app/pricing-rule`, `Coupon Code` `/app/coupon-code`, cấu hình API Key `/app/omni-retail-settings`, mở chi tiết 1 chứng từ cụ thể `/app/sales-order/<mã>`, hoặc báo cáo sổ chi tiết `/app/query-report/...`). Không tự bịa tên miền ngoài.",
 		"",
-		"## Kiến thức nghiệp vụ MODAURA (ERPNext v15 + omni_retail)",
+		"## Bản đồ đường dẫn Portal mới (ưu tiên) & nghiệp vụ MODAURA",
 	]
 
+	if caps["manager"]:
+		sections.extend(
+			[
+				"- **Cổng Quản trị (`/boss`):**",
+				"  - Tổng quan & Doanh thu: `/boss#dashboard` | Kinh doanh & Đơn hàng: `/boss#sales` | Sản phẩm: `/boss#products`",
+				"  - Kho vận & Tồn kho: `/boss#inventory` | Yêu cầu chuyển hàng: `/boss#stock-entry` | Nhà cung cấp & Công nợ: `/boss#suppliers`",
+				"  - Kế hoạch mua hàng AI: `/boss#replenishment` | Giao hàng & Đối soát COD: `/boss#delivery`",
+				"  - Tài chính & Lợi nhuận: `/boss#finance` | So sánh Chi nhánh: `/boss#branches` | Báo cáo tổng hợp: `/boss#reports`",
+				"  - Dashboard chi nhánh: `/store-dashboard` | Dashboard bán hàng: `/sales-dashboard`",
+			]
+		)
 	if caps["sales"]:
 		sections.extend(
 			[
-				"- **Bán hàng tại quầy (POS):** Mở ca `POS Opening Entry` → Bán hàng tại `/app/point-of-sale` (chọn SKU, khách, khuyến mãi/coupon, thanh toán tạo `POS Invoice`) → Đóng ca `POS Closing Entry`.",
-				"- **Vòng đời đơn online (`Sales Order` với `omni_is_online = 1`):** `Chờ xác nhận` → `Đang xử lý` → `Sẵn sàng giao hàng` (Giao tại nhà, Shipper giao qua `/shipper`) hoặc `Sẵn sàng nhận tại điểm bán` (Click & Collect, nhân viên giao tại quầy → `Thành công`). Đơn `Giao thất bại` có thể cho giao lại (`Sẵn sàng giao hàng`) hoặc hủy. Xem trực quan trên Kanban Board `Đơn hàng online`.",
-				"- **Trả hàng tại quầy (BORIS — `Return Request`):** Khách trả đơn online trong 7 ngày → Quản lý duyệt (`Chờ nhận hàng hoàn`) → Nhân viên quầy nhận hàng sinh `Delivery Note Return` + `Credit Note` (`Chờ hoàn tiền`) → Quản lý xác nhận hoàn tiền sinh `Payment Entry (Pay)`.",
+				"- **Bán hàng tại quầy (POS — `/pos-hub`):** Bán hàng nhanh tại `/pos-hub#quick_pos`, bàn giao đơn nhận tại quầy (BOPIS) tại `/pos-hub#bopis`, đổi trả BORIS tại `/pos-hub#boris`, chốt/đóng ca POS tại `/pos-hub#close-shift`. Nếu cần mở ca trên ERPNext dùng `/app/pos-opening-entry`.",
+				"- **Vòng đời đơn online (`Sales Order` với `omni_is_online = 1`):** `Chờ xác nhận` → `Đang xử lý` → `Sẵn sàng giao hàng` (Giao tại nhà, Shipper giao qua `/shipper`) hoặc `Sẵn sàng nhận tại điểm bán` (Click & Collect, bàn giao tại `/pos-hub#bopis` → `Thành công`). Quản lý theo dõi tại `/boss#sales`, nhân viên bán hàng xem tại `/sales-dashboard` (hoặc Kanban ERP `/app/sales-order/view/kanban/Đơn hàng online`).",
+				"- **Trả hàng tại quầy (BORIS — `Return Request`):** Xử lý tại `/pos-hub#boris` (hoặc danh sách ERP `/app/return-request`): Quản lý duyệt (`Chờ nhận hàng hoàn`) → Nhân viên quầy nhận hàng sinh `Delivery Note Return` + `Credit Note` (`Chờ hoàn tiền`) → Quản lý xác nhận hoàn tiền sinh `Payment Entry (Pay)`.",
 			]
 		)
 	if caps["manager"]:
 		sections.extend(
 			[
-				"- **Đối soát COD (`COD Remittance`):** Chọn Shipper → chọn các đơn COD online đã `Thành công` chưa đối soát → Submit sẽ tự động tạo `Payment Entry` và đánh dấu `omni_cod_remitted = 1`.",
-				"- **Khuyến mãi & Coupon:** Quản lý qua `Pricing Rule` và `Coupon Code`.",
+				"- **Đối soát COD (`COD Remittance`):** Theo dõi & đối soát tại `/boss#delivery` (hoặc tạo phiếu chi tiết tại `/app/cod-remittance`). Submit sẽ tự động tạo `Payment Entry` và đánh dấu `omni_cod_remitted = 1`.",
+				"- **Khuyến mãi & Coupon (chưa có trên Portal mới — dùng `/app/...`):** Quản lý qua `Pricing Rule` (`/app/pricing-rule`) và `Coupon Code` (`/app/coupon-code`).",
 			]
 		)
 	if caps["warehouse"]:
+		wh_rep = "`/boss#replenishment` (Quản lý/Admin) hoặc `/warehouse-hub#step-1` (Kho)" if caps["manager"] else "`/warehouse-hub#step-1`"
+		wh_trf = "`/boss#stock-entry` (Quản lý/Admin) hoặc `/warehouse-hub#step-3` (Kho)" if caps["manager"] else "`/warehouse-hub#step-3`"
 		sections.extend(
 			[
-				"- **Kế hoạch mua hàng AI (`Purchase Plan`):** Rà soát số lượng đề xuất & `approved_qty` → bấm **Duyệt & Tạo PO** (tạo `Purchase Order` nháp theo từng NCC) → bấm **Gửi nhà cung cấp** (Submit PO + gửi PDF qua email) → Khi hàng về tạo `Purchase Receipt` để nhập kho.",
-				"- **Điều chuyển kho chi nhánh (`Transfer Plan`):** Chạy đề xuất chuyển hàng từ `Kho trung tâm` về các chi nhánh (`Quận 1`, `Cầu Giấy`, `Hải Châu`) → kiểm tra số lượng → Submit sẽ tự tạo và ghi sổ `Stock Entry` (`Material Transfer`).",
+				f"- **Kế hoạch mua hàng AI (`Purchase Plan`):** Truy cập {wh_rep} để rà soát `approved_qty` → bấm **Duyệt & Tạo PO** → **Gửi nhà cung cấp** → khi hàng về tạo `Purchase Receipt` (`/app/purchase-receipt`).",
+				f"- **Điều chuyển kho chi nhánh (`Transfer Plan`):** Truy cập {wh_trf} để tạo đề xuất chuyển hàng từ `Kho trung tâm` về các chi nhánh (`Quận 1`, `Cầu Giấy`, `Hải Châu`) → Submit tự tạo `Stock Entry` (`Material Transfer`).",
+				"- **Tổng quan & Kiểm kê Kho:** `/warehouse-hub#overview` (tổng quan tồn kho) và `/warehouse-hub#step-4` (kiểm kê & hàng hoàn).",
 			]
 		)
 	if caps["admin"]:
 		sections.append(
-			"- **Cấu hình hệ thống & API Key (`Omni Retail Settings`):** Truy cập `/app/omni-retail-settings` để cấu hình `OpenRouter API Key`, `Model` AI, `payOS` (`Client ID`, `API Key`, `Checksum Key`), `VietQR` và `Webhook API Key`."
+			"- **Cấu hình hệ thống & API Key:** Cấu hình vận hành chung (PayOS/AI toggle, hạn BOPIS/BORIS, trần COD, người dùng) tại `/boss#system` và `/boss#users`. Riêng các **API Key** (`OpenRouter API Key`, `Model`, `payOS Client ID/API Key/Checksum`, `VietQR`, `Webhook API Key`) chưa có trên Portal mới nên cấu hình tại `/app/omni-retail-settings`."
 		)
-	if caps["manager"]:
-		sections.append(
-			"- **Tồn kho & Báo cáo:** Xem tồn kho từng chi nhánh tại báo cáo `Stock Balance` (`/app/query-report/Stock Balance`), xem tổng quan doanh thu Web/POS tại `Omni Dashboard` (`/app/omni-dashboard`)."
-		)
-	else:
-		sections.append(
-			"- **Tồn kho & Báo cáo:** Xem tồn kho từng chi nhánh tại báo cáo `Stock Balance` (`/app/query-report/Stock Balance`) và sổ kho tại `Stock Ledger` (`/app/query-report/Stock Ledger`)."
-		)
+	if not caps["manager"]:
+		if caps["warehouse"]:
+			sections.append(
+				"- **Tồn kho & Báo cáo:** Xem tổng quan kho tại `/warehouse-hub#overview`; khi cần sổ tồn kho chi tiết dùng `/app/query-report/Stock Balance` hoặc `/app/query-report/Stock Ledger`."
+			)
+		else:
+			sections.append(
+				"- **Dashboard & Tồn kho:** Xem tình hình bán hàng tại `/sales-dashboard`; khi cần sổ tồn kho chi tiết dùng `/app/query-report/Stock Balance`."
+			)
 	return "\n".join(sections)
