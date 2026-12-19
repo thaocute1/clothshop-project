@@ -414,6 +414,8 @@ def create_transfer_plan(source_purchase_receipt=None, source_purchase_plan=None
 	}
 	for item_code in item_codes:
 		central_stock.setdefault(item_code, 0.0)
+	if not any(flt(qty) > 0 for qty in central_stock.values()):
+		frappe.throw("Kho tổng hiện không còn tồn khả dụng để lập Transfer Plan. Vui lòng nhập hàng hoặc hoàn tất ghi nhận tồn kho trước.")
 	item_rows = frappe.get_all(
 		"Item", filters={"name": ["in", item_codes]}, fields=["name", "omni_min_stock"]
 	)
